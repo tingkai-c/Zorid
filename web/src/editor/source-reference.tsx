@@ -178,7 +178,7 @@ function SourceCard({ source, session, api, linkRef }: {
         if (new URL(href, location.origin).href !== location.href) history.pushState(null, "", href);
         window.dispatchEvent(new PopStateEvent("popstate"));
       }}>
-        {item?.title ?? "開啟來源"} <ArrowUpRight size={14} aria-hidden="true" />
+        <span>{item?.title ?? "開啟來源"}</span><ArrowUpRight size={14} aria-hidden="true" />
       </a>
     </div>
     {detail && <p className="hint">{detail}</p>}
@@ -245,7 +245,8 @@ export function SourceReferenceDecorators({ session }: { session: Session }) {
           }} />
           : <SourcePicker api={api} workspaceId={session.workspaceId} select={value => setSource(key, value)} />}
       </div>
-      <Button iconOnly variant="ghost" title="移除來源引用" aria-label="移除來源引用"
+      <Button className="source-remove" iconOnly variant="ghost"
+        title="移除來源引用" aria-label="移除來源引用"
         onClick={() => {
           remove(key);
           editor.focus();

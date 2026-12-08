@@ -198,7 +198,8 @@ func runEndpointWithInput(r *http.Request, db *sql.DB, write bool, fn endpointFu
 				action = "create"
 			case "POST /v1/workspaces/{workspace}/objects/{id}/document/updates":
 				action = "document_update"
-			case "POST /v1/workspaces/{workspace}/objects/{id}/document/blocks/{block}":
+			case "POST /v1/workspaces/{workspace}/objects/{id}/document/blocks",
+				"POST /v1/workspaces/{workspace}/objects/{id}/document/blocks/{block}":
 				action = "block_edit"
 			}
 		}

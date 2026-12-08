@@ -64,7 +64,11 @@ These paths are relative to `/v1/workspaces/{workspace}/objects/{id}/document`. 
 
 Use the document URL without a trailing slash. Each `update` is a standard base64-encoded Yjs V1 binary payload. Apply a checkpoint first when present, followed by the returned updates. Commit `through` locally only after persisting those bytes. A fresh document starts at 0. Updates, checkpoints and receipts commit atomically in PostgreSQL. Clients can retry the same request with its original idempotency key. Sending identical update bytes for the same document also reuses the previous sequence. Every 32 committed updates, the service checkpoints the encoded updates, including any waiting on dependencies. The log retains the prior updates for deduplication and history.
 
-Block operations support `append`, `replace` and `insertAfter`. The service compares provided `expectedText` with the latest block text under the document lock. `replace` always requires this condition, and a mismatch returns `409 block_conflict`. For `insertAfter` the response describes the new sibling. The operation receipt records the authenticated actor, document and resulting sequence.
+Text edits support `append`, `replace` and `insertAfter`. The service compares provided `expectedText` with the latest block text under the document lock. `replace` always requires this condition, and a mismatch returns `409 block_conflict`. For `insertAfter` the response describes the new sibling. The operation receipt records the authenticated actor, document and resulting sequence.
+
+To add a citation, send `{"operation":"appendSource","source":{"workspaceId":"demo","objectId":"<file UUID>","versionId":"<version UUID>","page":3}}` to `POST /blocks`. This appends a source block even in an empty note. To insert after a specific block, send the same payload to `POST /blocks/{block}`. Both routes require an idempotency key. Read and list responses include the structured `source` field for these blocks.
+
+For a document block, supply its stable `blockId` in place of the file version and page. To reference an entire Object, supply only its workspace and Object IDs. PDF page references are one-based and require a specific file version.
 
 ## File objects and versions
 
