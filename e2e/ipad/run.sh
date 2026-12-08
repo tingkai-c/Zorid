@@ -105,10 +105,14 @@ wait_for() {
 marked=$(wait_for "marked ")
 first=${marked#marked }
 for _ in {1..20}; do
-  if "$work/klac" block get --id "$fixture" --block "$first" >"$work/first.json" 2>/dev/null; then break; fi
+  if "$work/klac" block get --id "$fixture" --block "$first" >"$work/first.json" 2>/dev/null &&
+    jq -e '.block.text == "研究方法"' "$work/first.json" >/dev/null; then break; fi
   sleep 0.2
 done
-jq -e '.block.text == "研究方法"' "$work/first.json" >/dev/null
+jq -e '.block.text == "研究方法"' "$work/first.json" >/dev/null || {
+  printf '%s\n' 'The starting paragraph did not finish syncing to the API.' >&2
+  exit 1
+}
 inserted=$("$work/klac" block edit --id "$fixture" --block "$first" --operation insertAfter --text "代理摘要" --key "$(uuidgen)" | jq -er .block.id)
 wait_for passed
 "$work/klac" block get --id "$fixture" --block "$inserted" | jq -e '.block.text == "代理摘要"' >/dev/null
