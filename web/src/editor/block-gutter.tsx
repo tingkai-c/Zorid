@@ -16,10 +16,19 @@ import { $gutterBlock, tableActions, useBodyBlockTools } from "./block-tools";
 import { bodyBlockOptions, matchesBlockOption } from "./slash-menu";
 
 type Menu = { kind: "insert" | "actions"; key: NodeKey; returnTo: "editor" | "gutter" };
-type Position = { top: number; offset: number; above: boolean; available: number };
+type Position = {
+  top: number;
+  offset: number;
+  above: boolean;
+  available: number;
+  side?: { left: number; top: number; height: number };
+};
 type Drop = { key: NodeKey; before: boolean; top: number; offset: number };
 type Drag = { key: NodeKey; pointer: number; x: number; y: number; moved: boolean };
 type Option = { label: string; keywords: string; Icon: LucideIcon; run: () => void; disabled?: boolean };
+
+const menuWidth = 250;
+const menuGap = 8;
 
 function scrollContainer(element: HTMLElement) {
   for (let parent = element.parentElement; parent; parent = parent.parentElement) {
@@ -49,6 +58,7 @@ export function BodyBlockGutter() {
   const popover = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const selected = tools.activeBlock;
+  const menuKind = menu?.kind;
   const visibleHover = hovered && editor.getElementByKey(hovered) ? hovered : null;
   const key = menu?.key ?? (dragging ? drag.current?.key : null) ?? visibleHover ?? selected;
 
@@ -104,7 +114,8 @@ export function BodyBlockGutter() {
         return;
       }
       const rect = block.getBoundingClientRect();
-      const top = rect.top - container.getBoundingClientRect().top;
+      const hostRect = container.getBoundingClientRect();
+      const top = rect.top - hostRect.top;
       const offset = rect.left - editorRoot.getBoundingClientRect().left;
       const height = window.visualViewport?.height ?? window.innerHeight;
       const viewportY = window.visualViewport?.offsetTop ?? 0;
@@ -115,8 +126,20 @@ export function BodyBlockGutter() {
       const above = below < 220 && rect.top - viewportTop > below;
       const available = Math.max(116, (above ? rect.top - viewportTop : below) - 10);
 
+      let side: Position["side"];
+      const gutterWidth = gutter.current?.offsetWidth;
+      if (menuKind === "actions" && gutterWidth && window.matchMedia("(min-width: 721px) and (pointer: fine)").matches) {
+        const visibleLeft = Math.max(window.visualViewport?.offsetLeft ?? 0, visible?.left ?? 0);
+        const left = rect.left - gutterWidth - 3 - menuGap - menuWidth;
+        const menuHeight = Math.min(420, viewportBottom - viewportTop - 2 * menuGap);
+        if (left >= visibleLeft + menuGap && menuHeight >= 116) {
+          const menuTop = Math.max(viewportTop + menuGap, Math.min(rect.top, viewportBottom - menuHeight - menuGap));
+          side = { left: left - hostRect.left, top: menuTop - hostRect.top, height: menuHeight };
+        }
+      }
       setPosition(old => old?.top === top && old.offset === offset && old.above === above && old.available === available
-        ? old : { top, offset, above, available });
+        && old.side?.left === side?.left && old.side?.top === side?.top && old.side?.height === side?.height
+        ? old : { top, offset, above, available, side });
     }
 
     place();
@@ -128,14 +151,16 @@ export function BodyBlockGutter() {
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
     window.visualViewport?.addEventListener("resize", place);
+    window.visualViewport?.addEventListener("scroll", place);
     return () => {
       observer.disconnect();
       unregister();
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
       window.visualViewport?.removeEventListener("resize", place);
+      window.visualViewport?.removeEventListener("scroll", place);
     };
-  }, [editor, key, root]);
+  }, [editor, key, menuKind, root]);
 
   useLayoutEffect(() => {
     if (!key || !(menu || gripActive || dragging)) return;
@@ -397,9 +422,16 @@ function BlockMenu({ id, menu, options, position, popover, onCancel, onBlur, onS
     }
   }
 
+  const side = menu === "actions" ? position.side : undefined;
   return <div ref={popover} id={id} className="body-gutter-menu" role="dialog" aria-label={label}
-    data-above={position.above || undefined}
-    style={{ top: position.top, maxHeight: position.available, "--gutter-offset": `${position.offset}px` } as CSSProperties}
+    data-above={!side && position.above || undefined} data-side={Boolean(side) || undefined}
+    style={{
+      top: side?.top ?? position.top,
+      left: side?.left,
+      maxHeight: side?.height ?? position.available,
+      "--gutter-offset": `${position.offset}px`,
+      "--gutter-menu-width": `${menuWidth}px`,
+    } as CSSProperties}
     onKeyDown={handleKey}
     onBlur={event => {
       if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) onBlur();

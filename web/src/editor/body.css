@@ -161,7 +161,7 @@
   position: absolute;
   z-index: 8;
   inset-inline-start: calc(var(--gutter-inset) + var(--gutter-offset));
-  width: min(250px, calc(100% - var(--gutter-inset) - var(--gutter-offset)));
+  width: min(var(--gutter-menu-width), calc(100% - var(--gutter-inset) - var(--gutter-offset)));
   display: flex;
   flex-direction: column;
   border: 1px solid var(--rule);
@@ -172,6 +172,7 @@
   transform: translateY(calc(var(--gutter-button) + 4px));
 }
 .body-gutter-menu[data-above] { transform: translateY(calc(-100% - 4px)); }
+.body-gutter-menu[data-side] { inset-inline-start: auto; width: var(--gutter-menu-width); transform: none; }
 .body-gutter-search {
   display: flex;
   align-items: center;
