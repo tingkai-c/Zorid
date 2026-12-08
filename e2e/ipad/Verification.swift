@@ -13,6 +13,8 @@ enum VerificationError: Error {
 final class Verification: UIResponder, UIApplicationDelegate, WKNavigationDelegate {
     var window: UIWindow?
     private var web: WKWebView!
+    private var pageURL: URL?
+    private var scenario = ""
     private var started = false
     private var step = "launch"
     private let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -27,12 +29,9 @@ final class Verification: UIResponder, UIApplicationDelegate, WKNavigationDelega
                   let pageURL = ProcessInfo.processInfo.environment["KLAC_IPAD_URL"].flatMap(URL.init(string:))
             else { throw VerificationError.configuration }
 
-            let configuration = WKWebViewConfiguration()
-            let script = try String(contentsOf: scriptURL, encoding: .utf8)
-            configuration.userContentController.addUserScript(
-                WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
-            )
-            web = WKWebView(frame: .zero, configuration: configuration)
+            self.pageURL = pageURL
+            scenario = try String(contentsOf: scriptURL, encoding: .utf8)
+            web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
             web.navigationDelegate = self
 
             let screen = UIWindow(frame: UIScreen.main.bounds)
@@ -49,7 +48,7 @@ final class Verification: UIResponder, UIApplicationDelegate, WKNavigationDelega
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard !started else { return }
+        guard !started, webView.url == pageURL else { return }
         started = true
         Task { await verify() }
     }
@@ -69,8 +68,10 @@ final class Verification: UIResponder, UIApplicationDelegate, WKNavigationDelega
                 throw VerificationError.configuration
             }
             step = "login-script"
-            guard let loaded = try await call("return typeof window.klacIPad?.login === 'function'") as? Bool,
-                  loaded else { throw VerificationError.missingScript }
+            let bootstrap = scenario + "\nreturn typeof window.klacIPad?.login === 'function';"
+            guard let loaded = try await call(bootstrap) as? Bool, loaded else {
+                throw VerificationError.missingScript
+            }
             step = "login-form"
             _ = try await call("return await window.klacIPad.login(token)", arguments: ["token": token])
             step = "prepare"
