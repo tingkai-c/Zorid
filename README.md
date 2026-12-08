@@ -70,7 +70,7 @@ brew install gh
 gh auth login --hostname github.com --git-protocol https
 gh auth setup-git
 brew tap tingkai-c/klac https://github.com/tingkai-c/Klac.git
-HOMEBREW_GITHUB_API_TOKEN="$(gh auth token --hostname github.com)" brew install --cask tingkai-c/klac/klac
+brew install --cask tingkai-c/klac/klac
 open -a Klac
 ```
 
@@ -78,7 +78,7 @@ open -a Klac
 
 ```sh
 brew update
-HOMEBREW_GITHUB_API_TOKEN="$(gh auth token --hostname github.com)" brew upgrade --cask tingkai-c/klac/klac
+brew upgrade --cask tingkai-c/klac/klac
 open -a Klac
 ```
 
