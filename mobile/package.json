@@ -1,0 +1,18 @@
+{
+  "name": "@klac/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "sync": "cap sync",
+    "android": "cap run android",
+    "ios": "cap run ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/core": "7.6.11",
+    "@capacitor/ios": "7.6.11"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "7.6.11"
+  }
+}

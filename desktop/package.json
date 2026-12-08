@@ -1,0 +1,15 @@
+{
+  "name": "@klac/desktop",
+  "productName": "Klac",
+  "private": true,
+  "version": "0.1.0",
+  "main": "main.cjs",
+  "scripts": {
+    "build": "bun run --cwd ../web build && bun package.cjs",
+    "dev": "bun run --cwd ../web build && bun run start",
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "45.6.1"
+  }
+}

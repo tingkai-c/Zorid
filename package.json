@@ -6,11 +6,15 @@
     "core",
     "web",
     "e2e",
-    "cli"
+    "cli",
+    "desktop",
+    "mobile"
   ],
   "scripts": {
     "setup:impeccable": "sh scripts/setup-impeccable.sh",
     "dev:web": "bun run --cwd web dev",
-    "build:web": "bun run --cwd web build"
+    "build:web": "bun run --cwd web build",
+    "build:desktop": "bun run --cwd desktop build",
+    "dev:desktop": "bun run --cwd desktop dev"
   }
 }
