@@ -35,7 +35,7 @@ extension="$app/PlugIns/PDFShareExtension.appex"
 # Ad hoc signing supplies the capabilities to the simulator without a profile.
 for product in "$extension" "$app"; do
   codesign --force --sign - --entitlements mobile/ios/App/Shared/AppGroup.entitlements "$product"
-  codesign -d --entitlements - "$product" >"$work/entitlements.plist"
+  codesign -d --entitlements - --xml "$product" >"$work/entitlements.plist"
   /usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups:0' "$work/entitlements.plist" | grep -Fx "$group"
 done
 /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$extension/Info.plist" | grep -Fx com.apple.share-services
@@ -79,13 +79,13 @@ printf '%s\n' 'The iOS simulator launched Klac and verified the App Group, share
 fixture="$work/ShareFixture.app"
 mkdir "$fixture"
 cp e2e/ios/ShareFixture.plist "$fixture/Info.plist"
+bun -e 'import { pdf } from "./e2e/file-fixtures.ts"; process.stdout.write(pdf("Desktop import - Page 1", "Same source - Page 2"))' >"$fixture/Klac fixture.pdf"
 xcrun swiftc -parse-as-library -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
   -target arm64-apple-ios18.0-simulator -framework UIKit \
   e2e/ios/ShareFixture.swift -o "$fixture/ShareFixture"
 codesign --force --sign - "$fixture"
 xcrun simctl install "$simulator" "$fixture"
 fixture_bundle=dev.klac.ShareFixture
-fixture_container=$(xcrun simctl get_app_container "$simulator" "$fixture_bundle" data)
 
 share_ui() {
   bunx agent-device@0.21.36 "$@"
@@ -106,5 +106,5 @@ for _ in {1..20}; do
 done
 share_ui close
 test "${#shared_files[@]}" -eq 1
-cmp "$fixture_container/Documents/Klac fixture.pdf" "${shared_files[0]}"
+cmp "$fixture/Klac fixture.pdf" "${shared_files[0]}"
 printf '%s\n' 'The iOS system share sheet saved the original two-page PDF through Klac’s share extension.'
