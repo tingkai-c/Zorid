@@ -57,6 +57,27 @@ verify_app() {
   if ! grep -Fxq 'Signature=adhoc' <<< "$signature"; then
     spctl --assess --type execute "$app"
   fi
+
+  local profile pid port attempt
+  profile=$(mktemp -d "$smoke_directory/profile.XXXXXX")
+  "$app/Contents/MacOS/$executable" --user-data-dir="$profile" --remote-debugging-port=0 > "$profile/launch.log" 2>&1 &
+  pid=$!
+  for attempt in {1..60}; do
+    if [[ -s "$profile/DevToolsActivePort" ]]; then
+      port=$(head -1 "$profile/DevToolsActivePort")
+      if curl -fsS "http://127.0.0.1:$port/json/list" | jq -e 'any(.[]; .type == "page" and (.url | startswith("klac://app/")))' >/dev/null; then
+        kill "$pid"
+        wait "$pid" || true
+        return 0
+      fi
+    fi
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 1
+  done
+  cat "$profile/launch.log" >&2
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" || true
+  return 1
 }
 
 stage_cask "${2:-$1}"

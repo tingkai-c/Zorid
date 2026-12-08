@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 3 ]]; then
-  echo "Usage: $0 OWNER/REPO desktop-vVERSION DMG_DIRECTORY" >&2
+if [[ $# -lt 3 || $# -gt 4 ]]; then
+  echo "Usage: $0 OWNER/REPO desktop-vVERSION DMG_DIRECTORY [RELEASE_ID]" >&2
   exit 1
 fi
 
@@ -16,8 +16,13 @@ if [[ ! $repository =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ || $tag != desktop-v"$ver
   exit 1
 fi
 
-assets=$(gh api --hostname github.com "repos/$repository/releases/tags/$tag" \
-  --jq '.assets[] | select(.state == "uploaded") | [.name, .digest, .id] | @tsv')
+release_path="repos/$repository/releases/tags/$tag"
+if [[ $# -eq 4 ]]; then
+  [[ $4 =~ ^[1-9][0-9]*$ ]]
+  release_path="repos/$repository/releases/$4"
+fi
+assets=$(gh api --hostname github.com "$release_path" \
+  --jq "select(.tag_name == \"$tag\") | .assets[] | select(.state == \"uploaded\") | [.name, .digest, .id] | @tsv")
 asset_metadata() {
   local filename=$1 checksum asset_id
   checksum=$(shasum -a 256 -- "$directory/$filename" | cut -d ' ' -f 1) || return 1
