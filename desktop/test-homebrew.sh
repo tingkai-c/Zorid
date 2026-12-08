@@ -88,6 +88,6 @@ verify_app "$(cask_version "${2:-$1}")"
 if [[ $# -eq 2 ]]; then
   stage_cask "$1"
   git -C "$(brew --repository "$tap")" pull --ff-only
-  brew upgrade --cask --require-sha --appdir="$app_directory" "$cask"
+  env -u HOMEBREW_GITHUB_API_TOKEN brew upgrade --cask --require-sha --appdir="$app_directory" "$cask"
   verify_app "$(cask_version "$1")"
 fi
