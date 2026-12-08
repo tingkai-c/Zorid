@@ -65,3 +65,19 @@ klac block edit --id OBJECT_ID --block BLOCK_ID --operation replace --expected-t
 ```
 
 `insertAfter` returns the newly created sibling. `append` adds text to the selected text block. `replace` requires the exact text from your read, including whitespace and newlines. When the API returns `block_conflict`, read the block again and submit the revised operation with a new key.
+
+## Files
+
+```sh
+klac file upload --file ./report.pdf --key import-report
+klac file list --limit 20
+klac file get --id FILE_ID
+klac file upload --id FILE_ID --file ./revised.pdf --key revise-report
+klac file versions --id FILE_ID
+klac file download --id FILE_ID --out ./latest.pdf
+klac file download --id FILE_ID --version VERSION_ID --out ./original.pdf
+```
+
+The first upload returns the File Object ID and its current file version. Supply that Object ID with `--id` to publish another version of the same file. The CLI computes SHA-256 and detects the media type from the file bytes. Use `--content-type` to supply a specific media type. If a request is interrupted, retry with the same file and key.
+
+`file download` fetches the current version by default. Use a version ID from `file versions` to retrieve an earlier version. The CLI verifies the digest before publishing the local file at `--out` and reports its path, byte count, and SHA-256 as JSON.

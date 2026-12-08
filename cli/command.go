@@ -6,18 +6,22 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"strconv"
 	"strings"
 )
 
 type command struct {
-	method    string
-	workspace string
-	path      []string
-	data      map[string]any
-	key       string
-	resultKey string
+	method      string
+	workspace   string
+	path        []string
+	data        map[string]any
+	key         string
+	resultKey   string
+	inputFile   string
+	outputFile  string
+	contentType string
 }
 
 // These are CLI flags; workspace is available to every command. An optional
@@ -45,6 +49,11 @@ var commands = map[string]commandSpec{
 	"block list":      {"GET", "objects/{object}/document/blocks", "items", []string{"object"}, nil},
 	"block get":       {"GET", "objects/{id}/document/blocks/{block}", "block", []string{"id", "block"}, nil},
 	"block edit":      {"POST", "objects/{id}/document/blocks/{block}", "block", []string{"id", "block", "operation", "text", "key"}, []string{"expected-text"}},
+	"file list":       {"POST", "query", "items", nil, []string{"limit", "offset"}},
+	"file get":        {"GET", "files/{id}", "id", []string{"id"}, nil},
+	"file upload":     {"POST", "files", "id", []string{"file", "key"}, []string{"id", "content-type"}},
+	"file versions":   {"GET", "files/{id}/versions", "items", []string{"id"}, nil},
+	"file download":   {"GET", "files/{id}/content", "", []string{"id", "out"}, []string{"version"}},
 }
 
 func payloadValue(name, value string) (string, any, error) {
@@ -130,13 +139,46 @@ func parseCommand(args []string, defaultWorkspace string) (command, bool, error)
 			return cmd, false, fmt.Errorf("provide --%s", name)
 		}
 	}
-	if cmd.method != http.MethodGet {
+	switch op {
+	case "file upload":
+		if _, ok := supplied["id"]; ok {
+			cmd.path = []string{"files", "{id}", "versions"}
+		}
+	case "file download":
+		if version, ok := supplied["version"]; ok {
+			if !validSegment(version) {
+				return cmd, false, errors.New("provide a valid --version")
+			}
+			cmd.path = []string{"files", "{id}", "versions", version, "content"}
+			delete(supplied, "version")
+		}
+	}
+	if cmd.method != http.MethodGet && op != "file upload" {
 		cmd.data = map[string]any{}
+	}
+	if op == "file list" {
+		cmd.data["query"] = map[string]string{"kind": "file"}
 	}
 	for name, value := range supplied {
 		switch name {
 		case "workspace":
 			continue
+		case "file", "out", "content-type":
+			if strings.TrimSpace(value) == "" {
+				return cmd, false, fmt.Errorf("provide a nonempty --%s", name)
+			}
+			switch name {
+			case "file":
+				cmd.inputFile = value
+			case "out":
+				cmd.outputFile = value
+			case "content-type":
+				mediaType, params, err := mime.ParseMediaType(value)
+				if err != nil || !strings.Contains(mediaType, "/") {
+					return cmd, false, errors.New("provide a valid --content-type")
+				}
+				cmd.contentType = mime.FormatMediaType(mediaType, params)
+			}
 		case "id", "object", "block":
 			if !validSegment(value) {
 				return cmd, false, fmt.Errorf("provide a valid --%s", name)

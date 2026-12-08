@@ -29,6 +29,11 @@ klac view run --id ID [--limit N] [--offset N]
 klac block list --object OBJECT_ID
 klac block get --id OBJECT_ID --block BLOCK_ID
 klac block edit --id OBJECT_ID --block BLOCK_ID --operation replace|append|insertAfter --text TEXT [--expected-text OLD_TEXT] --key KEY
+klac file list [--limit N] [--offset N]
+klac file get --id FILE_ID
+klac file upload --file PATH --key KEY [--id FILE_ID] [--content-type MIME]
+klac file versions --id FILE_ID
+klac file download --id FILE_ID --out PATH [--version VERSION_ID]
 
 Set KLAC_API_URL to the API base URL, KLAC_WORKSPACE to the workspace ID,
 and KLAC_TOKEN to the actor's bearer token. --workspace overrides KLAC_WORKSPACE.
@@ -78,13 +83,23 @@ func run(ctx context.Context, args []string, getenv func(string) string, client 
 	}
 	endpoint := base.JoinPath("v1", "workspaces", cmd.workspace)
 	endpoint = endpoint.JoinPath(cmd.path...)
-	var body bytes.Buffer
+	var jsonBody bytes.Buffer
+	var body io.Reader = &jsonBody
 	if cmd.data != nil {
-		if err := json.NewEncoder(&body).Encode(cmd.data); err != nil {
+		if err := json.NewEncoder(&jsonBody).Encode(cmd.data); err != nil {
 			return fail(errOut, 1, "encoding_error", "could not encode the request")
 		}
 	}
-	req, err := http.NewRequestWithContext(ctx, cmd.method, endpoint.String(), &body)
+	var upload fileUpload
+	if cmd.inputFile != "" {
+		upload, err = prepareFileUpload(cmd.inputFile, cmd.contentType)
+		if err != nil {
+			return fail(errOut, 1, "input_error", err.Error())
+		}
+		defer upload.file.Close()
+		body = upload.body()
+	}
+	req, err := http.NewRequestWithContext(ctx, cmd.method, endpoint.String(), body)
 	if err != nil {
 		return invalid("could not construct the request")
 	}
@@ -92,6 +107,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, client 
 	req.Header.Set("Accept", "application/json")
 	if cmd.data != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if upload.file != nil {
+		upload.setHeaders(req)
+	}
+	if cmd.outputFile != "" {
+		req.Header.Set("Accept", "application/octet-stream")
 	}
 	if cmd.key != "" {
 		req.Header.Set("Idempotency-Key", cmd.key)
@@ -107,6 +128,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, client 
 			return fail(errOut, 1, "http_error", fmt.Sprintf("API returned HTTP %d", resp.StatusCode))
 		}
 		return fail(errOut, 1, strings.ReplaceAll(api.Error.Code, token, "[redacted]"), strings.ReplaceAll(api.Error.Message, token, "[redacted]"))
+	}
+	if cmd.outputFile != "" {
+		return saveFileDownload(resp, cmd.outputFile, out, errOut)
 	}
 	var object map[string]json.RawMessage
 	if json.NewDecoder(resp.Body).Decode(&object) != nil || object[cmd.resultKey] == nil {
