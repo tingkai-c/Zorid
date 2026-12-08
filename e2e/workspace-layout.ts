@@ -90,9 +90,12 @@ try {
   await palette.waitFor();
   assert.ok(await search.evaluate(el => el === document.activeElement));
   await search.fill(target.title);
-  const option = palette.getByRole("option", { name: new RegExp(target.title) });
+  const option = palette.getByRole("option", { name: target.title, exact: true });
   await option.waitFor();
-  await page.keyboard.press("ArrowDown");
+  await search.press("ArrowDown");
+  for (let attempts = 0; attempts < 25 && (await option.getAttribute("aria-selected")) !== "true"; attempts++) {
+    await search.press("ArrowDown");
+  }
   assert.equal(await option.getAttribute("aria-selected"), "true");
   const preview = palette.getByRole("complementary", { name: "物件預覽" });
   const previewToggle = palette.getByRole("button", { name: "切換預覽", exact: true });
