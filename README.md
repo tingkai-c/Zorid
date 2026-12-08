@@ -60,15 +60,15 @@ brew install gh
 gh auth login --hostname github.com --git-protocol https
 gh auth setup-git
 brew tap tingkai-c/klac https://github.com/tingkai-c/Klac.git
-brew install --cask tingkai-c/klac/klac
+if brew command trust >/dev/null 2>&1; then brew trust tingkai-c/klac; fi
+brew klac-update
 open -a Klac
 ```
 
 之後關閉 Klac，再更新並重新開啟：
 
 ```sh
-brew update
-brew upgrade --cask tingkai-c/klac/klac
+brew klac-update
 open -a Klac
 ```
 
