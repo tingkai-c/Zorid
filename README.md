@@ -73,6 +73,14 @@ brew tap tingkai-c/zorid https://github.com/tingkai-c/Zorid.git
 if brew command trust >/dev/null 2>&1; then brew trust tingkai-c/zorid; fi
 brew zorid-update
 open -a Zorid
+zorid --help
+```
+
+以前用 Homebrew 安裝 Klac 的使用者，先結束 Klac，再執行下列指令移除舊程式與 tap，然後依上方步驟安裝 Zorid。標準解除安裝會保留使用者資料，Zorid 首次開啟時會沿用原本的設定檔。
+
+```sh
+brew uninstall --cask tingkai-c/klac/klac
+brew untap tingkai-c/klac
 ```
 
 之後關閉 Zorid，再更新並重新開啟：

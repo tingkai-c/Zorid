@@ -1,8 +1,11 @@
+const { statSync } = require("node:fs");
 const { readFile } = require("node:fs/promises");
 const { extname, resolve, sep } = require("node:path");
 const { app, BrowserWindow, net, protocol, session } = require("electron");
 
-const appURL = "klac://app/";
+// Keep the renderer origin so existing IndexedDB and localStorage remain accessible.
+const appScheme = "klac";
+const appURL = `${appScheme}://app/`;
 const webRoot = app.isPackaged
   ? resolve(process.resourcesPath, "web")
   : resolve(__dirname, "../web/dist");
@@ -25,18 +28,27 @@ const pagePolicy = [
   "frame-ancestors 'none'",
 ].join("; ");
 const forwardedHeaders = [
-  "authorization", "content-type", "idempotency-key", "x-klac-filename", "x-klac-sha256",
+  "authorization", "content-type", "idempotency-key", "x-zorid-filename", "x-zorid-sha256",
+  "x-klac-filename", "x-klac-sha256",
 ];
 
 protocol.registerSchemesAsPrivileged([{
-  scheme: "klac",
+  scheme: appScheme,
   privileges: { standard: true, secure: true, supportFetchAPI: true },
 }]);
 
+if (!app.commandLine.hasSwitch("user-data-dir")) {
+  const legacyUserData = resolve(app.getPath("appData"), "Klac");
+  if (statSync(legacyUserData, { throwIfNoEntry: false })?.isDirectory()) {
+    app.setPath("userData", legacyUserData);
+    app.setPath("sessionData", legacyUserData);
+  }
+}
+
 function getApiOrigin() {
-  const url = new URL(process.env.KLAC_API_ORIGIN || "http://localhost:8080");
+  const url = new URL(process.env.ZORID_API_ORIGIN || process.env.KLAC_API_ORIGIN || "http://localhost:8080");
   if (!["http:", "https:"].includes(url.protocol) || url.href !== url.origin + "/") {
-    throw new Error("KLAC_API_ORIGIN must be an HTTP(S) origin without credentials, path, query or fragment.");
+    throw new Error("ZORID_API_ORIGIN must be an HTTP(S) origin without credentials, path, query or fragment.");
   }
   return url.origin;
 }
@@ -66,7 +78,7 @@ async function forwardApi(request, url, apiOrigin) {
       "content-security-policy": "sandbox; default-src 'none'",
       "x-content-type-options": "nosniff",
     });
-    for (const name of ["content-type", "content-disposition", "x-klac-sha256"]) {
+    for (const name of ["content-type", "content-disposition", "x-zorid-sha256", "x-klac-sha256"]) {
       const value = response.headers.get(name);
       if (value !== null) headers.set(name, value);
     }
@@ -110,7 +122,7 @@ async function handleRequest(request, apiOrigin) {
 
 function isAppPage(destination) {
   const url = URL.parse(destination);
-  return url?.protocol === "klac:" && url.host === "app" && url.pathname === "/";
+  return url?.protocol === `${appScheme}:` && url.host === "app" && url.pathname === "/";
 }
 
 function allowPermission(permission, details) {
@@ -140,7 +152,7 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionCheckHandler((_contents, permission, _origin, details) => {
     return allowPermission(permission, details);
   });
-  protocol.handle("klac", (request) => handleRequest(request, apiOrigin));
+  protocol.handle(appScheme, (request) => handleRequest(request, apiOrigin));
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

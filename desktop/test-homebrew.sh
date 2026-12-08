@@ -8,24 +8,24 @@ fi
 
 : "${HOMEBREW_GITHUB_API_TOKEN:?Set HOMEBREW_GITHUB_API_TOKEN with read access to the release repository}"
 export HOMEBREW_NO_AUTO_UPDATE=1
-if brew list --cask -1 | grep -Fx klac >/dev/null; then
-  echo "Use a Homebrew installation without an installed Klac cask" >&2
+if brew list --cask -1 | grep -Fx zorid >/dev/null; then
+  echo "Use a Homebrew installation without an installed Zorid cask" >&2
   exit 1
 fi
 
 smoke_directory=$(mktemp -d)
-tap="tingkai-c/klac"
+tap="tingkai-c/zorid"
 if brew tap | grep -Fxq "$tap"; then
-  echo "Use a clean Homebrew installation without the production Klac tap." >&2
+  echo "Use a clean Homebrew installation without the production Zorid tap." >&2
   exit 1
 fi
-cask="$tap/klac"
+cask="$tap/zorid"
 tap_repo="$smoke_directory/tap"
 app_directory="$smoke_directory/Applications"
 export HOMEBREW_CACHE="$smoke_directory/cache"
 
 cleanup() {
-  if brew list --cask -1 | grep -Fx klac >/dev/null; then
+  if brew list --cask -1 | grep -Fx zorid >/dev/null; then
     brew uninstall --cask "$cask" || true
   fi
   brew untap "$tap" >/dev/null 2>&1 || true
@@ -34,15 +34,15 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p "$tap_repo/Casks" "$tap_repo/cmd" "$app_directory"
-cp "$(dirname "$0")/../cmd/brew-klac-update" "$tap_repo/cmd/"
+cp "$(dirname "$0")/../cmd/brew-zorid-update" "$tap_repo/cmd/"
 git -C "$tap_repo" init -q
 git -C "$tap_repo" add cmd
-git -C "$tap_repo" config user.name "Klac Homebrew Test"
-git -C "$tap_repo" config user.email "klac-homebrew-test@example.invalid"
+git -C "$tap_repo" config user.name "Zorid Homebrew Test"
+git -C "$tap_repo" config user.email "zorid-homebrew-test@example.invalid"
 
 stage_cask() {
-  cp "$1" "$tap_repo/Casks/klac.rb"
-  git -C "$tap_repo" add Casks/klac.rb
+  cp "$1" "$tap_repo/Casks/zorid.rb"
+  git -C "$tap_repo" add Casks/zorid.rb
   git -C "$tap_repo" commit -qm "Test $(cask_version "$1")"
 }
 
@@ -52,13 +52,15 @@ cask_version() {
 
 verify_app() {
   local expected_version=$1 app plist executable signature
-  app="$app_directory/Klac.app"
+  app="$app_directory/Zorid.app"
   plist="$app/Contents/Info.plist"
   test -n "$expected_version"
   test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")" = "$expected_version"
   executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$plist")
   lipo "$app/Contents/MacOS/$executable" -verify_arch "$(uname -m)"
+  lipo "$app/Contents/Helpers/zorid" -verify_arch "$(uname -m)"
   codesign --verify --deep --strict "$app"
+  "$(brew --prefix)/bin/zorid" --help | grep -F 'zorid object create' >/dev/null
   signature=$(codesign --display --verbose=2 "$app" 2>&1)
   if ! grep -Fxq 'Signature=adhoc' <<< "$signature"; then
     spctl --assess --type execute "$app"
@@ -101,6 +103,6 @@ if [[ $# -eq 2 ]]; then
     printf '%s' "$HOMEBREW_GITHUB_API_TOKEN" | env -u GH_CONFIG_DIR -u GH_TOKEN -u GITHUB_TOKEN gh auth login --hostname github.com --git-protocol https --with-token --insecure-storage
   fi
   env -u GH_CONFIG_DIR -u GH_TOKEN -u GITHUB_TOKEN gh auth token --hostname github.com >/dev/null
-  HOMEBREW_CASK_OPTS="--appdir=$app_directory --require-sha" env -u GH_TOKEN -u GITHUB_TOKEN -u HOMEBREW_GITHUB_API_TOKEN brew klac-update
+  HOMEBREW_CASK_OPTS="--appdir=$app_directory --require-sha" env -u GH_TOKEN -u GITHUB_TOKEN -u HOMEBREW_GITHUB_API_TOKEN brew zorid-update
   verify_app "$(cask_version "$1")"
 fi

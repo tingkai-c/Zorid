@@ -3,6 +3,7 @@ const { randomBytes } = require("node:crypto");
 const { mkdir, mkdtemp, readdir, rename, rm, symlink, writeFile } = require("node:fs/promises");
 const { basename, dirname, join } = require("node:path");
 
+// Keep the macOS signing identity across the rename.
 const bundleID = "dev.klac.desktop";
 
 function run(command, args) {
@@ -24,9 +25,9 @@ async function updateBundle(app, executable, version) {
   const contents = join(app, "Contents");
   await rename(join(contents, "MacOS", "Electron"), executable);
   const info = join(contents, "Info.plist");
-  setPlistString(info, "CFBundleExecutable", "Klac");
-  setPlistString(info, "CFBundleDisplayName", "Klac");
-  setPlistString(info, "CFBundleName", "Klac");
+  setPlistString(info, "CFBundleExecutable", "Zorid");
+  setPlistString(info, "CFBundleDisplayName", "Zorid");
+  setPlistString(info, "CFBundleName", "Zorid");
   setPlistString(info, "CFBundleIdentifier", bundleID);
   setPlistString(info, "CFBundleShortVersionString", version);
   setPlistString(info, "CFBundleVersion", version);
@@ -35,7 +36,7 @@ async function updateBundle(app, executable, version) {
   for (const entry of await readdir(frameworks)) {
     if (!entry.startsWith("Electron Helper") || !entry.endsWith(".app")) continue;
     const electronName = basename(entry, ".app");
-    const helperName = electronName.replace(/^Electron/, "Klac");
+    const helperName = electronName.replace(/^Electron/, "Zorid");
     const helperApp = join(frameworks, entry);
     const helperContents = join(helperApp, "Contents");
     await rename(join(helperContents, "MacOS", electronName), join(helperContents, "MacOS", helperName));
@@ -54,17 +55,16 @@ async function updateBundle(app, executable, version) {
 }
 
 function releaseCredentials() {
-  const {
-    KLAC_MAC_P12_BASE64: certificate,
-    KLAC_MAC_P12_PASSWORD: password,
-    KLAC_NOTARY_KEY_BASE64: key,
-    KLAC_NOTARY_KEY_ID: keyID,
-    KLAC_NOTARY_ISSUER_ID: issuer,
-  } = process.env;
+  const env = process.env;
+  const certificate = env.ZORID_MAC_P12_BASE64 || env.KLAC_MAC_P12_BASE64;
+  const password = env.ZORID_MAC_P12_PASSWORD || env.KLAC_MAC_P12_PASSWORD;
+  const key = env.ZORID_NOTARY_KEY_BASE64 || env.KLAC_NOTARY_KEY_BASE64;
+  const keyID = env.ZORID_NOTARY_KEY_ID || env.KLAC_NOTARY_KEY_ID;
+  const issuer = env.ZORID_NOTARY_ISSUER_ID || env.KLAC_NOTARY_ISSUER_ID;
   const values = [certificate, password, key, keyID, issuer];
   if (!values.some(Boolean)) return null;
   if (!values.every(Boolean)) {
-    throw new Error("Developer ID releases require KLAC_MAC_P12_BASE64, KLAC_MAC_P12_PASSWORD, KLAC_NOTARY_KEY_BASE64, KLAC_NOTARY_KEY_ID and KLAC_NOTARY_ISSUER_ID together.");
+    throw new Error("Developer ID releases require ZORID_MAC_P12_BASE64, ZORID_MAC_P12_PASSWORD, ZORID_NOTARY_KEY_BASE64, ZORID_NOTARY_KEY_ID and ZORID_NOTARY_ISSUER_ID together.");
   }
   return { certificate, password, key, keyID, issuer };
 }
@@ -108,10 +108,10 @@ async function signApp(app, identity, keychain) {
 async function createDiskImage(app, temp, version) {
   const stage = join(temp, "image");
   await mkdir(stage);
-  run("ditto", [app, join(stage, "Klac.app")]);
+  run("ditto", [app, join(stage, "Zorid.app")]);
   await symlink("/Applications", join(stage, "Applications"));
-  const image = join(temp, `Klac-${version}-mac-${process.arch}.dmg`);
-  run("hdiutil", ["create", "-volname", "Klac", "-srcfolder", stage, "-fs", "HFS+", "-format", "UDZO", image]);
+  const image = join(temp, `Zorid-${version}-mac-${process.arch}.dmg`);
+  run("hdiutil", ["create", "-volname", "Zorid", "-srcfolder", stage, "-fs", "HFS+", "-format", "UDZO", image]);
   return image;
 }
 

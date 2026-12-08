@@ -20,8 +20,8 @@ desktop=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 output=$(cd "$desktop/../out" && pwd)
 staging=$(mktemp -d)
 trap 'rm -rf -- "$staging"' EXIT
-installers=(Klac-linux-amd64.deb Klac-mac-arm64.dmg Klac-mac-x64.dmg)
-cask_path=Casks/klac.rb
+installers=(Zorid-linux-amd64.deb Zorid-mac-arm64.dmg Zorid-mac-x64.dmg)
+cask_path=Casks/zorid.rb
 blob=$(gh api graphql -f query='
   query($owner: String!, $name: String!, $path: String!) {
     repository(owner: $owner, name: $name) {
@@ -52,7 +52,7 @@ fi
 release_id=$(gh api --paginate "repos/$repository/releases?per_page=100" \
   --jq ".[] | select(.tag_name == \"$tag\") | .id")
 if [[ -z $release_id ]]; then
-  gh release create "$tag" --repo "$repository" --verify-tag --draft --title "Klac Desktop $version" \
+  gh release create "$tag" --repo "$repository" --verify-tag --draft --title "Zorid Desktop $version" \
     --notes "Desktop installers for Linux amd64, Apple Silicon, and Intel Mac. Verify downloads with SHA256SUMS."
   release_id=$(gh release view "$tag" --repo "$repository" --json databaseId --jq .databaseId)
 fi
@@ -115,11 +115,11 @@ for installer in "${installers[@]}"; do
 done
 (cd "$staging" && shasum -a 256 "${installers[@]}" > SHA256SUMS)
 ensure_asset SHA256SUMS "$staging/SHA256SUMS"
-"$desktop/homebrew-cask.sh" "$repository" "$tag" "$staging" "$release_id" > "$staging/klac.rb"
-ruby -c "$staging/klac.rb"
+"$desktop/homebrew-cask.sh" "$repository" "$tag" "$staging" "$release_id" > "$staging/zorid.rb"
+ruby -c "$staging/zorid.rb"
 
 if [[ $current_version == "$version" ]]; then
-  if [[ $draft == false ]] && cmp -s "$staging/klac.rb" "$staging/previous.rb"; then
+  if [[ $draft == false ]] && cmp -s "$staging/zorid.rb" "$staging/previous.rb"; then
     echo "The release and Homebrew cask already point to $tag."
     exit 0
   fi
@@ -128,9 +128,9 @@ if [[ $current_version == "$version" ]]; then
 fi
 
 if [[ -n $current_version ]]; then
-  "$desktop/test-homebrew.sh" "$staging/klac.rb" "$staging/previous.rb"
+  "$desktop/test-homebrew.sh" "$staging/zorid.rb" "$staging/previous.rb"
 else
-  "$desktop/test-homebrew.sh" "$staging/klac.rb"
+  "$desktop/test-homebrew.sh" "$staging/zorid.rb"
 fi
 
 if [[ $draft == true ]]; then
@@ -142,6 +142,6 @@ if [[ -n $cask_sha ]]; then
   update_args=(-f "sha=$cask_sha")
 fi
 gh api --method PUT "repos/$repository/contents/$cask_path" \
-  -f "branch=$TAP_BRANCH" -f "message=Update Klac Homebrew cask to $version" \
-  -f "content=$(base64 < "$staging/klac.rb" | tr -d '\r\n')" \
+  -f "branch=$TAP_BRANCH" -f "message=Update Zorid Homebrew cask to $version" \
+  -f "content=$(base64 < "$staging/zorid.rb" | tr -d '\r\n')" \
   ${update_args[@]+"${update_args[@]}"} --silent

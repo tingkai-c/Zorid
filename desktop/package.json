@@ -1,6 +1,6 @@
 {
-  "name": "@klac/desktop",
-  "productName": "Klac",
+  "name": "@zorid/desktop",
+  "productName": "Zorid",
   "private": true,
   "version": "0.1.0",
   "main": "main.cjs",
