@@ -5,6 +5,7 @@ import { Pool } from "pg";
 const testDatabaseURL = process.env.AUTH_TEST_DATABASE_URL;
 if (!testDatabaseURL) throw new Error("Set AUTH_TEST_DATABASE_URL to a PostgreSQL URL with CREATEDB privileges.");
 
+const databaseURL = new URL(testDatabaseURL);
 const admin = new Pool({ connectionString: testDatabaseURL });
 const origin = "http://localhost:8088";
 const callbackURL = "/device?user_code=KEEP";
@@ -24,7 +25,7 @@ async function withAuth(
   check: (request: RequestAuth, database: Pool) => Promise<void>,
 ) {
   const databaseName = `zorid_auth_test_${randomUUID().replaceAll("-", "")}`;
-  const url = new URL(testDatabaseURL!);
+  const url = new URL(databaseURL);
   url.pathname = "/" + databaseName;
   await admin.query(`CREATE DATABASE "${databaseName}"`);
   const database = new Pool({ connectionString: url.href, options: "-c search_path=zorid_auth" });
@@ -50,14 +51,12 @@ async function withAuth(
     let output = "";
     const decoder = new TextDecoder();
     const ready = AbortSignal.timeout(15_000);
+    const timeout = new Promise<never>((_, reject) => {
+      ready.addEventListener("abort", () => reject(ready.reason), { once: true });
+    });
     let port: string | undefined;
     while (!port) {
-      const chunk = await Promise.race([
-        stdout.read(),
-        new Promise<never>((_, reject) => {
-          ready.addEventListener("abort", () => reject(ready.reason), { once: true });
-        }),
-      ]);
+      const chunk = await Promise.race([stdout.read(), timeout]);
       assert.ok(!chunk.done, `Auth service exited during startup: ${output}`);
       output += decoder.decode(chunk.value, { stream: true });
       port = output.match(/Zorid auth listening on port (\d+)\r?\n/)?.[1];
@@ -66,7 +65,12 @@ async function withAuth(
     await check((path, body, headers) => fetch(`http://localhost:${port}/api/auth${path}`, {
       method: body ? "POST" : "GET",
       redirect: "manual",
-      headers: { origin, ...(body && { "Content-Type": "application/json" }), ...headers },
+      headers: {
+        origin,
+        "x-forwarded-for": "192.0.2.254",
+        ...(body && { "Content-Type": "application/json" }),
+        ...headers,
+      },
       body: body && JSON.stringify(body),
     }), database);
   } finally {
@@ -106,6 +110,14 @@ async function authorize(
   return response;
 }
 
+function assertRegistrationDenied(response: Response) {
+  const location = new URL(response.headers.get("location") ?? "", origin);
+  assert.equal(location.origin, origin);
+  assert.equal(location.pathname, "/");
+  assert.equal(location.searchParams.get("oauth"), "1");
+  assert.equal(location.searchParams.get("error"), "google_account_not_allowed");
+}
+
 try {
   await withAuth({}, async request => {
     assert.deepEqual(await (await request("/providers")).json(), { google: false });
@@ -116,8 +128,7 @@ try {
     assert.deepEqual(await (await request("/providers")).json(), { google: true });
     assert.equal((await request("/bootstrap", { code: bootstrapCode })).status, 200);
     for (const code of ["intruder:other@gmail.com", "unverified:owner@gmail.com:0"]) {
-      const response = await authorize(request, code);
-      assert.equal(response.headers.get("location"), `${errorCallbackURL}&error=google_account_not_allowed&error_description=google_account_not_allowed`);
+      assertRegistrationDenied(await authorize(request, code));
     }
 
     // Both callbacks carry the configured email. Only one provider subject can claim it.
@@ -138,10 +149,11 @@ try {
     assert.equal((await session.json()).user.email, "owner@gmail.com");
   });
 
-  await withAuth({ google: true }, async (request, database) => {
-    const unconfiguredSignup = await authorize(request, "linked-sub:linked@gmail.com");
-    assert.match(unconfiguredSignup.headers.get("location") ?? "", /error=google_account_not_allowed/);
+  await withAuth({ google: true }, async request => {
+    assertRegistrationDenied(await authorize(request, "linked-sub:linked@gmail.com"));
+  });
 
+  await withAuth({ google: true, ownerEmail: "linked@gmail.com" }, async (request, database) => {
     // Seed the shape of an existing passkey-created account and its authenticated session.
     const id = randomUUID();
     const token = randomUUID();
@@ -155,6 +167,7 @@ try {
       [randomUUID(), token, id],
     );
 
+    assertRegistrationDenied(await authorize(request, "linked-sub:linked@gmail.com"));
     assert.equal((await request("/link-social", googleRequest)).status, 401);
     const linked = await authorize(request, "linked-sub:linked@gmail.com", "/link-social", {
       authorization: "Bearer " + token,
