@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-set -euo pipefail
+cat <<'MESSAGE'
+Klac is now Zorid. Quit Klac, then migrate your Homebrew installation:
 
-brew update
-export HOMEBREW_GITHUB_API_TOKEN
-HOMEBREW_GITHUB_API_TOKEN=$(gh auth token --hostname github.com)
-cask=tingkai-c/klac/klac
-if brew list --cask -1 | grep -Fx klac >/dev/null; then
-  exec brew upgrade --cask "$cask"
-fi
-exec brew install --cask "$cask"
+  brew uninstall --cask tingkai-c/klac/klac
+  brew untap tingkai-c/klac
+  brew tap tingkai-c/zorid https://github.com/tingkai-c/Zorid.git
+  if brew command trust >/dev/null 2>&1; then brew trust tingkai-c/zorid; fi
+  brew zorid-update
+
+Your existing Klac profile is reused when Zorid opens.
+MESSAGE
