@@ -291,6 +291,8 @@ async function blockSelection(browser: Browser) {
     assert.equal(await editor.evaluate(el => getComputedStyle(el.closest(".object-body")!).outlineStyle), "none");
   }
   async function marquee(startIndex: number, endIndex: number, side: "left" | "right", screenshot?: string) {
+    // Keep this fixed-range gesture away from the viewport's autoscroll zones.
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     const first = await block(startIndex).boundingBox();
     const last = await block(endIndex).boundingBox();
     const bounds = await editor.boundingBox();
@@ -299,9 +301,12 @@ async function blockSelection(browser: Browser) {
     const x = side === "left" ? bounds.x - 64 : bounds.x + bounds.width + 24;
     assert.ok(x > sheet.x && x < sheet.x + sheet.width);
     const start = { x, y: first.y + first.height / 3 };
+    const end = { x: side === "left" ? last.x + 118 : x, y: last.y + last.height * 2 / 3 };
+    const viewport = page.viewportSize();
+    assert.ok(viewport && start.y > 48 && end.y < viewport.height - 48);
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
-    await page.mouse.move(side === "left" ? last.x + 118 : x, last.y + last.height * 2 / 3, { steps: 16 });
+    await page.mouse.move(end.x, end.y, { steps: 16 });
     const frame = page.locator("[data-block-marquee]");
     await frame.waitFor();
     const colors = await frame.evaluate(el => {
@@ -346,6 +351,7 @@ async function blockSelection(browser: Browser) {
     assert.deepEqual(actual, expected);
   }
 
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   const textBlock = await block(2).boundingBox();
   assert.ok(textBlock);
   const textY = textBlock.y + textBlock.height / 2;
