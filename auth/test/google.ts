@@ -130,6 +130,13 @@ try {
     assert.deepEqual(await (await request("/providers")).json(), { google: false, signupMode: "private" });
     assert.equal((await request("/sign-in/social", googleRequest)).status, 404);
     assert.equal((await request("/passkey/generate-register-options")).status, 403);
+    for (const clientId of ["zorid-desktop", "zorid-android", "zorid-ios"]) {
+      const grant = await request("/device/code", { client_id: clientId });
+      assert.equal(grant.status, 200);
+      const { verification_uri_complete, user_code } = await grant.json();
+      assert.equal(new URL(verification_uri_complete).searchParams.get("user_code"), user_code);
+    }
+    assert.equal((await request("/device/code", { client_id: "unknown" })).status, 400);
   });
 
   await withAuth({ google: true, ownerEmail: "owner@gmail.com", bootstrapCode }, async (request, database) => {

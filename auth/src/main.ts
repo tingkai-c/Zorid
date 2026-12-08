@@ -203,6 +203,8 @@ async function readGrant(ctx: RegistrationContext) {
   return { userId: grant.userId, digest: bootstrapHash.toString("hex") };
 }
 
+const deviceClients = new Set(["zorid-cli", "zorid-desktop", "zorid-android", "zorid-ios"]);
+
 const auth = betterAuth({
   appName: "Zorid",
   baseURL: origin,
@@ -266,7 +268,7 @@ const auth = betterAuth({
     deviceAuthorization({
       expiresIn: "10m",
       verificationUri: "/device",
-      validateClient: (clientId) => clientId === "zorid-cli",
+      validateClient: (clientId) => deviceClients.has(clientId),
     }),
   ],
 });
