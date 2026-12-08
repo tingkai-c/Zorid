@@ -25,6 +25,11 @@ services:
       - "127.0.0.1:8333:8333"
     volumes:
       - klac-object-storage:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8333/readyz"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
 volumes:
   klac-postgres:
   klac-object-storage:
