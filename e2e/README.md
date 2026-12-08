@@ -26,6 +26,7 @@ To run one scenario, replace `test` with the relevant script.
 | `test:collaboration` | Live browser collaboration, both offline reconnect orders, offline reload and browser restart, agent editing during composition and conditional replacement. |
 | `test:workspace-layout` | Sidebar resize, collapse, persisted width and object order, keyboard palette preview and narrow layout. |
 | `test:inline-view` | Embedded query tabs, shared view IDs, pagination and block controls in the settings popover, grouping, title search, and results refreshed after CLI updates. |
+| `test:sources` | Independent PDF embeds, pinned page links after a PDF reorder, nested block links after move and deletion, and unauthorized copied links. |
 | `test:files` | File library drop and PDF preview, persisted notes, binary and pinned downloads, interrupted uploads, checksum validation and idempotent retries. |
 | `test:offline-properties` | Structured property edits and conflict recovery after reconnecting. |
 | `test:inline-view` | Inline view configuration, query results and persistence. |
@@ -34,4 +35,4 @@ Set `KLAC_SCREENSHOT` and `KLAC_MOBILE_SCREENSHOT` to PNG output paths to retain
 
 The optional `bun run --cwd e2e service-restart.ts` scenario additionally requires `KLAC_API_BINARY` and `KLAC_DATABASE_URL`. It stops a dedicated API process, starts a fresh process, and compares the recovered text and block IDs in a fresh browser context.
 
-The file scenario requires the API to have access to its configured S3-compatible storage. Set `KLAC_OTHER_WORKSPACE_TOKEN` to a valid token from a separate workspace to include the cross-workspace download check. To capture the native PDF viewer at a narrow viewport, run the file scenario with `KLAC_HEADED=1` on a display or under `xvfb-run`.
+The file and source scenarios require the API to have access to its configured S3-compatible storage. Set `KLAC_OTHER_WORKSPACE_TOKEN` to a valid token from a separate workspace to include the cross-workspace access checks. To capture the native PDF viewer at a narrow viewport, run the scenarios with `KLAC_HEADED=1` on a display or under `xvfb-run`.

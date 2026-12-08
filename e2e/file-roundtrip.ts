@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { connect as connectTCP } from "node:net";
 import { connect as connectTLS } from "node:tls";
@@ -8,28 +7,10 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 
 import { cli, openObject, workspace } from "./client";
+import { digest, pdf } from "./file-fixtures";
 
 type FileVersion = { id: string; filename: string; sha256: string };
 type FileObject = { id: string; workspaceId: string; title: string; version: number; currentVersion: FileVersion };
-const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
-
-function pdf(label: string) {
-  const contents = `BT /F1 32 Tf 58 710 Td (${label}) Tj ET\n`;
-  const objects = [
-    "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
-    `<< /Length ${contents.length} >>\nstream\n${contents}endstream`,
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-  ];
-  let document = "%PDF-1.4\n";
-  const offsets = objects.map((object, index) => {
-    const offset = document.length;
-    document += `${index + 1} 0 obj\n${object}\nendobj\n`;
-    return `${String(offset).padStart(10, "0")} 00000 n \n`;
-  });
-  return Buffer.from(document + `xref\n0 6\n0000000000 65535 f \n${offsets.join("")}trailer\n<< /Root 1 0 R /Size 6 >>\nstartxref\n${document.length}\n%%EOF\n`);
-}
 
 function files() {
   return cli<{ items: { id: string }[] }>("file", "list").items;
