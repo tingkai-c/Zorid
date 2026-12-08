@@ -13,7 +13,12 @@ const errorCallbackURL = "/?oauth=1";
 const googleRequest = { provider: "google", callbackURL, errorCallbackURL };
 const bootstrapCode = "fixture-bootstrap";
 
-type AuthOptions = { google?: boolean; ownerEmail?: string; bootstrapCode?: string };
+type AuthOptions = {
+  google?: boolean;
+  ownerEmail?: string;
+  bootstrapCode?: string;
+  signupMode?: "private" | "self-service";
+};
 type RequestAuth = (
   path: string,
   body?: Record<string, unknown>,
@@ -36,6 +41,7 @@ async function withAuth(
       AUTH_PUBLIC_URL: origin,
       AUTH_PORT: "0",
       AUTH_DATABASE_URL: url.href,
+      ZORID_SIGNUP_MODE: options.signupMode ?? "private",
       BETTER_AUTH_SECRET: randomUUID(),
       AUTH_BOOTSTRAP_CODE: options.bootstrapCode ?? "",
       GOOGLE_REDIRECT_URI: origin + "/api/auth/callback/google/",
@@ -121,12 +127,13 @@ function assertRegistrationDenied(response: Response) {
 
 try {
   await withAuth({}, async request => {
-    assert.deepEqual(await (await request("/providers")).json(), { google: false });
+    assert.deepEqual(await (await request("/providers")).json(), { google: false, signupMode: "private" });
     assert.equal((await request("/sign-in/social", googleRequest)).status, 404);
+    assert.equal((await request("/passkey/generate-register-options")).status, 403);
   });
 
   await withAuth({ google: true, ownerEmail: "owner@gmail.com", bootstrapCode }, async (request, database) => {
-    assert.deepEqual(await (await request("/providers")).json(), { google: true });
+    assert.deepEqual(await (await request("/providers")).json(), { google: true, signupMode: "private" });
     assert.equal((await request("/bootstrap", { code: bootstrapCode })).status, 200);
     for (const code of ["intruder:other@gmail.com", "unverified:owner@gmail.com:0"]) {
       assertRegistrationDenied(await authorize(request, code));
@@ -152,6 +159,49 @@ try {
 
   await withAuth({ google: true }, async request => {
     assertRegistrationDenied(await authorize(request, "linked-sub:linked@gmail.com"));
+  });
+
+  await withAuth({ google: true, signupMode: "self-service", bootstrapCode }, async (request, database) => {
+    assert.deepEqual(await (await request("/providers")).json(), { google: true, signupMode: "self-service" });
+    assert.equal((await request("/bootstrap", { code: bootstrapCode })).status, 404);
+    assertRegistrationDenied(await authorize(request, "unverified:unverified@gmail.com:0"));
+
+    const getUser = async (code: string) => {
+      const response = await authorize(request, code);
+      assert.equal(response.headers.get("location"), callbackURL);
+      const session = await request("/get-session", undefined, { cookie: cookies(response) });
+      return (await session.json()).user;
+    };
+    const first = await getUser("first:one@gmail.com");
+    const second = await getUser("second:two@example.com");
+    assert.notEqual(first.id, second.id);
+    assert.equal((await getUser("first:one@gmail.com")).id, first.id);
+    assert.equal((await database.query('SELECT id FROM "user"')).rowCount, 2);
+    assert.equal((await database.query("SELECT used FROM bootstrap_code")).rows[0].used, false);
+
+    const registrationPath = "/passkey/generate-register-options";
+    const firstChallenge = await request(registrationPath);
+    const secondChallenge = await request(registrationPath);
+    assert.equal(firstChallenge.status, 200);
+    assert.equal(secondChallenge.status, 200);
+    assert.notEqual(cookies(firstChallenge), cookies(secondChallenge));
+    const firstOptions = await firstChallenge.json();
+    const secondOptions = await secondChallenge.json();
+    assert.notEqual(firstOptions.challenge, secondOptions.challenge);
+    assert.notEqual(firstOptions.user.id, secondOptions.user.id);
+    assert.notEqual(firstOptions.user.name, secondOptions.user.name);
+    assert.equal(firstOptions.authenticatorSelection.userVerification, "required");
+    const pending = await database.query<{ id: string }>(
+      `SELECT value::jsonb->'userData'->>'id' AS id FROM verification WHERE value::jsonb->>'type' = 'registration'`,
+    );
+    assert.equal(pending.rowCount, 2);
+    assert.equal(new Set(pending.rows.map(row => row.id)).size, 2);
+    for (const row of pending.rows) assert.match(row.id, /^[0-9a-f-]{36}$/);
+    assert.equal((await database.query('SELECT id FROM "user"')).rowCount, 2);
+
+    const attempts = await Promise.all(Array.from({ length: 20 }, () => request(registrationPath)));
+    assert.equal(attempts.filter(response => response.status === 429).length, 2);
+    for (const response of attempts) await response.body?.cancel();
   });
 
   await withAuth({ google: true, ownerEmail: "linked@gmail.com" }, async (request, database) => {
@@ -180,7 +230,7 @@ try {
     assert.equal((await database.query('SELECT id FROM "user"')).rowCount, 1);
   });
 
-  console.info("Google OAuth callback, account claim, and explicit linking passed.");
+  console.info("Google OAuth, private account claim, explicit linking, and self-service signup passed.");
 } finally {
   await admin.end();
 }

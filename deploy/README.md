@@ -16,6 +16,10 @@ docker compose up -d --build web
 
 首次註冊後保留 `BETTER_AUTH_SECRET`，備份 PostgreSQL。設定碼用途限於建立第一個帳號。首次登入會建立個人 workspace。若使用 passkey，請將它保存在可備份或同步的密碼管理器。更換初始設定碼無法復原已建立的帳號。
 
+## 開放自行註冊
+
+`ZORID_SIGNUP_MODE` 預設為 `private`，由設定碼或指定的 Google 帳號建立第一個帳號。在主機的 `.env` 設定 `ZORID_SIGNUP_MODE=self-service`，即可讓每位使用者建立自己的 passkey 帳號。若已設定 Google OAuth，使用已驗證電子郵件的 Google 帳號也可直接註冊。每個新帳號首次登入時會建立自己的 workspace。自行註冊模式不使用 `ZORID_BOOTSTRAP_CODE` 或 `ZORID_GOOGLE_OWNER_EMAIL`。
+
 ## 設定 Google 登入
 
 在 Google Auth Platform 建立 **Web application** 類型的 OAuth 用戶端。在 Authorized redirect URIs 加入與 Zorid 公開網址完全相符的回呼網址，例如 `https://你的網域/api/auth/callback/google`。本機 Compose 的預設回呼網址為 `http://localhost:8088/api/auth/callback/google`。若 Google OAuth 應用程式處於測試模式，請將要使用的帳號加入測試使用者。[Google OAuth 設定說明](https://developers.google.com/identity/protocols/oauth2/web-server)
@@ -51,7 +55,9 @@ ZORID_PUBLIC_URL=https://web.zorid.app
 ZORID_PUBLIC_API_URL=https://api.zorid.app
 ```
 
-在 Cloudflare 為這兩個子網域新增指向主機公網位址的 DNS 記錄。Caddy 需要能從外部收到憑證驗證請求。啟用 Cloudflare 代理時，該主機的 TLS 模式應使用 Full (strict)。啟動服務：
+在 Cloudflare 為這兩個子網域新增指向主機公網位址的 DNS 記錄。Caddy 需要能從外部收到憑證驗證請求。啟用 Cloudflare 代理時，該主機的 TLS 模式應使用 Full (strict)。在 `.env` 將 `ZORID_EDGE_TRUSTED_PROXIES` 設為以空格分隔的 Cloudflare IPv4 與 IPv6 CIDR，讓登入限流使用訪客 IP。定期依官方清單更新，直接由 Caddy 對外提供服務時可留空。[Cloudflare IP 清單](https://www.cloudflare.com/ips/)
+
+啟動服務：
 
 ```sh
 docker compose -f compose.yaml -f deploy/compose.edge.yaml up -d --build edge

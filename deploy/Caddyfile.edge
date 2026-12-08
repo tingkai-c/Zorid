@@ -1,5 +1,19 @@
+{
+	servers {
+		trusted_proxies static {$ZORID_EDGE_TRUSTED_PROXIES}
+		trusted_proxies_strict
+	}
+}
+
 {$ZORID_PUBLIC_URL} {
-	reverse_proxy web:8080
+	handle /api/auth/* {
+		reverse_proxy auth:3001 {
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+	handle {
+		reverse_proxy web:8080
+	}
 }
 
 {$ZORID_PUBLIC_API_URL} {

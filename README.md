@@ -1,6 +1,6 @@
 # Zorid
 
-自架並使用 passkey 註冊、從 `zorid login` 授權 CLI，請見[帳號服務啟動說明](deploy/README.md)。
+開啟[網頁編輯器](https://web.zorid.app)，使用 Google 或建立通行金鑰即可進入個人工作區。自架登入服務與 `zorid login` 設定請見[部署說明](deploy/README.md)。
 
 Zorid 是供個人和 AI agent 共用的知識庫。使用者可以直接存下一份 PDF、一頁筆記或一筆聯絡人資料，之後再加上屬性、集合、引用與檢視。每個 Object 都能附上可離線編輯的正文。
 

@@ -24,6 +24,10 @@ if (
 
 const secret = requireEnv("BETTER_AUTH_SECRET");
 if (secret.length < 32) throw new Error("BETTER_AUTH_SECRET must be at least 32 characters.");
+const signupMode = process.env.ZORID_SIGNUP_MODE ?? "private";
+if (signupMode !== "private" && signupMode !== "self-service") {
+  throw new Error("ZORID_SIGNUP_MODE must be private or self-service.");
+}
 const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
 const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
 const googleOwnerEmail = process.env.AUTH_GOOGLE_OWNER_EMAIL?.trim().toLowerCase();
@@ -79,9 +83,10 @@ const bootstrap = {
   },
   endpoints: {
     providers: createAuthEndpoint("/providers", { method: "GET" }, async (ctx) =>
-      ctx.json({ google: Boolean(google) }),
+      ctx.json({ google: Boolean(google), signupMode }),
     ),
     bootstrap: createAuthEndpoint("/bootstrap", { method: "POST" }, async (ctx) => {
+      if (signupMode === "self-service") throw new APIError("NOT_FOUND");
       if (ctx.headers?.get("origin") !== origin) throw registrationDenied();
       const code = ctx.body?.code;
       if (
@@ -138,18 +143,29 @@ const primaryPasskeys = passkey({
   registration: {
     requireSession: false,
     resolveUser: async ({ ctx }) => {
+      if (signupMode === "self-service") {
+        const id = randomUUID();
+        return { id, name: `Zorid · ${id.slice(0, 8)}`, displayName: "Zorid" };
+      }
       const grant = await readGrant(ctx);
       if (!(await isBootstrapAvailable(grant.digest))) throw registrationDenied();
       return { id: grant.userId, name: "Zorid" };
     },
     afterVerification: async ({ ctx, user }) => {
       if (await getAuthoritativeSessionFromCtx(ctx)) return;
-      const grant = await readGrant(ctx);
       // Better Auth wraps registration, passkey persistence, and session creation
       // in the same database transaction when createSession is enabled.
-      if (grant.userId !== user.id || !ctx.body.createSession) throw registrationDenied();
+      if (!ctx.body.createSession) {
+        if (signupMode === "private") throw registrationDenied();
+        throw new APIError("BAD_REQUEST", { message: "New passkey accounts require session creation." });
+      }
       const adapter = await getCurrentAdapter(ctx.context.adapter);
-      if (!(await claimBootstrap(adapter, grant.digest))) throw registrationDenied();
+      if (signupMode === "private") {
+        const grant = await readGrant(ctx);
+        if (grant.userId !== user.id || !(await claimBootstrap(adapter, grant.digest))) {
+          throw registrationDenied();
+        }
+      }
 
       const now = new Date();
       await adapter.create({
@@ -157,15 +173,17 @@ const primaryPasskeys = passkey({
         forceAllowId: true,
         data: {
           id: user.id,
-          name: user.name,
+          name: user.displayName ?? user.name,
           email: `${user.id}@zorid.invalid`,
           emailVerified: false,
           createdAt: now,
           updatedAt: now,
         },
       });
-      const cookie = ctx.context.createAuthCookie("bootstrap");
-      ctx.setCookie(cookie.name, "", { ...cookie.attributes, maxAge: 0 });
+      if (signupMode === "private") {
+        const cookie = ctx.context.createAuthCookie("bootstrap");
+        ctx.setCookie(cookie.name, "", { ...cookie.attributes, maxAge: 0 });
+      }
     },
   },
 });
@@ -203,6 +221,7 @@ const auth = betterAuth({
         return denied;
       }
       if (source.action !== "create-user") return;
+      if (signupMode === "self-service") return;
 
       // Google only vouches for current email ownership for Gmail and Workspace accounts.
       const email = user.email?.toLowerCase();
@@ -220,7 +239,15 @@ const auth = betterAuth({
   advanced: { database: { generateId: "uuid" }, useSecureCookies: publicURL.protocol === "https:" },
   rateLimit: {
     enabled: true,
-    customRules: { "/bootstrap": { window: 60, max: 10 } },
+    customRules: {
+      "/bootstrap": { window: 60, max: 10 },
+      ...(signupMode === "self-service" && {
+        "/sign-in/social": { window: 60, max: 20 },
+        "/callback/google": { window: 60, max: 20 },
+        "/passkey/generate-register-options": { window: 60, max: 20 },
+        "/passkey/verify-registration": { window: 60, max: 20 },
+      }),
+    },
   },
   plugins: [
     bootstrap,
@@ -252,6 +279,8 @@ async function migrate() {
     await client.query("CREATE SCHEMA IF NOT EXISTS zorid_auth");
     const { runMigrations } = await getMigrations(auth.options);
     await runMigrations();
+    // Registration must not reuse a credential ID already bound to another account.
+    await client.query('CREATE UNIQUE INDEX IF NOT EXISTS passkey_credential_id_unique ON passkey ("credentialID")');
     await client.query(
       `INSERT INTO bootstrap_code (id, digest, used)
        VALUES ($1, $2, EXISTS (SELECT 1 FROM "user"))
