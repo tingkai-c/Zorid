@@ -79,3 +79,28 @@ test("preserves property identity across renames, filters, display columns and p
     { path: "/views/view%2Fa/run", method: "POST", body: { limit: 3, offset: 6 }, key: null },
   ]);
 });
+
+test("uploads original bytes and downloads a pinned version with workspace credentials", async () => {
+  const file = new File(["abc"], "筆記 1", {type: ""});
+  const paths: string[] = [];
+  const api = objectApi(session, (async (url, init) => {
+    paths.push(String(url));
+    const headers = new Headers(init?.headers);
+    expect(headers.get("Authorization")).toBe("Bearer test-only");
+    if (init?.method === "POST") {
+      expect(headers.get("X-Klac-Filename")).toBe(encodeURIComponent(file.name));
+      expect(headers.get("X-Klac-SHA256")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+      expect(headers.get("Content-Type")).toBe("application/octet-stream");
+      expect(headers.get("Idempotency-Key")).toBe("retry");
+      expect(await new Response(init.body).text()).toBe("abc");
+      return Response.json({ id: "a/b" });
+    }
+    return new Response(file);
+  }) as typeof fetch);
+  await api.uploadFile(file, "retry");
+  await api.uploadFile(file, "retry", "a/b");
+  expect(await (await api.downloadFile("a/b", "v/1")).text()).toBe("abc");
+  expect(paths.map(path => path.replace("/v1/workspaces/my%20workspace", ""))).toEqual([
+    "/files", "/files/a%2Fb/versions", "/files/a%2Fb/versions/v%2F1/content",
+  ]);
+});

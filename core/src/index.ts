@@ -14,6 +14,24 @@ export interface WorkspaceObject {
   collections?: string[];
   columns?: string[];
 }
+export interface FileVersion {
+  id: string;
+  sequence: number;
+  createdAt: string;
+  filename: string;
+  contentType: string;
+  size: number;
+  sha256: string;
+}
+
+export interface FileRecord {
+  id: string;
+  workspaceId: string;
+  title: string;
+  version: number;
+  currentVersion: FileVersion | null;
+}
+
 export type Scalar = string | number | boolean;
 export type PropertyValue = Scalar | Scalar[] | null;
 export type ValueType = "text" | "date" | "number" | "reference" | "boolean";
@@ -60,23 +78,11 @@ export class ApiError extends Error {
 
 export function objectApi(session: Session, transport: typeof fetch = fetch) {
   const root = `/v1/workspaces/${encodeURIComponent(session.workspaceId)}`;
-  async function request<T = WorkspaceObject>(
-    path: string,
-    method: string,
-    body?: object,
-    key?: string,
-    signal?: AbortSignal,
-  ) {
-    const headers: Record<string, string> = { Authorization: `Bearer ${session.token}` };
-    if (body) headers["Content-Type"] = "application/json";
-    if (key) headers["Idempotency-Key"] = key;
+  async function send(path: string, init: RequestInit) {
+    const headers = new Headers(init.headers);
+    headers.set("Authorization", `Bearer ${session.token}`);
     const response = await transport(root + path, {
-      method,
-      headers,
-      body: body ? JSON.stringify(body) : undefined,
-      signal,
-      redirect: "error",
-      cache: "no-store",
+      ...init, headers, redirect: "error", cache: "no-store",
     });
     if (!response.ok) {
       const payload = await response.json().catch(() => null);
@@ -86,9 +92,46 @@ export function objectApi(session: Session, transport: typeof fetch = fetch) {
         payload?.error?.message || `HTTP ${response.status}`,
       );
     }
+    return response;
+  }
+  async function request<T = WorkspaceObject>(
+    path: string, method: string, body?: object, key?: string, signal?: AbortSignal,
+  ) {
+    const headers = new Headers();
+    if (body) headers.set("Content-Type", "application/json");
+    if (key) headers.set("Idempotency-Key", key);
+    const response = await send(path, {
+      method, headers, body: body ? JSON.stringify(body) : undefined, signal,
+    });
     return (await response.json()) as T;
   }
   return {
+    getFile: (id: string, signal?: AbortSignal) =>
+      request<FileRecord>(`/files/${encodeURIComponent(id)}`, "GET", undefined, undefined, signal),
+    fileVersions: (id: string, signal?: AbortSignal) =>
+      request<{ items: FileVersion[] }>(`/files/${encodeURIComponent(id)}/versions`, "GET", undefined, undefined, signal),
+    async uploadFile(file: File, key: string, id?: string, signal?: AbortSignal): Promise<FileRecord> {
+      signal?.throwIfAborted();
+      const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+      signal?.throwIfAborted();
+      const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+      const path = id ? `/files/${encodeURIComponent(id)}/versions` : "/files";
+      const response = await send(path, {
+        method: "POST", body: file, signal,
+        headers: {
+          "Content-Type": file.type || "application/octet-stream",
+          "X-Klac-Filename": encodeURIComponent(file.name),
+          "X-Klac-SHA256": sha256,
+          "Idempotency-Key": key,
+        },
+      });
+      return await response.json() as FileRecord;
+    },
+    async downloadFile(id: string, versionId?: string, signal?: AbortSignal): Promise<Blob> {
+      const versionPath = versionId ? `/versions/${encodeURIComponent(versionId)}` : "";
+      const response = await send(`/files/${encodeURIComponent(id)}${versionPath}/content`, { method: "GET", signal });
+      return response.blob();
+    },
     create: (title: string, key: string) => request("/objects", "POST", { title }, key),
     get: (id: string, signal?: AbortSignal) =>
       request("/objects/" + encodeURIComponent(id), "GET", undefined, undefined, signal),
