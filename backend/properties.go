@@ -99,11 +99,13 @@ func renameProperty(r *http.Request, tx *sql.Tx, actor string, raw json.RawMessa
 }
 
 func checkValues(p propertyDef, raw json.RawMessage) ([]string, error) {
-	values := []json.RawMessage{raw}
+	var values []json.RawMessage
 	if p.Multiple {
 		if len(raw) == 0 || raw[0] != '[' || json.Unmarshal(raw, &values) != nil {
 			return nil, invalidField(p.ID, "expected an array")
 		}
+	} else {
+		values = []json.RawMessage{raw}
 	}
 	refs := []string{}
 	for _, v := range values {

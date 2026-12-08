@@ -61,6 +61,7 @@ func TestPropertiesAndCollections(t *testing.T) {
 	date := field("日期", "date", false)
 	owner := field("負責人", "reference", false)
 	people := field("成員", "reference", true)
+	tags := field("工作標籤", "text", true)
 	objectID := func(c credential, title, kind string) string {
 		t.Helper()
 		return request(c, "POST", "/objects", doc{"title": title, "kind": kind}, 201)["id"].(string)
@@ -114,10 +115,13 @@ func TestPropertiesAndCollections(t *testing.T) {
 	if !reflect.DeepEqual(read(lin)["collections"], []any{mates, partners}) {
 		t.Fatal("failed collection update changed memberships")
 	}
-	taskVals := doc{date: "2028-02-29", owner: lin, people: []string{mei, lin}}
+	taskVals := doc{date: "2028-02-29", owner: lin, people: []string{mei, lin}, tags: []string{"場地", "動線"}}
 	got = patch(task, 1, doc{"properties": taskVals}, 200)
 	if props(got)[owner] != lin || !reflect.DeepEqual(props(got)[people], []any{mei, lin}) {
 		t.Fatal(got)
+	}
+	if saved := props(read(task))[tags]; !reflect.DeepEqual(saved, []any{"場地", "動線"}) {
+		t.Fatalf("saved tags: %v", saved)
 	}
 	for _, bad := range []doc{{date: "2027-02-29"}, {owner: []string{lin, mei}}, {people: []string{mei, foreign}, date: "2028-03-01"}} {
 		badResponse := patch(task, 2, doc{"properties": bad}, 400)
