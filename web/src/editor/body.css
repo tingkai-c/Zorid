@@ -133,42 +133,30 @@
   position: absolute;
   inset-inline-end: 0;
   top: 100%;
-  width: min(260px, calc(100vw - 40px));
+  width: max-content;
+  max-width: min(360px, calc(100vw - 40px));
   padding: 6px;
   border: 1px solid var(--rule);
-  border-radius: 6px;
-  background: white;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 24px #272c2423;
 }
-.body-tools-panel .body-tools-toggle {
-  min-height: 34px;
-  padding: 4px 8px;
-  background: white;
-  color: var(--muted);
-  border: 1px solid var(--rule);
-  font-size: .82rem;
-}
-.body-tools-panel .body-tools-toggle:hover { background: var(--panel); color: var(--ink); }
-.body-tools-toggle span { margin-inline-start: .25em; }
+.body-tools-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 .body-tools {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-block: 6px 2px;
+  gap: 2px;
+  margin-block: 4px 2px;
 }
 .body-tools[hidden] { display: none; }
-.body-tools button {
-  display: inline-grid;
-  place-items: center;
-  min-height: 34px;
-  min-width: 34px;
-  padding: 3px 7px;
-  border: 1px solid var(--rule);
-  border-radius: 4px;
-  background: white;
-  color: var(--ink);
-  font-size: .82rem;
+.body-table-tools {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding-top: 4px;
+  border-top: 1px solid var(--rule);
 }
-.body-tools button:hover:enabled { background: var(--panel); color: var(--ink); }
 .body-status {
   display: flex;
   align-items: center;
@@ -183,11 +171,11 @@
   max-height: min(48vh, 340px);
   overflow: auto;
   list-style: none;
-  background: white;
+  background: #fff;
   padding: 4px;
   margin: 0;
   border: 1px solid var(--rule);
-  border-radius: 6px;
+  border-radius: 8px;
   box-shadow: 0 8px 24px #272c2423;
   animation: body-menu-open 120ms ease-out;
 }
@@ -195,8 +183,8 @@
   cursor: pointer;
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 4px 7px;
+  gap: 8px;
+  padding: 4px 8px;
   min-height: 34px;
   border-radius: 4px;
   color: var(--ink);
@@ -205,11 +193,11 @@
 }
 .body-slash-menu li:hover,
 .body-slash-menu li[aria-selected="true"] { background: var(--selected); }
-.body-slash-glyph {
-  min-width: 27px;
+.body-slash-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 24px;
   color: var(--muted);
-  font-weight: 550;
-  text-align: center;
 }
 @keyframes body-menu-open {
   from { opacity: 0; transform: translateY(-3px); }

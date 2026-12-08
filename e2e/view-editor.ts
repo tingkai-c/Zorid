@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { chromium, type Locator } from "playwright";
-import { cli, openObject, type TestObject } from "./client";
+import { cli, openObject, runWorkspaceCommand, type TestObject } from "./client";
 
 const key = () => crypto.randomUUID();
 const tag = key().slice(0, 8);
@@ -26,8 +26,7 @@ const browser = await chromium.launch();
 try {
   const page = await openObject(browser, samples[0]);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  const destination = (name: string) => page.getByRole("navigation", { name: "工作空間導覽" }).getByRole("button", { name, exact: true });
-  await destination("查詢與檢視").click();
+  await runWorkspaceCommand(page, "查詢與檢視");
   const editor = page.getByRole("region", { name: "查詢設定" });
   const editButton = (name: string) => editor.getByRole("button", { name, exact: true });
 
@@ -67,7 +66,7 @@ try {
   const table = page.getByRole("table", { name: "查詢結果" });
   await verifyRows(table, [samples[2], samples[1]]);
   async function reopen() {
-    await destination("依 ID 開啟").click();
+    await runWorkspaceCommand(page, "依 ID 開啟");
     await page.getByLabel("Object ID", { exact: true }).fill(viewId!);
     await button("開啟").click();
     await page.getByRole("heading", { name: title, exact: true }).waitFor();

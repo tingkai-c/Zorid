@@ -156,6 +156,9 @@ async function richBlocks(browser: Browser) {
   assert.deepEqual((await paragraphs.allTextContents()).slice(0, 2),
     ["先確認錄音同意。", "保留受訪者原話。"]);
   await capture(richPage, "rich-editor");
+  await richPage.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await richPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await capture(richPage, "rich-editor-mobile");
 }
 
 const browser = await chromium.launch();

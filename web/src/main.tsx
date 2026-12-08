@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowUpRight, Filter, FolderPlus, LayoutGrid, Plus, SlidersHorizontal } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import {
   ApiError,
@@ -17,7 +18,8 @@ import { ObjectEditor } from "./editor/ObjectEditor";
 import { accessDenied, cachedFields, cachedObject, cacheObject, forgetSession, rememberSession, restoreSession } from "./sync/offline";
 import { startPropertySync } from "./sync/property-queue";
 import { registerOfflineShell } from "./sync/shell";
-import { Icon, WorkspaceShell } from "./workspace-shell";
+import { Button } from "./ui/button";
+import { WorkspaceShell } from "./workspace-shell";
 import { ObjectLinks } from "./object-links";
 import "./style.css";
 import "./shell.css";
@@ -73,21 +75,21 @@ function Connect({ onConnect }: { onConnect: (session: Session) => void }) {
           />
         </label>
         <p className="hint">權杖保留在目前的分頁，離開工作空間時清除。</p>
-        <button type="submit" disabled={!workspaceId.trim() || !token.trim()}>
+        <Button type="submit" variant="solid" disabled={!workspaceId.trim() || !token.trim()}>
           進入工作空間
-        </button>
+        </Button>
       </form>
     </section>
   );
 }
 
 const destinations = {
-  browse: ["所有物件", "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"],
-  create: ["新增物件", "M12 4v16 M4 12h16"],
-  open: ["依 ID 開啟", "M14 3h7v7 M21 3l-11 11 M17 13v7H4V7h7"],
-  fields: ["欄位目錄", "M4 6h16 M4 12h16 M4 18h16 M8 4v4 M16 10v4 M10 16v4"],
-  collection: ["新增集合", "M3 6h7l2 2h9v11H3z M8 13h8 M12 10v6"],
-  query: ["查詢與檢視", "M4 5h16l-6 7v6l-4 2v-8z"],
+  browse: { label: "所有物件", icon: LayoutGrid },
+  create: { label: "新增物件", icon: Plus },
+  open: { label: "依 ID 開啟", icon: ArrowUpRight },
+  fields: { label: "欄位目錄", icon: SlidersHorizontal },
+  collection: { label: "新增集合", icon: FolderPlus },
+  query: { label: "查詢與檢視", icon: Filter },
 };
 type Mode = keyof typeof destinations;
 function readMode(): Mode {
@@ -336,20 +338,12 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
       });
   }
 
-  const destinationsList = Object.entries(destinations) as [Mode, string[]][];
+  const destinationIds = Object.keys(destinations) as Mode[];
   return (
     <WorkspaceShell workspaceId={session.workspaceId} leave={leave} navigationKey={navigationKey}
       sidebar={<>
         <CommandMenu api={api} recent={recent} openObject={openResult}
-          commands={destinationsList.map(([id, [label]]) => ({ id, label, run: () => changeMode(id) }))} />
-        <nav aria-label="工作空間導覽">
-          {destinationsList.map(([id, [label, path]]) => (
-            <button key={id} type="button" aria-current={!item && mode === id ? "page" : undefined}
-              onClick={() => changeMode(id)}>
-              <Icon path={path} />{label}
-            </button>
-          ))}
-        </nav>
+          commands={destinationIds.map(id => ({ id, ...destinations[id], run: () => changeMode(id) }))} />
         <ObjectLinks label="最近開啟" items={recent} selected={item?.id} open={openResult} />
         <ObjectLinks label="物件" items={objects} selected={item?.id} open={openResult} reorderKey={session.workspaceId} />
       </>}>
@@ -377,28 +371,28 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
                     event.currentTarget.blur();
                   }
                 }}>{draft ?? item.title}</span>
-            ) : destinations[mode][0]}
+            ) : destinations[mode].label}
           </h1>
         </div>
         {error && <p className="error title-error" role="alert">{error}</p>}
         {draft !== undefined && !savingTitle && (
           <div className="actions title-recovery">
-            <button type="button" className="secondary" disabled={conflict} onClick={() => void saveTitle(draft)}>儲存標題</button>
-            <button type="button" className="secondary" onClick={() => void reload()}>載入最新版本</button>
-            <button type="button" className="secondary" onClick={() => {
+            <Button type="button" disabled={conflict} onClick={() => void saveTitle(draft)}>儲存標題</Button>
+            <Button type="button" onClick={() => void reload()}>載入最新版本</Button>
+            <Button type="button" onClick={() => {
               setDraft(undefined);
               setConflict(false);
               setError("");
-            }}>放棄修改</button>
+            }}>放棄修改</Button>
           </div>
         )}
         {(message || savingTitle) && <p className="visually-hidden" role="status">{savingTitle ? "儲存標題中…" : message}</p>}
         {fieldError && ["fields", "query"].includes(mode) && (
           <p className="error" role="alert">
             {fieldError}{" "}
-            <button className="secondary" onClick={() => void refreshFields().catch(reason => setFieldError(reason.message))}>
+            <Button onClick={() => void refreshFields().catch(reason => setFieldError(reason.message))}>
               重新載入欄位
-            </button>
+            </Button>
           </p>
         )}
         {mode === "browse" && (
@@ -419,9 +413,9 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
                   onChange={event => setNewTitle(event.target.value)} />
               </label>
             )}
-            <button disabled={busy || !(mode === "open" ? lookup.trim() : newTitle.trim())}>
+            <Button type="submit" variant="solid" disabled={busy || !(mode === "open" ? lookup.trim() : newTitle.trim())}>
               {busy ? "處理中…" : mode === "open" ? "開啟" : mode === "collection" ? "建立集合" : "建立"}
-            </button>
+            </Button>
           </form>
         )}
         {item && (
@@ -436,9 +430,9 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
               <summary>物件屬性</summary>
               {fieldError && <p className="error" role="alert">
                 {fieldError}{" "}
-                <button className="secondary" onClick={() => void refreshFields().catch(reason => setFieldError(reason.message))}>
+                <Button onClick={() => void refreshFields().catch(reason => setFieldError(reason.message))}>
                   重新載入欄位
-                </button>
+                </Button>
               </p>}
               <ObjectFields session={session} open={openResult} refresh={refreshFields} api={api} fields={fields} item={item} update={updateItem} />
               <details className="object-info">

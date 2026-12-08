@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 import { cli, openObject } from "./client";
 import { join } from "node:path";
 
@@ -40,6 +40,12 @@ const records = tasks.map((title, i) => {
     key(),
   );
 });
+
+async function capture(page: Page, name: string) {
+  const dir = process.env.KLAC_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SCRATCH_DIR;
+  if (dir) await page.screenshot({ path: join(dir, `klac-phase3-${name}.png`), animations: "disabled" });
+}
+
 const browser = await chromium.launch();
 try {
   const p = await openObject(browser, note);
@@ -70,6 +76,7 @@ try {
   await db.getByRole("tab", { name: progress.title }).click();
   await db.getByRole("link", { name: tasks[1] }).waitFor();
   assert.equal(await db.getByLabel("每頁筆數").count(), 0);
+  await capture(p, "inline-view-collapsed");
   await db.getByRole("button", { name: "內嵌檢視設定", exact: true }).click();
   const config = db.getByRole("group", { name: "內嵌檢視設定" });
   await config.getByLabel("每頁筆數").fill("1");
@@ -77,8 +84,7 @@ try {
   await config.getByRole("button", { name: "上一頁" }).click();
   await config.getByLabel("每頁筆數").fill("25");
   await config.getByRole("button", { name: "複製區塊 ID" }).waitFor();
-  if (process.env.KLAC_SCREENSHOT_DIR)
-    await p.screenshot({ path: join(process.env.KLAC_SCREENSHOT_DIR, "klac-phase3-inline-settings.png") });
+  await capture(p, "inline-settings");
   await p.keyboard.press("Escape");
   assert.equal(await config.count(), 0);
   await db.getByRole("button", { name: "內嵌檢視設定", exact: true }).click();
@@ -97,8 +103,7 @@ try {
     .or(db.locator("[scope=rowgroup]").filter({ hasText: "In progress" }))
     .first()
     .waitFor();
-  const captured = process.env.KLAC_SCREENSHOT_DIR;
-  if (captured) await p.screenshot({ path: join(captured, "klac-phase3-inline-view.png") });
+  await capture(p, "inline-view");
   const other = await openObject(browser, note);
   const mirror = other.getByRole("region", { name: "內嵌檢視" });
   await mirror.getByRole("tab", { name: completed.title }).waitFor();
@@ -122,6 +127,19 @@ try {
   await other.reload();
   await mirror.getByRole("tab", { name: completed.title }).waitFor();
   assert.equal(await mirror.getByRole("tab").count(), 2);
+  const mobile = await openObject(browser, note, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const mobileView = mobile.getByRole("region", { name: "內嵌檢視" });
+  await mobileView.getByRole("link", { name: tasks[1] }).waitFor();
+  await capture(mobile, "inline-view-mobile");
+  await mobileView.getByRole("button", { name: "內嵌檢視設定", exact: true }).tap();
+  const mobileSettings = mobileView.getByRole("group", { name: "內嵌檢視設定" });
+  await mobileSettings.getByLabel("每頁筆數").waitFor();
+  const width = await mobile.evaluate(() => ({ document: document.documentElement.scrollWidth, viewport: innerWidth }));
+  const settings = await mobileSettings.boundingBox();
+  assert.ok(width.document <= width.viewport, JSON.stringify(width));
+  assert.ok(settings && settings.x >= 0 && settings.x + settings.width <= width.viewport, JSON.stringify(settings));
+  console.log(`Mobile inline settings ${JSON.stringify({ ...width, settings })}`);
+  await capture(mobile, "inline-settings-mobile");
   console.log("PASS: inline View tabs, shared block, persisted references and refreshed CLI values");
 } finally {
   await browser.close();

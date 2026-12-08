@@ -4,7 +4,8 @@
 }
 .inline-database {
   font-size: 0.9rem;
-  color: #363632;
+  color: var(--ink);
+  font-family: var(--ui-font, system-ui, sans-serif);
 }
 .inline-view-tools,
 .inline-view-tools [role="tablist"],
@@ -16,24 +17,23 @@
 }
 .inline-view-tools {
   padding-bottom: 7px;
-  border-bottom: 1px solid #e8e8e5;
+  border-bottom: 1px solid var(--rule);
+  position: relative;
 }
 .inline-view-actions {
   margin-left: auto;
 }
-.inline-database button {
-  min-height: 30px;
-  background: transparent;
-  border: 0;
-  color: #6c6b64;
-  border-radius: 5px;
-  padding: 4px 8px;
-  cursor: pointer;
+.inline-view-tools button[aria-selected="true"],
+.inline-view-actions button[aria-pressed="true"],
+.inline-view-actions button[aria-expanded="true"] {
+  background: var(--selected);
+  color: var(--ink);
 }
-.inline-database button:hover:enabled,
-.inline-view-tools button[aria-selected="true"] {
-  background: #f1f1ee;
-  color: #272722;
+.inline-view-tools [role="tab"] {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
 }
 .inline-database table {
   border-collapse: collapse;
@@ -42,13 +42,13 @@
 }
 .inline-database th,
 .inline-database td {
-  border: 1px solid #ededeb;
+  border: 1px solid var(--rule);
   border-left: 0;
   padding: 7px 10px;
 }
 .inline-database th {
-  color: #77766f;
-  background: white;
+  color: var(--muted);
+  background: #fff;
 }
 .inline-database .result-tools {
   display: none;
@@ -58,16 +58,13 @@
 }
 .inline-view-picker {
   padding: 10px;
-  border: 1px solid #e2e2de;
+  border: 1px solid var(--rule);
   margin: 8px 0;
   border-radius: 6px;
 }
 .inline-view-picker label {
   max-width: 360px;
   margin-bottom: 6px;
-}
-.inline-database {
-  font-family: var(--ui-font, system-ui, sans-serif);
 }
 .inline-database .inline-group th {
   border: 0;
@@ -85,20 +82,17 @@
   max-width: 320px;
   margin: 8px 0;
 }
-.inline-database {
-  position: relative;
-}
 .inline-settings {
   position: absolute;
-  right: 0;
-  top: 36px;
+  inset-inline-end: 0;
+  top: calc(100% + 4px);
   z-index: 6;
   width: min(310px, 100%);
-  background: white;
-  border: 1px solid #dfdfdc;
-  border-radius: 9px;
-  box-shadow: 0 8px 32px #2525201a;
-  padding: 12px;
+  background: #fff;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px #272c2423;
+  padding: 10px;
 }
 .inline-settings .pager {
   margin: 0 0 8px;
@@ -111,5 +105,6 @@
   width: 4rem;
 }
 .inline-settings [data-inline-actions-for] {
-  border-top: 1px solid #eeefec;
+  border-top: 1px solid var(--rule);
+  padding-top: 4px;
 }

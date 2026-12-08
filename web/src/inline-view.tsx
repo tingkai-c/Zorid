@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { $getNodeByKey } from "lexical";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
@@ -11,6 +11,8 @@ import {
   type SavedView,
   type PropertyDefinition,
 } from "@klac/core";
+import { ArrowUpRight, Plus, RefreshCw, Rows3, Search, SlidersHorizontal, Table2 } from "lucide-react";
+import { Button } from "./ui/button";
 import { Results } from "./results";
 import "./inline-view.css";
 import { InlineBlockTools } from "./editor/block-tools";
@@ -41,6 +43,7 @@ function InlineView({
   const [groupBy, setGroupBy] = useState("");
   const [picker, setPicker] = useState(false);
   const [config, setConfig] = useState(false);
+  const settingsId = useId();
   const settings = useRef<HTMLDivElement>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -118,96 +121,97 @@ function InlineView({
       <div className="inline-view-tools">
         <div role="tablist" aria-label="檢視分頁">
           {views.map((v) => (
-            <button
+            <Button
               key={v.id}
-              type="button"
+              variant="ghost"
               role="tab"
               aria-selected={v.id === view?.id}
               onClick={() => setSelected(v.id)}
             >
-              <span aria-hidden="true">▦</span> {v.title}
-            </button>
+              <Table2 aria-hidden="true" /> {v.title}
+            </Button>
           ))}
         </div>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          iconOnly
           aria-label="加入檢視分頁"
           title="加入檢視分頁"
+          aria-expanded={pick}
           onClick={() => setPicker(!picker)}
         >
-          ＋
-        </button>
+          <Plus aria-hidden="true" />
+        </Button>
         {view && (
           <div className="inline-view-actions">
-            <button
+            <Button
+              variant="ghost"
+              iconOnly
               aria-label="搜尋檢視資料列"
               title="搜尋資料列"
               aria-pressed={tools === "search"}
               onClick={() => setTools(tools === "search" ? null : "search")}
             >
-              ⌕
-            </button>
-            <button
+              <Search aria-hidden="true" />
+            </Button>
+            <Button
+              variant="ghost"
+              iconOnly
               aria-label="檢視分組"
               title="依欄位分組"
               aria-pressed={tools === "group"}
               onClick={() => setTools(tools === "group" ? null : "group")}
             >
-              ☷
-            </button>
-            <button
-              type="button"
+              <Rows3 aria-hidden="true" />
+            </Button>
+            <Button
+              variant="ghost"
+              iconOnly
               aria-label="重新整理內嵌檢視"
               title="重新整理"
               onClick={() => setVersion((v) => v + 1)}
             >
-              ↻
-            </button>
-            <button
-              type="button"
+              <RefreshCw aria-hidden="true" />
+            </Button>
+            <Button
+              variant="ghost"
+              iconOnly
               aria-label="開啟原始檢視"
               title="開啟原始檢視"
               onClick={() => openObject(view)}
             >
-              ↗
-            </button>
-            <button
-              type="button"
+              <ArrowUpRight aria-hidden="true" />
+            </Button>
+            <Button
+              variant="ghost"
+              iconOnly
               ref={settingsButton}
               data-block-config-key={mount.key}
               aria-label="內嵌檢視設定"
               title="內嵌檢視設定"
+              aria-controls={config ? settingsId : undefined}
               aria-expanded={config}
               onClick={() => setConfig(!config)}
             >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 20 20"
-                width="17"
-                height="17"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-              >
-                <path d="M2 5h7m4 0h5M2 14h2m4 0h10" />
-                <circle cx="11" cy="5" r="2" />
-                <circle cx="6" cy="14" r="2" />
-              </svg>
-            </button>
+              <SlidersHorizontal aria-hidden="true" />
+            </Button>
+          </div>
+        )}
+        {config && (
+          <div id={settingsId} ref={settings} className="inline-settings" role="group" aria-label="內嵌檢視設定">
+            <div ref={setPagerHost} />
+            <div data-inline-actions-for={mount.key}>
+              <InlineBlockTools nodeKey={mount.key} />
+            </div>
+            <Button variant="ghost" onClick={() => {
+              setConfig(false);
+              settingsButton.current?.focus();
+            }}>
+              完成
+            </Button>
           </div>
         )}
       </div>
-      {config && (
-        <div ref={settings} className="inline-settings" role="group" aria-label="內嵌檢視設定">
-          <div ref={setPagerHost} />
-          <div data-inline-actions-for={mount.key}>
-            <InlineBlockTools nodeKey={mount.key} />
-          </div>
-          <button type="button" onClick={() => setConfig(false)}>
-            完成
-          </button>
-        </div>
-      )}
       {pick && (
         <div className="inline-view-picker">
           <label>
@@ -223,9 +227,9 @@ function InlineView({
           {choices
             .filter((v) => !mount.ids.includes(v.id))
             .map((v) => (
-              <button
+              <Button
                 key={v.id}
-                type="button"
+                variant="ghost"
                 onClick={() => {
                   change((ids) => (ids.includes(v.id) ? ids : [...ids, v.id]));
                   setSelected(v.id);
@@ -233,20 +237,21 @@ function InlineView({
                 }}
               >
                 {v.title}
-              </button>
+              </Button>
             ))}
           {!choices.length && <span>沒有符合的檢視</span>}
-          {offset > 0 && <button onClick={() => setOffset(Math.max(0, offset - 25))}>上一頁</button>}
-          {next != null && <button onClick={() => setOffset(next)}>下一頁</button>}
+          {offset > 0 && <Button variant="ghost" onClick={() => setOffset(Math.max(0, offset - 25))}>上一頁</Button>}
+          {next != null && <Button variant="ghost" onClick={() => setOffset(next)}>下一頁</Button>}
           {view && (
-            <button
+            <Button
+              variant="ghost"
               onClick={() => {
                 change((ids) => ids.filter((id) => id !== view.id));
                 setPicker(false);
               }}
             >
               移除目前分頁
-            </button>
+            </Button>
           )}
         </div>
       )}

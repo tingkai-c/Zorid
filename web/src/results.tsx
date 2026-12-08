@@ -1,3 +1,5 @@
+import { ChevronLeft, ChevronRight, RotateCw } from "lucide-react";
+import { Button } from "./ui/button";
 import { useEffect, useState } from "react";
 import type { ObjectPage, PropertyDefinition, Query, WorkspaceApi, WorkspaceObject } from "@klac/core";
 import { createPortal } from "react-dom";
@@ -47,22 +49,22 @@ export function ObjectPicker({
       </label>
       {(page.nextOffset != null || offset > 0) && (
         <div className="actions">
-          <button
+          <Button
             type="button"
-            className="secondary"
+            variant="ghost"
             disabled={!offset}
             onClick={() => setOffset(Math.max(0, offset - 50))}
           >
             前一批選項
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="secondary"
+            variant="ghost"
             disabled={page.nextOffset == null}
             onClick={() => setOffset(page.nextOffset!)}
           >
             下一批選項
-          </button>
+          </Button>
         </div>
       )}
       {error && (
@@ -166,31 +168,31 @@ export function Results({
           }}
         />
       </label>
-      <button
+      <Button
         type="button"
-        className="secondary"
+        variant="ghost"
         disabled={!offset}
         onClick={() => setOffset(Math.max(0, offset - limit))}
       >
-        上一頁
-      </button>
-      <button
+        <ChevronLeft aria-hidden="true" />上一頁
+      </Button>
+      <Button
         type="button"
-        className="secondary"
+        variant="ghost"
         disabled={page?.nextOffset == null}
         onClick={() => setOffset(page!.nextOffset!)}
       >
-        下一頁
-      </button>
+        下一頁<ChevronRight aria-hidden="true" />
+      </Button>
     </div>
   );
   return (
     <div className="results">
       <div className="result-tools">
         <h2>{name}</h2>
-        <button className="secondary" type="button" onClick={() => setCycle((x) => x + 1)}>
-          重新執行
-        </button>
+        <Button variant="ghost" type="button" onClick={() => setCycle((x) => x + 1)}>
+          <RotateCw aria-hidden="true" />重新執行
+        </Button>
       </div>
       {error ? (
         <p className="error" role="alert">
@@ -257,14 +259,14 @@ export function Results({
                         ))}
                         {remove && (
                           <td>
-                            <button
+                            <Button
                               type="button"
-                              className="secondary"
+                              variant="ghost"
                               aria-label={"移除 " + o.title}
                               onClick={() => remove(o)}
                             >
                               移除
-                            </button>
+                            </Button>
                           </td>
                         )}
                       </tr>

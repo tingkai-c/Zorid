@@ -109,14 +109,19 @@ try {
   assert.ok(await viewPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     "The saved View overflows the mobile viewport");
   await viewPage.getByRole("button", { name: "展開物件側欄", exact: true }).click();
-  const mobileNav = await viewPage.getByRole("navigation", { name: "工作空間導覽" }).getByRole("button").evaluateAll(buttons =>
-    buttons.map(button => {
-      const rect = button.getBoundingClientRect();
-      return { title: button.textContent, visible: rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight };
+  await viewPage.getByRole("button", { name: "工作空間指令", exact: true }).click();
+  const palette = viewPage.getByRole("dialog", { name: "工作空間指令" });
+  await palette.getByRole("button", { name: "指令", exact: true }).click();
+  const commands = await palette.getByRole("option").evaluateAll(options =>
+    options.map(option => {
+      const rect = option.getBoundingClientRect();
+      return { title: option.textContent, visible: rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight };
     }),
   );
-  assert.equal(mobileNav.length, 6);
-  for (const button of mobileNav) assert.ok(button.visible, `Mobile navigation clips ${button.title}`);
+  assert.equal(commands.length, 6);
+  for (const command of commands) assert.ok(command.visible, `Mobile palette clips ${command.title}`);
+  await palette.getByRole("button", { name: "關閉", exact: true }).click();
+  await palette.waitFor({ state: "hidden" });
   await viewPage.getByRole("button", { name: "收合物件側欄", exact: true }).click();
   if (process.env.KLAC_MOBILE_SCREENSHOT) {
     await viewPage.screenshot({ path: process.env.KLAC_MOBILE_SCREENSHOT });

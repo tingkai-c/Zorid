@@ -1,22 +1,7 @@
+import { LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 
-export const icons = {
-  file:"M5 3h9l5 5v13H5z M14 3v6h5",
-  sidebar: "M4 5h16v14H4z M13 5v14",
-  document: "M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6",
-  collection: "M3 6h7l2 2h9v11H3z",
-  view: "M4 5h16v14H4z M4 10h16 M11 10v9",
-  exit: "M12 5H5v14h7 M10 12h11 M17 8l4 4-4 4",
-};
-
-export function Icon({ path, size = 17 }: { path: string; size?: number }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" width={size} height={size} fill="none"
-      stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
-      <path d={path} />
-    </svg>
-  );
-}
+import { Button } from "./ui/button";
 
 function getViewportWidth() {
   return window.innerWidth;
@@ -129,21 +114,21 @@ export function WorkspaceShell({ children, sidebar, workspaceId, leave, navigati
         toggleSidebar(false);
       }}>
       <div className="sidebar-top">
-        <button ref={closeButton} className="shell-icon" type="button" aria-controls="workspace-sidebar"
+        <Button ref={closeButton} variant="ghost" iconOnly className="shell-icon" type="button" aria-controls="workspace-sidebar"
           aria-expanded={true} aria-label="收合物件側欄" title="收合物件側欄"
-          onClick={() => toggleSidebar(false)}><Icon path={icons.sidebar} /></button>
+          onClick={() => toggleSidebar(false)}><PanelLeftClose size={18} aria-hidden="true" /></Button>
         <span className="brand" lang="en">Klac</span>
       </div>
       <div className="sidebar-scroll">{sidebar}</div>
       <div className="sidebar-footer">
         <span title={workspaceId}>{workspaceId}</span>
-        <button className="shell-icon" type="button" aria-label="離開" title="離開" onClick={leave}><Icon path={icons.exit} /></button>
+        <Button variant="ghost" iconOnly className="shell-icon" type="button" aria-label="離開" title="離開" onClick={leave}><LogOut size={18} aria-hidden="true" /></Button>
       </div>
       {panel.expanded && <ResizeHandle panel={panel} id="workspace-sidebar" label="調整物件側欄寬度" />}
     </aside>
-    {!panel.expanded && <button ref={openButton} className="shell-icon sidebar-opener" type="button"
+    {!panel.expanded && <Button ref={openButton} variant="ghost" iconOnly className="shell-icon sidebar-opener" type="button"
       aria-controls="workspace-sidebar" aria-expanded={false} aria-label="展開物件側欄" title="展開物件側欄"
-      onClick={() => toggleSidebar(true)}><Icon path={icons.sidebar} /></button>}
+      onClick={() => toggleSidebar(true)}><PanelLeftOpen size={18} aria-hidden="true" /></Button>}
     {panel.expanded && <button className="sidebar-scrim" aria-label="關閉物件側欄" type="button"
       tabIndex={-1} onClick={() => toggleSidebar(false)} />}
     <div className="workspace-content" inert={narrow && panel.expanded}>{children}</div>

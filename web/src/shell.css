@@ -30,22 +30,13 @@
 }
 
 .workspace-shell .shell-icon {
-  display: grid;
-  place-items: center;
   flex: 0 0 auto;
-  width: 34px;
-  min-height: 34px;
-  border: 0;
-  padding: 0;
-  color: #58615a;
-  background: transparent;
-  border-radius: 7px;
+  color: var(--muted);
 }
 
-.workspace-shell .shell-icon:hover:enabled,
-.workspace-shell .shell-icon[aria-current="page"] {
-  background: #e5e9e2;
-  color: var(--ink);
+.workspace-shell .shell-icon[aria-expanded="true"]:not(:hover) {
+  background: transparent;
+  color: var(--muted);
 }
 
 .workspace-shell .sidebar-opener {
@@ -63,27 +54,7 @@
   scrollbar-width: thin;
 }
 
-.sidebar-scroll > .command-trigger {
-  display: flex;
-  width: 100%;
-  min-height: 34px;
-  justify-content: space-between;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  background: transparent;
-  padding-inline: 8px;
-  margin-bottom: 12px;
-}
-
-.sidebar nav {
-  display: grid;
-  gap: 2px;
-  padding-bottom: 13px;
-  border-bottom: 1px solid var(--rule);
-}
-
-.sidebar nav button, .sidebar-group a {
+.sidebar-group a {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -100,15 +71,13 @@
   text-decoration: none;
 }
 
-.sidebar nav button:hover:enabled,
-.sidebar nav button[aria-current="page"],
 .sidebar-group a:hover,
 .sidebar-group a[aria-current="page"] {
   background: var(--sidebar-hover);
   color: var(--ink);
 }
 
-.sidebar svg { flex-shrink: 0; }
+.sidebar svg { flex-shrink: 0; stroke-width: 1.65; }
 
 .sidebar-group { margin-top: 19px; }
 .sidebar-group h2 {
@@ -233,7 +202,7 @@
     background: #25382e1c;
   }
   .sidebar-scrim:hover:enabled { background: #25382e20; }
-  .sidebar nav button,
+  .sidebar-scroll .command-trigger,
   .sidebar-group a,
   .workspace-shell .shell-icon { min-height: 42px; }
   .panel-resizer { inset-inline-end: -8px; width: 15px; }
@@ -260,7 +229,7 @@
 .sidebar-group li[data-drop-position="before"]::after { top: -1px; }
 .sidebar-group li[data-drop-position="after"]::after { bottom: -1px; }
 
-.sidebar-group .object-order-handle {
+.sidebar-group .object-order-handle[data-variant] {
   display: grid;
   place-items: center;
   flex: 0 0 25px;

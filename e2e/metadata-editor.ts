@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { chromium, type Page } from "playwright";
-import { cli, openObject, type TestObject } from "./client";
+import { cli, openObject, runWorkspaceCommand, type TestObject } from "./client";
 
 const key = () => crypto.randomUUID();
 const prefix = `驗收-${key().slice(0, 8)}`;
@@ -67,7 +67,7 @@ try {
   await patch(personPage, lin.id, () => personPage.getByRole("button", { name: "清除值" }).click());
   assert.equal(read(lin.id).properties?.[many.id], undefined);
 
-  await personPage.getByRole("button", { name: "欄位目錄", exact: true }).click();
+  await runWorkspaceCommand(personPage, "欄位目錄");
   await personPage.getByRole("combobox", { name: /^既有欄位/ }).selectOption(text.id);
   const renamed = prefix + "目前班級";
   await personPage.getByLabel("新名稱", { exact: true }).fill(renamed);

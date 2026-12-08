@@ -1,8 +1,20 @@
+import { File, FileText, Folder, GripVertical, Table2 } from "lucide-react";
 import { useRef, useState, type PointerEvent } from "react";
 import type { WorkspaceObject } from "@klac/core";
-import { Icon, icons } from "./workspace-shell";
 
-const grip = "M9 5h.01 M15 5h.01 M9 12h.01 M15 12h.01 M9 19h.01 M15 19h.01";
+import { Button } from "./ui/button";
+
+const objectIcons = {
+  document: FileText,
+  file: File,
+  collection: Folder,
+  view: Table2,
+};
+
+export function ObjectIcon({ kind, size = 18 }: { kind?: WorkspaceObject["kind"]; size?: number }) {
+  const Icon = objectIcons[kind ?? "document"] ?? FileText;
+  return <Icon size={size} aria-hidden="true" />;
+}
 
 function readOrder(key?: string): string[] {
   if (!key) return [];
@@ -68,10 +80,10 @@ export function ObjectLinks({ label, items, selected, open, reorderKey }: {
             event.preventDefault();
             open(item);
           }}>
-          <Icon path={icons[item.kind ?? "document"] ?? icons.document} />
+          <ObjectIcon kind={item.kind} />
           <span>{item.title}</span>
         </a>
-        {key && sorted.length > 1 && <button type="button" className="object-order-handle"
+        {key && sorted.length > 1 && <Button variant="ghost" className="object-order-handle"
           aria-label={`移動 ${item.title}`} aria-keyshortcuts="ArrowUp ArrowDown" title="拖曳或使用方向鍵調整順序"
           onKeyDown={event => {
             if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
@@ -102,8 +114,8 @@ export function ObjectLinks({ label, items, selected, open, reorderKey }: {
             currentDrag.current = null;
             setTarget(undefined);
           }}>
-          <Icon path={grip} size={16} />
-        </button>}
+          <GripVertical size={16} aria-hidden="true" />
+        </Button>}
       </li>)}
     </ul> : <p className="sidebar-empty">{key ? "沒有可顯示的物件" : "尚未開啟物件"}</p>}
     {key && <p className="visually-hidden" role="status">{announcement}</p>}

@@ -1,11 +1,15 @@
+import { ArrowUpRight, PanelRight, Search, Terminal, X, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { WorkspaceApi, WorkspaceObject } from "@klac/core";
+import { ObjectIcon } from "./object-links";
+import { Button } from "./ui/button";
 import "./commands.css";
 
 export interface WorkspaceCommand {
   id: string;
   label: string;
+  icon?: LucideIcon;
   keywords?: string[];
   run: () => void;
 }
@@ -18,34 +22,14 @@ const kinds = {
   command: "指令",
 } as const;
 type Kind = keyof typeof kinds;
-type Entry = { id: string; label: string; item?: WorkspaceObject; run: () => void };
-const icons = {
-  file: "M5 3h9l5 5v13H5z M14 3v6h5",
-  search: "m21 21-5-5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
-  document: "M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8 M8 16h6",
-  collection: "M3 6h7l2 2h9v11H3z",
-  view: "M3 5h18v14H3z M3 10h18 M9 10v9",
-  command: "m6 6 6 6-6 6 M13 18h5",
-  preview: "M3 5h18v14H3z M14 5v14",
-  close: "m6 6 12 12 M18 6 6 18",
-};
-function Icon({ name }: { name: keyof typeof icons }) {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d={icons[name]} />
-    </svg>
-  );
+type Entry = WorkspaceCommand & { item?: WorkspaceObject };
+
+function EntryIcon({ entry, size = 18 }: { entry: Entry; size?: number }) {
+  if (entry.item) return <ObjectIcon kind={entry.item.kind} size={size} />;
+  const Icon = entry.icon ?? Terminal;
+  return <Icon size={size} aria-hidden="true" />;
 }
+
 export function CommandMenu({
   commands,
   disabled = false,
@@ -187,17 +171,19 @@ export function CommandMenu({
   }
   return (
     <>
-      <button
-        className="command-trigger secondary"
-        type="button"
+      <Button
+        className="command-trigger"
+        variant="ghost"
         aria-label="工作空間指令"
         aria-haspopup="dialog"
+        aria-keyshortcuts="Control+K Meta+K /"
         disabled={disabled}
         onClick={open}
       >
-        <Icon name="search" />
-        搜尋工作空間<kbd>⌘ K</kbd>
-      </button>
+        <Search size={18} aria-hidden="true" />
+        <span>搜尋工作空間</span>
+        <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K"}</kbd>
+      </Button>
       {createPortal(
         <dialog
           ref={dialog}
@@ -215,7 +201,7 @@ export function CommandMenu({
           }}
         >
           <div className="command-search">
-            <Icon name="search" />
+            <Search size={18} aria-hidden="true" />
             <input
               ref={input}
               role="combobox"
@@ -241,18 +227,18 @@ export function CommandMenu({
                 }
               }}
             />
-            <button aria-label="切換預覽" aria-pressed={preview} onClick={() => setPreview(!preview)}>
-              <Icon name="preview" />
-            </button>
-            <button aria-label="關閉" onClick={() => dialog.current?.close()}>
-              <Icon name="close" />
-            </button>
+            <Button variant="ghost" iconOnly aria-label="切換預覽" aria-pressed={preview} onClick={() => setPreview(!preview)}>
+              <PanelRight size={18} aria-hidden="true" />
+            </Button>
+            <Button variant="ghost" iconOnly aria-label="關閉" onClick={() => dialog.current?.close()}>
+              <X size={18} aria-hidden="true" />
+            </Button>
           </div>
           <div className="command-filters">
             {Object.entries(kinds).map(([key, value]) => (
-              <button
+              <Button
                 key={key}
-                type="button"
+                variant="ghost"
                 aria-pressed={key === kind}
                 onClick={() => {
                   reset();
@@ -261,7 +247,7 @@ export function CommandMenu({
                 }}
               >
                 {value}
-              </button>
+              </Button>
             ))}
           </div>
           <div className="command-columns">
@@ -277,7 +263,7 @@ export function CommandMenu({
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => choose(row)}
                   >
-                    <Icon name={row.item?.kind ?? (row.item ? "document" : "command")} />
+                    <EntryIcon entry={row} />
                     <span>{row.label}</span>
                   </li>
                 ))}
@@ -285,30 +271,31 @@ export function CommandMenu({
               {!rows.length && <p role="status">{loading ? "搜尋中…" : "沒有符合的結果"}</p>}
               {error && <p role="alert">{error}</p>}
               {kind !== "command" && offset != null && (
-                <button className="secondary" disabled={loading} onClick={() => setPage(offset)}>
+                <Button disabled={loading} onClick={() => setPage(offset)}>
                   更多物件
-                </button>
+                </Button>
               )}
             </div>
             {preview && selection && (
               <aside className="command-preview" aria-label="物件預覽">
                 <div className="preview-paper">
-                  <Icon name={selection.item?.kind ?? (selection.item ? "document" : "command")} />
+                  <EntryIcon entry={selection} size={25} />
                 </div>
                 <div>
                   <small>{kinds[selection.item?.kind ?? (selection.item ? "document" : "command")]}</small>
                   <h2>{selection.label}</h2>
                   {selection.item && <p>{selection.item.workspaceId}</p>}
-                  <button type="button" onClick={() => choose(selection)}>
-                    {selection.item ? "開啟物件" : "執行指令"} ↗
-                  </button>
+                  <Button onClick={() => choose(selection)}>
+                    {selection.item ? "開啟物件" : "執行指令"}
+                    <ArrowUpRight size={15} aria-hidden="true" />
+                  </Button>
                 </div>
               </aside>
             )}
           </div>
           <footer className="command-footer">
             <span>↑ ↓ 選擇</span>
-            <span>↵ 開啟</span>
+            <span>↵ 確認</span>
             <span>Esc 關閉</span>
           </footer>
         </dialog>,

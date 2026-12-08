@@ -1,3 +1,5 @@
+import { ListFilterPlus, ListOrdered } from "lucide-react";
+import { Button } from "./ui/button";
 import { useEffect, useState } from "react";
 import type { WorkspaceApi, Query, PropertyDefinition, WorkspaceObject, SavedView, Layout } from "@klac/core";
 import { FieldOptions, scalar, useAction } from "./fields";
@@ -138,13 +140,13 @@ export function QueryEditor({
                   )}
                 </label>
               )}
-              <button
+              <Button
                 type="button"
-                className="secondary"
+                variant="ghost"
                 onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
               >
                 移除條件
-              </button>
+              </Button>
             </div>
           );
         })}
@@ -178,19 +180,19 @@ export function QueryEditor({
                 <option value="desc">降冪</option>
               </select>
             </label>
-            <button
+            <Button
               type="button"
-              className="secondary"
+              variant="ghost"
               onClick={() => setSorts((ss) => ss.filter((_, j) => j !== i))}
             >
               移除排序
-            </button>
+            </Button>
           </div>
         ))}
         <div className="actions">
-          <button
+          <Button
             type="button"
-            className="secondary"
+            variant="ghost"
             onClick={() =>
               setRows((rs) => [
                 ...rs,
@@ -198,16 +200,16 @@ export function QueryEditor({
               ])
             }
           >
-            新增條件
-          </button>
-          <button
+            <ListFilterPlus aria-hidden="true" />新增條件
+          </Button>
+          <Button
             type="button"
-            className="secondary"
+            variant="ghost"
             onClick={() => setSorts((ss) => [...ss, { propertyId: "", direction: "asc" }])}
           >
-            新增排序
-          </button>
-          <button disabled={op.busy}>預覽查詢</button>
+            <ListOrdered aria-hidden="true" />新增排序
+          </Button>
+          <Button type="submit" variant="solid" disabled={op.busy}>預覽查詢</Button>
         </div>
       </form>
       <details className="subform" open={saved ? true : undefined}>
@@ -262,7 +264,7 @@ export function QueryEditor({
               ))}
             </fieldset>
           )}
-          <button disabled={op.busy || !title.trim()}>{saved ? "儲存檢視設定" : "建立檢視"}</button>
+          <Button type="submit" variant="solid" disabled={op.busy || !title.trim()}>{saved ? "儲存檢視設定" : "建立檢視"}</Button>
         </form>
       </details>
       {op.feedback}

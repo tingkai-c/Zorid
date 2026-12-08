@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium, type Locator } from "playwright";
-import { cli, openObject } from "./client";
+import { cli, openObject, runWorkspaceCommand } from "./client";
 
 const fixture = cli("object", "create", "--title", "研究筆記", "--key", crypto.randomUUID());
 cli("object", "create", "--title", "閱讀清單", "--key", crypto.randomUUID());
@@ -11,8 +11,17 @@ try {
   const page = await openObject(browser, fixture);
   await page.setViewportSize({ width: 1280, height: 800 });
   const buttons = (name: string) => page.getByRole("button", { name, exact: true });
-  const nav = page.getByRole("navigation", { name: "工作空間導覽" });
-  const destination = (name: string) => nav.getByRole("button", { name, exact: true });
+  const sidebar = page.getByRole("complementary", { name: "物件側欄", exact: true });
+  const opener = buttons("工作空間指令");
+  const destinations = ["所有物件", "新增物件", "新增集合", "依 ID 開啟", "欄位目錄", "查詢與檢視"];
+  async function checkSidebar() {
+    await sidebar.waitFor();
+    assert.equal(await sidebar.getByRole("navigation", { name: "工作空間導覽" }).count(), 0);
+    for (const name of destinations) {
+      assert.equal(await sidebar.getByRole("button", { name, exact: true }).count(), 0, name);
+      assert.equal(await sidebar.getByRole("link", { name, exact: true }).count(), 0, name);
+    }
+  }
   const menu = page.getByRole("dialog", { name: "工作空間指令" });
   const search = page.getByRole("combobox", { name: "搜尋指令" });
   const heading = (name: string) => page.getByRole("heading", { name, exact: true, level: 1 });
@@ -44,25 +53,24 @@ try {
   await page.getByText("已儲存。", { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => history.length), initialEntries, "saving preserves navigation history");
 
-  const browse = destination("所有物件");
-  const create = destination("新增物件");
-  await browse.focus();
+  await checkSidebar();
+  await buttons("收合物件側欄").focus();
   await page.keyboard.press("Tab");
-  assert.ok(await focused(create));
-  assert.ok(await create.evaluate(el => {
+  assert.ok(await focused(opener));
+  assert.ok(await opener.evaluate(el => {
     const style = getComputedStyle(el);
     return el.matches(":focus-visible") && style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0;
   }));
   await page.mouse.move(1, 1);
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  assert.ok(await create.evaluate(el => getComputedStyle(el).transitionDuration.split(",").some(t => parseFloat(t) > 0)));
-  const initial = await create.evaluate(el => getComputedStyle(el).backgroundColor);
-  await create.hover();
-  await page.waitForFunction(({ label, initial }) => {
-    const button = Array.from(document.querySelectorAll("nav button")).find(el => el.textContent?.trim() === label);
+  assert.ok(await opener.evaluate(el => getComputedStyle(el).transitionDuration.split(",").some(t => parseFloat(t) > 0)));
+  const initial = await opener.evaluate(el => getComputedStyle(el).backgroundColor);
+  await opener.hover();
+  await page.waitForFunction(initial => {
+    const button = document.querySelector('button[aria-label="工作空間指令"]');
     return button && getComputedStyle(button).backgroundColor !== initial;
-  }, { label: "新增物件", initial });
-  assert.equal(await create.evaluate(el => getComputedStyle(el).cursor), "pointer");
+  }, initial);
+  assert.equal(await opener.evaluate(el => getComputedStyle(el).cursor), "pointer");
   await page.keyboard.press("/");
   await menu.waitFor();
   assert.ok(await menu.evaluate(el => {
@@ -72,7 +80,7 @@ try {
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "hidden" });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  assert.ok(await create.evaluate(el => getComputedStyle(el).transitionDuration.split(",").every(t => {
+  assert.ok(await opener.evaluate(el => getComputedStyle(el).transitionDuration.split(",").every(t => {
     const ms = parseFloat(t) * (t.trim().endsWith("ms") ? 1 : 1000);
     return ms <= 1;
   })), "reduced motion should disable perceptible transitions");
@@ -91,7 +99,7 @@ try {
   await capture("commands");
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "hidden" });
-  assert.ok(await focused(create), "Escape restores keyboard focus to the opener");
+  assert.ok(await focused(opener), "Escape restores keyboard focus to the opener");
   await buttons("工作空間指令").click();
   await menu.getByRole("button", { name: "關閉" }).click();
   await menu.waitFor({ state: "hidden" });
@@ -107,10 +115,15 @@ try {
   await page.keyboard.press("Enter");
   await heading("欄位目錄").waitFor();
 
-  for (const name of ["新增物件", "新增集合", "查詢與檢視", "依 ID 開啟"]) {
-    await destination(name).click();
+  for (const [name, section] of [
+    ["新增物件", "create"],
+    ["新增集合", "collection"],
+    ["查詢與檢視", "query"],
+    ["依 ID 開啟", "open"],
+  ]) {
+    await runWorkspaceCommand(page, name);
     await heading(name).waitFor();
-    assert.equal(await destination(name).getAttribute("aria-current"), "page");
+    assert.equal(new URL(page.url()).searchParams.get("section"), section);
   }
   const id = page.getByLabel("Object ID", { exact: true });
   await id.fill(crypto.randomUUID());
@@ -124,7 +137,7 @@ try {
   await page.getByText("物件資訊", { exact: true }).click();
   await page.getByText(fixture.id, { exact: true }).waitFor();
 
-  await browse.click();
+  await runWorkspaceCommand(page, "所有物件");
   const table = page.getByRole("table", { name: "物件列表" });
   await table.waitFor();
   await capture("desktop");
@@ -146,7 +159,7 @@ try {
   await heading(resultTitle).waitFor();
   const resultUrl = page.url();
   assert.equal(new URL(resultUrl).searchParams.get("object"), new URL(href!, resultUrl).searchParams.get("object"));
-  await destination("欄位目錄").click();
+  await runWorkspaceCommand(page, "欄位目錄");
   await heading("欄位目錄").waitFor();
   const fieldsUrl = page.url();
   assert.equal(new URL(fieldsUrl).searchParams.get("section"), "fields");
@@ -169,8 +182,10 @@ try {
 
   await page.setViewportSize({ width: 375, height: 812 });
   await buttons("展開物件側欄").click();
+  await checkSidebar();
+  await capture("mobile-sidebar");
   const mobileToggle = page.getByRole("button", { name: /^(展開|收合)物件側欄$/ });
-  await browse.click();
+  await runWorkspaceCommand(page, "所有物件");
   await table.waitFor();
   await fits();
   await capture("mobile");
@@ -183,7 +198,7 @@ try {
   if (await mobileToggle.getAttribute("aria-expanded") === "false") await mobileToggle.click();
   await buttons("離開").click();
   await page.getByLabel("存取權杖").waitFor();
-  assert.equal(await nav.count(), 0);
+  assert.equal(await sidebar.count(), 0);
   console.log("PASS: keyboard focus, cursor, hover, reduced motion, command search and navigation, lookup recovery, pagination, narrow viewport and logout");
 } finally {
   await browser.close();

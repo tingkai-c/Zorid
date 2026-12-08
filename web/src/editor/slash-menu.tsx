@@ -3,7 +3,7 @@ import { $createHorizontalRuleNode } from "@lexical/extension";
 import { $createListItemNode, $createListNode } from "@lexical/list";
 import { $createInlineViewNode } from "@klac/core/inline-view";
 import { $createHeadingNode, $createQuoteNode } from "@lexical/rich-text";
-import { $createTableNodeWithDimensions, $isTableCellNode } from "@lexical/table";
+import { $createTableNodeWithDimensions, $isTableCellNode, $isTableNode } from "@lexical/table";
 import {
   LexicalTypeaheadMenuPlugin,
   MenuOption,
@@ -19,6 +19,10 @@ import {
   HISTORY_PUSH_TAG,
   type LexicalNode,
 } from "lexical";
+import {
+  CodeXml, Heading1, Heading2, Heading3, LayoutList, List, ListChecks, ListOrdered,
+  Minus, Pilcrow, Quote, Table2, type LucideIcon,
+} from "lucide-react";
 import { createPortal } from "react-dom";
 import { useState } from "react";
 
@@ -29,7 +33,7 @@ function createList(type: "bullet" | "number" | "check") {
 class BlockOption extends MenuOption {
   constructor(
     readonly label: string,
-    readonly glyph: string,
+    readonly Icon: LucideIcon,
     readonly keywords: string,
     readonly create: () => LexicalNode,
     readonly topLevelOnly = false,
@@ -39,18 +43,18 @@ class BlockOption extends MenuOption {
 }
 
 const blocks = [
-  new BlockOption("段落", "¶", "p paragraph text", $createBodyParagraph),
-  new BlockOption("大標題", "H1", "h1 heading heading1", () => $createHeadingNode("h1")),
-  new BlockOption("中標題", "H2", "h2 heading heading2", () => $createHeadingNode("h2")),
-  new BlockOption("小標題", "H3", "h3 heading heading3", () => $createHeadingNode("h3")),
-  new BlockOption("項目清單", "•", "unordered bullet list", () => createList("bullet")),
-  new BlockOption("編號清單", "1.", "ordered numbered list", () => createList("number")),
-  new BlockOption("待辦清單", "☑", "check checklist todo list", () => createList("check")),
-  new BlockOption("引用", "❝", "blockquote quote", $createQuoteNode),
-  new BlockOption("程式碼", "</>", "code", $createCodeNode),
-  new BlockOption("分隔線", "―", "hr rule divider", $createHorizontalRuleNode),
-  new BlockOption("表格", "▦", "table grid", () => $createTableNodeWithDimensions(2, 2, { rows: true, columns: false }), true),
-  new BlockOption("內嵌檢視", "▤", "view database inline", $createInlineViewNode, true),
+  new BlockOption("段落", Pilcrow, "p paragraph text", $createBodyParagraph),
+  new BlockOption("大標題", Heading1, "h1 heading heading1", () => $createHeadingNode("h1")),
+  new BlockOption("中標題", Heading2, "h2 heading heading2", () => $createHeadingNode("h2")),
+  new BlockOption("小標題", Heading3, "h3 heading heading3", () => $createHeadingNode("h3")),
+  new BlockOption("項目清單", List, "unordered bullet list", () => createList("bullet")),
+  new BlockOption("編號清單", ListOrdered, "ordered numbered list", () => createList("number")),
+  new BlockOption("待辦清單", ListChecks, "check checklist todo list", () => createList("check")),
+  new BlockOption("引用", Quote, "blockquote quote", $createQuoteNode),
+  new BlockOption("程式碼", CodeXml, "code", $createCodeNode),
+  new BlockOption("分隔線", Minus, "hr rule divider", $createHorizontalRuleNode),
+  new BlockOption("表格", Table2, "table grid", () => $createTableNodeWithDimensions(2, 2, { rows: true, columns: false }), true),
+  new BlockOption("內嵌檢視", LayoutList, "view database inline", $createInlineViewNode, true),
 ];
 
 function $currentParagraph() {
@@ -99,7 +103,7 @@ export function BodySlashMenu() {
         if (option.topLevelOnly || !$isElementNode(block)) {
           const next = $createBodyParagraph();
           block.insertAfter(next);
-          if (option.glyph === "▦" && $isElementNode(block)) {
+          if ($isTableNode(block)) {
             block.selectStart();
           } else {
             next.selectStart();
@@ -124,7 +128,7 @@ export function BodySlashMenu() {
                 onMouseEnter={() => setHighlightedIndex(index)}
                 onClick={() => selectOptionAndCleanUp(option)}
               >
-                <span className="body-slash-glyph" aria-hidden="true">{option.glyph}</span>
+                <span className="body-slash-icon"><option.Icon size={16} aria-hidden="true" /></span>
                 {option.label}
               </li>
             ))}

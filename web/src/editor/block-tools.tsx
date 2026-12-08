@@ -52,7 +52,12 @@ import {
   type LexicalNode,
   type NodeKey,
 } from "lexical";
+import {
+  ArrowDown, ArrowUp, ChevronDown, ClipboardPaste, Copy, Fingerprint,
+  IndentDecrease, IndentIncrease, Redo2, Undo2, type LucideIcon,
+} from "lucide-react";
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Button } from "../ui/button";
 import type { DocumentSyncStatus } from "../sync/document";
 import { bodyUndoManagers } from "./collaboration";
 
@@ -154,7 +159,7 @@ export function BodySyncIndicator({ status, retry, inline = false, visuallyHidde
       {state === "offline" && status.pending ? "離線 · 待同步" : syncLabels[state]}
     </span>
     {state === "error" && retry && !visuallyHidden &&
-      <button type="button" className="secondary" onClick={retry}>重試</button>}
+      <Button variant="outline" onClick={retry}>重試</Button>}
   </div>;
 }
 
@@ -368,6 +373,17 @@ export function BodyBlockToolsProvider({ status, retry, children }: {
 
 const preserveSelection = (event: React.MouseEvent) => event.preventDefault();
 
+function BlockAction({ label, icon: Icon, disabled, onClick }: {
+  label: string;
+  icon: LucideIcon;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return <Button variant="ghost" iconOnly title={label} aria-label={label} disabled={disabled} onClick={onClick}>
+    <Icon aria-hidden="true" />
+  </Button>;
+}
+
 function BlockActions({ controls, target, id, hidden }: {
   controls: BlockTools;
   target?: NodeKey;
@@ -379,23 +395,23 @@ function BlockActions({ controls, target, id, hidden }: {
   return (
     <div id={id} className="body-tools" role="toolbar" aria-label="正文工具" hidden={hidden}
       onMouseDown={preserveSelection}>
-      <button type="button" title="上移區塊" aria-label="上移區塊" disabled={!hasTarget} onClick={() => move(-1, target)}>↑</button>
-      <button type="button" title="下移區塊" aria-label="下移區塊" disabled={!hasTarget} onClick={() => move(1, target)}>↓</button>
-      <button type="button" disabled={!hasTarget} onClick={() => copy(target)}>複製區塊</button>
-      <button type="button" disabled={!hasTarget} onClick={() => copyId(target)}>複製區塊 ID</button>
-      <button type="button" disabled={!hasTarget || !hasCopy} onClick={() => paste(target)}>貼上區塊</button>
+      <BlockAction label="上移區塊" icon={ArrowUp} disabled={!hasTarget} onClick={() => move(-1, target)} />
+      <BlockAction label="下移區塊" icon={ArrowDown} disabled={!hasTarget} onClick={() => move(1, target)} />
+      <BlockAction label="複製區塊" icon={Copy} disabled={!hasTarget} onClick={() => copy(target)} />
+      <BlockAction label="複製區塊 ID" icon={Fingerprint} disabled={!hasTarget} onClick={() => copyId(target)} />
+      <BlockAction label="貼上區塊" icon={ClipboardPaste} disabled={!hasTarget || !hasCopy} onClick={() => paste(target)} />
       {!target && <>
-        <button type="button" title="縮排區塊" aria-label="縮排區塊" disabled={!hasTarget} onClick={() => indent(false)}>⇥</button>
-        <button type="button" title="減少縮排" aria-label="減少縮排" disabled={!hasTarget} onClick={() => indent(true)}>⇤</button>
+        <BlockAction label="縮排區塊" icon={IndentIncrease} disabled={!hasTarget} onClick={() => indent(false)} />
+        <BlockAction label="減少縮排" icon={IndentDecrease} disabled={!hasTarget} onClick={() => indent(true)} />
       </>}
-      <button type="button" title="復原" aria-label="復原" disabled={!canUndo} onClick={controls.undo}>↶</button>
-      <button type="button" title="重做" aria-label="重做" disabled={!canRedo} onClick={controls.redo}>↷</button>
-      {!target && hasTableCell && <>
-        <button type="button" onClick={() => inTable(() => { $insertTableRowAtSelection(); })}>新增列</button>
-        <button type="button" onClick={() => inTable($deleteTableRowAtSelection)}>刪除列</button>
-        <button type="button" onClick={() => inTable(() => { $insertTableColumnAtSelection(); })}>新增欄</button>
-        <button type="button" onClick={() => inTable($deleteTableColumnAtSelection)}>刪除欄</button>
-      </>}
+      <BlockAction label="復原" icon={Undo2} disabled={!canUndo} onClick={controls.undo} />
+      <BlockAction label="重做" icon={Redo2} disabled={!canRedo} onClick={controls.redo} />
+      {!target && hasTableCell && <div className="body-table-tools" role="group" aria-label="表格操作">
+        <Button variant="ghost" onClick={() => inTable(() => { $insertTableRowAtSelection(); })}>新增列</Button>
+        <Button variant="ghost" onClick={() => inTable($deleteTableRowAtSelection)}>刪除列</Button>
+        <Button variant="ghost" onClick={() => inTable(() => { $insertTableColumnAtSelection(); })}>新增欄</Button>
+        <Button variant="ghost" onClick={() => inTable($deleteTableColumnAtSelection)}>刪除欄</Button>
+      </div>}
     </div>
   );
 }
@@ -424,15 +440,15 @@ export function BodyBlockTools() {
         disclosure.current?.focus();
       }
     }}>
-      <button
-        type="button"
+      <Button
+        variant="ghost"
         className="body-tools-toggle"
         aria-expanded={expanded}
         aria-controls={controlsId}
         ref={disclosure}
         onMouseDown={preserveSelection}
         onClick={() => setExpanded(open => !open)}
-      >區塊操作 <span aria-hidden="true">{expanded ? "▴" : "▾"}</span></button>
+      >區塊操作 <ChevronDown aria-hidden="true" /></Button>
       <BlockActions controls={controls} id={controlsId} hidden={!expanded} />
     </div>
     <BodySyncIndicator status={status} retry={retry} visuallyHidden={hasInlineView} />

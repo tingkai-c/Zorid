@@ -1,13 +1,24 @@
-.command-trigger {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.command-trigger.ui-button {
+  width: 100%;
+  justify-content: flex-start;
+  padding-inline: 8px;
+  color: var(--muted);
+  text-align: start;
+}
+.command-trigger span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .command-trigger kbd {
-  margin-left: auto;
+  margin-inline-start: auto;
+  flex: none;
   font: inherit;
-  font-size: 0.75rem;
-  color: #75756f;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+@media (pointer: coarse) {
+  .command-trigger kbd { display: none; }
 }
 .command-dialog {
   width: min(940px, calc(100vw - 40px));
@@ -26,15 +37,13 @@
 .command-dialog::backdrop {
   background: rgb(38 38 35 / 9%);
 }
-.command-dialog button {
-  background: transparent;
-  border: 0;
-  color: inherit;
-  font-weight: 500;
-}
-.command-dialog button:hover:enabled,
 .command-dialog button[aria-pressed="true"] {
-  background: #f0f0ed;
+  background: var(--selected);
+  color: var(--ink);
+}
+.command-dialog .lucide {
+  flex-shrink: 0;
+  stroke-width: 1.65;
 }
 .command-search {
   display: flex;
@@ -52,19 +61,14 @@
   background: transparent;
   padding: 10px 0;
 }
-.command-search button {
-  display: grid;
-  place-items: center;
-  padding: 6px;
-  min-width: 32px;
-}
 .command-filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 6px 17px 12px;
   border-bottom: 1px solid #eeefea;
 }
-.command-filters button {
+.command-filters .ui-button {
   padding: 3px 10px;
   min-height: 28px;
   border-radius: 5px;
@@ -98,7 +102,8 @@
   cursor: pointer;
 }
 .command-results li[aria-selected="true"] {
-  background: #f0f0ed;
+  background: var(--selected);
+  color: var(--ink);
 }
 .command-results li span {
   overflow: hidden;
@@ -144,7 +149,6 @@
 }
 .command-preview button {
   margin-top: 14px;
-  padding-left: 0;
 }
 .command-footer {
   display: flex;

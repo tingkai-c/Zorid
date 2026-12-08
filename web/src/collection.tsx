@@ -1,3 +1,4 @@
+import { Button } from "./ui/button";
 import { useState } from "react";
 import type { WorkspaceApi, PropertyDefinition, WorkspaceObject } from "@klac/core";
 import { FieldOptions, useAction } from "./fields";
@@ -51,7 +52,7 @@ export function Collection({
         }}
       >
         <ObjectPicker api={api} label="加入物件" value={newMember} setValue={setMember} />
-        <button disabled={op.busy || !newMember}>加入集合</button>
+        <Button type="submit" variant="solid" disabled={op.busy || !newMember}>加入集合</Button>
       </form>
       <details className="subform">
         <summary>顯示欄位與順序</summary>
@@ -59,9 +60,9 @@ export function Collection({
           {columns.map((id, i) => (
             <li key={id}>
               {fields.find((f) => f.id === id)?.name ?? id}
-              <button
+              <Button
                 type="button"
-                className="secondary"
+                variant="ghost"
                 disabled={!i || op.busy}
                 onClick={() => {
                   const next = columns.slice();
@@ -70,15 +71,15 @@ export function Collection({
                 }}
               >
                 上移
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className="secondary"
+                variant="ghost"
                 disabled={op.busy}
                 onClick={() => void op.run(() => setColumns(columns.filter((x) => x !== id)))}
               >
                 隱藏
-              </button>
+              </Button>
             </li>
           ))}
         </ol>

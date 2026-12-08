@@ -37,6 +37,14 @@ export async function openObject(browser: Browser, object: TestObject, options?:
   return openObjectInPage(await browser.newPage(options), object);
 }
 
+export async function runWorkspaceCommand(page: Page, name: string) {
+  await page.getByRole("button", { name: "工作空間指令", exact: true }).click();
+  const palette = page.getByRole("dialog", { name: "工作空間指令" });
+  await palette.getByRole("button", { name: "指令", exact: true }).click();
+  await palette.getByRole("option", { name, exact: true }).click();
+  await palette.waitFor({ state: "hidden" });
+}
+
 export async function openObjectInPage(page: Page, object: TestObject) {
   const url = new URL(baseUrl);
   url.searchParams.set("workspace", workspace);

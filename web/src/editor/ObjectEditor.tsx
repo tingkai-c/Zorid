@@ -8,6 +8,7 @@ import { ListPlugin } from "@lexical/react/LexicalListPlugin";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import { TablePlugin } from "@lexical/react/LexicalTablePlugin";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { Button } from "../ui/button";
 import { InlineViewDecorators } from "../inline-view";
 import { openDocumentSync, type DocumentSyncSession } from "../sync/document";
 import {
@@ -74,7 +75,7 @@ function BodyDocument({ session, objectId }: { session: Session; objectId: strin
   if (error) {
     return <section className="object-body" aria-label="正文">
       <p data-body-sync="error" role="alert">{error}</p>
-      <button className="secondary" type="button" onClick={() => setRetry(attempt => attempt + 1)}>重試</button>
+      <Button variant="outline" onClick={() => setRetry(attempt => attempt + 1)}>重試</Button>
     </section>;
   }
   if (!sync) {

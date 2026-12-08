@@ -1,3 +1,4 @@
+import { Button } from "./ui/button";
 import { useEffect, useRef, useState } from "react";
 import {
   operationKey,
@@ -120,7 +121,7 @@ function DefineField({
           <input type="checkbox" checked={multi} onChange={(e) => setMulti(e.target.checked)} />
           允許多值
         </label>
-        <button disabled={op.busy || !name.trim()}>建立欄位</button>
+        <Button type="submit" variant="solid" disabled={op.busy || !name.trim()}>建立欄位</Button>
       </form>
       {op.feedback}
     </>
@@ -185,7 +186,7 @@ export function FieldCatalog({
                 新名稱
                 <input required value={newName} onChange={(e) => setNewName(e.target.value)} />
               </label>
-              <button disabled={op.busy || !newName.trim() || newName.trim() === field.name}>重新命名</button>
+              <Button type="submit" variant="solid" disabled={op.busy || !newName.trim() || newName.trim() === field.name}>重新命名</Button>
             </>
           )}
         </form>
@@ -255,12 +256,12 @@ function FieldEditor({
         )}
         {(pending.conflict || pending.error) && (
           <div className="actions">
-            <button disabled={op.busy} onClick={() => void op.run(
+            <Button disabled={op.busy} onClick={() => void op.run(
               () => resolvePropertyEdit(session, item.id, pending.id, true),
-            )}>{pending.conflict ? "保留本機值並同步" : "重試同步"}</button>
-            <button className="secondary" disabled={op.busy} onClick={() => void op.run(
+            )}>{pending.conflict ? "保留本機值並同步" : "重試同步"}</Button>
+            <Button variant="ghost" disabled={op.busy} onClick={() => void op.run(
               () => resolvePropertyEdit(session, item.id, pending.id, false),
-            )}>{pending.conflict ? "採用伺服器值" : "捨棄本機修改"}</button>
+            )}>{pending.conflict ? "採用伺服器值" : "捨棄本機修改"}</Button>
           </div>
         )}
         {op.feedback}
@@ -295,9 +296,9 @@ function FieldEditor({
             optional={field.multiple}
           />
           {field.multiple && draft && (
-            <button type="button" className="secondary" onClick={() => setDraft("")}>
+            <Button type="button" variant="ghost" onClick={() => setDraft("")}>
               重新選取引用
-            </button>
+            </Button>
           )}
         </>
       ) : (
@@ -322,16 +323,16 @@ function FieldEditor({
         </label>
       )}
       <div className="actions">
-        <button disabled={op.busy}>儲存欄位值</button>
+        <Button type="submit" variant="solid" disabled={op.busy}>儲存欄位值</Button>
         {value != null && (
-          <button
+          <Button
             type="button"
-            className="secondary"
+            variant="ghost"
             disabled={op.busy}
             onClick={() => void op.run(() => save(true))}
           >
             清除值
-          </button>
+          </Button>
         )}
       </div>
       {op.feedback}
@@ -387,10 +388,10 @@ export function ObjectFields({
         <ul className="property-queue" aria-label="待同步的欄位">
           {edits.map((edit) => (
             <li key={edit.id}>
-              <button type="button" className="secondary" onClick={() => setSelected(edit.fieldId)}>
+              <Button type="button" variant="ghost" onClick={() => setSelected(edit.fieldId)}>
                 {fields.find((field) => field.id === edit.fieldId)?.name ?? edit.fieldId}
                 {" · "}{edit.conflict ? "有衝突" : edit.error ? "同步失敗" : "待同步"}
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
