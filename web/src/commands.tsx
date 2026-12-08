@@ -1,7 +1,8 @@
 import { ArrowUpRight, PanelRight, Search, Terminal, X, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import type { WorkspaceApi, WorkspaceObject } from "@klac/core";
+import type { SearchMatch, SearchResponse, WorkspaceApi, WorkspaceObject } from "@klac/core";
+import { sourceHref, type SourceRef } from "@klac/core/source";
 import { ObjectIcon } from "./object-links";
 import { Button } from "./ui/button";
 import "./commands.css";
@@ -22,12 +23,17 @@ const kinds = {
   command: "指令",
 } as const;
 type Kind = keyof typeof kinds;
-type Entry = WorkspaceCommand & { item?: WorkspaceObject };
+type Entry = WorkspaceCommand & { item?: WorkspaceObject; match?: SearchMatch; sourceLink?: string };
 
 function EntryIcon({ entry, size = 18 }: { entry: Entry; size?: number }) {
-  if (entry.item) return <ObjectIcon kind={entry.item.kind} size={size} />;
+  if (entry.item || entry.match) return <ObjectIcon kind={entry.item?.kind ?? entry.match?.objectKind} size={size} />;
   const Icon = entry.icon ?? Terminal;
   return <Icon size={size} aria-hidden="true" />;
+}
+
+function matchLabel(match: SearchMatch) {
+  if (match.kind === "page") return `PDF 第 ${match.source.page} 頁`;
+  return match.kind === "block" ? "正文" : "標題";
 }
 
 export function CommandMenu({
@@ -36,6 +42,7 @@ export function CommandMenu({
   api,
   recent = [],
   openObject,
+  openSource,
   openRef,
 }: {
   commands: WorkspaceCommand[];
@@ -43,6 +50,7 @@ export function CommandMenu({
   api: WorkspaceApi;
   recent?: WorkspaceObject[];
   openObject: (item: WorkspaceObject) => void;
+  openSource: (source: SourceRef) => void;
   openRef?: RefObject<(() => void) | null>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null),
@@ -53,14 +61,19 @@ export function CommandMenu({
   const [shown, setShown] = useState(false),
     [term, setTerm] = useState(""),
     [kind, setKind] = useState<Kind>("all");
-  const [active, setActive] = useState(0),
+  const [active, setActive] = useState<string>(),
     [preview, setPreview] = useState(true);
   const [objects, setObjects] = useState<WorkspaceObject[]>([]),
     [error, setError] = useState("");
   const [offset, setOffset] = useState<number | null>(null),
     [page, setPage] = useState(0);
   const [loading, setLoading] = useState(false);
-  const needle = term.trim().toLocaleLowerCase();
+  const searchTerm = term.trim();
+  const needle = searchTerm.toLocaleLowerCase();
+  const [fullText, setFullText] = useState<SearchResponse>();
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!shown || kind === "command") return;
     const abort = new AbortController();
@@ -91,12 +104,35 @@ export function CommandMenu({
       abort.abort();
     };
   }, [api, shown, needle, kind, page]);
+  useEffect(() => {
+    if (!shown || !searchTerm || kind === "command") return;
+    const controller = new AbortController();
+    setSearching(true);
+    setSearchError(false);
+    const timer = setTimeout(() => {
+      void api.search(searchTerm, 25, kind === "all" ? undefined : kind, controller.signal).then(result => {
+        if (!controller.signal.aborted) setFullText(result);
+      }).catch(() => {
+        if (!controller.signal.aborted) setSearchError(true);
+      }).finally(() => {
+        if (!controller.signal.aborted) setSearching(false);
+      });
+    }, 150);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [api, shown, searchTerm, kind, attempt]);
+
   function reset() {
-    setActive(0);
+    setActive(undefined);
     setPage(0);
     setObjects([]);
     setOffset(null);
     setError("");
+    setFullText(undefined);
+    setSearchError(false);
+    setSearching(false);
   }
   function open() {
     if (disabled || dialog.current?.open) return;
@@ -143,20 +179,42 @@ export function CommandMenu({
       )
         unique.set(item.id, item);
     }
-  const rows: Entry[] = [...unique.values()].map((item) => ({
-    id: item.id,
-    label: item.title,
-    item,
-    run: () => openObject(item),
-  }));
+  const rows: Entry[] = [...unique.values()].map(item => {
+    const source = { workspaceId: item.workspaceId, objectId: item.id };
+    return {
+      id: "object:" + item.id,
+      label: item.title,
+      item,
+      sourceLink: needle ? sourceHref(source) : undefined,
+      run: () => needle ? openSource(source) : openObject(item),
+    };
+  });
+  const snippets: Entry[] = [];
+  if (kind !== "command" && needle) {
+    for (const match of fullText?.items ?? []) {
+      if (match.kind === "title" && unique.has(match.source.objectId)) continue;
+      const href = sourceHref(match.source);
+      const entry = {
+        id: href,
+        label: match.title,
+        match,
+        sourceLink: href,
+        run: () => openSource(match.source),
+      };
+      if (match.kind === "title" && match.title.toLocaleLowerCase().includes(needle)) rows.push(entry);
+      else snippets.push(entry);
+    }
+  }
+  rows.push(...snippets);
   if (kind === "command" || kind === "all")
     rows.push(
       ...commands.filter((c) =>
         [c.label, c.id, ...(c.keywords ?? [])].some((k) => k.toLocaleLowerCase().includes(needle)),
       ),
     );
-  const current = Math.min(active, Math.max(0, rows.length - 1)),
+  const current = Math.max(0, rows.findIndex(row => row.id === active)),
     selection = rows[current];
+  const keywordOnly = fullText && !fullText.semanticAvailable;
   function choose(entry?: Entry) {
     if (!entry || disabled) return;
     didNavigate.current = true;
@@ -166,7 +224,7 @@ export function CommandMenu({
   function move(delta: number) {
     if (!rows.length) return;
     const n = (current + delta + rows.length) % rows.length;
-    setActive(n);
+    setActive(rows[n].id);
     document.getElementById(list + n)?.scrollIntoView({ block: "nearest" });
   }
   return (
@@ -211,7 +269,7 @@ export function CommandMenu({
               aria-controls={list}
               aria-activedescendant={selection ? list + current : undefined}
               aria-label="搜尋指令"
-              placeholder="搜尋物件或執行指令…"
+              placeholder="搜尋標題、正文、檔案或指令…"
               value={term}
               onChange={(e) => {
                 reset();
@@ -254,24 +312,39 @@ export function CommandMenu({
           </div>
           <div className="command-columns">
             <div className="command-scroll">
+              {(!rows.length || searching || keywordOnly) && <div className="command-search-feedback" role="status">
+                {!rows.length && <p>{loading || searching ? "搜尋中…" : "沒有符合的結果"}</p>}
+                {searching && rows.length > 0 && <p>搜尋正文與檔案中…</p>}
+                {keywordOnly && <p>語意搜尋暫時無法使用，仍可搜尋關鍵字。</p>}
+              </div>}
+              {searchError && <div className="command-search-feedback">
+                <p role="alert">無法搜尋正文與檔案，仍可使用標題搜尋。</p>
+                <Button onClick={() => setAttempt(value => value + 1)}>重試全文搜尋</Button>
+              </div>}
+              {error && !fullText && <p className="command-search-feedback" role="alert">{error}</p>}
               <ul role="listbox" id={list} aria-label="搜尋結果" className="command-results">
                 {rows.map((row, i) => (
                   <li
                     id={list + i}
                     key={row.id}
                     role="option"
+                    data-search-kind={row.match?.kind ?? (row.item ? "title" : undefined)}
+                    data-search-source={row.sourceLink}
                     aria-selected={current === i}
-                    onPointerMove={() => setActive(i)}
+                    onPointerMove={() => setActive(row.id)}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => choose(row)}
                   >
                     <EntryIcon entry={row} />
-                    <span>{row.label}</span>
+                    <div className="command-result-text">
+                      <span>{row.label}</span>
+                      {row.match && row.match.kind !== "title" && <small>
+                        <span>{matchLabel(row.match)}</span><span>{row.match.text}</span>
+                      </small>}
+                    </div>
                   </li>
                 ))}
               </ul>
-              {!rows.length && <p role="status">{loading ? "搜尋中…" : "沒有符合的結果"}</p>}
-              {error && <p role="alert">{error}</p>}
               {kind !== "command" && offset != null && (
                 <Button disabled={loading} onClick={() => setPage(offset)}>
                   更多物件
@@ -280,15 +353,16 @@ export function CommandMenu({
             </div>
             {preview && selection && (
               <aside className="command-preview" aria-label="物件預覽">
-                <div className="preview-paper">
+                {!selection.match && <div className="preview-paper">
                   <EntryIcon entry={selection} size={25} />
-                </div>
-                <div>
-                  <small>{kinds[selection.item?.kind ?? (selection.item ? "document" : "command")]}</small>
+                </div>}
+                <div className="command-preview-content">
+                  <small>{selection.match ? matchLabel(selection.match) : kinds[selection.item?.kind ?? (selection.item ? "document" : "command")]}</small>
                   <h2>{selection.label}</h2>
-                  {selection.item && <p>{selection.item.workspaceId}</p>}
+                  {selection.match?.kind !== "title" && selection.match ? <p>{selection.match.text}</p>
+                    : selection.item && <p>{selection.item.workspaceId}</p>}
                   <Button onClick={() => choose(selection)}>
-                    {selection.item ? "開啟物件" : "執行指令"}
+                    {selection.match ? "開啟來源" : selection.item ? "開啟物件" : "執行指令"}
                     <ArrowUpRight size={15} aria-hidden="true" />
                   </Button>
                 </div>

@@ -1,3 +1,5 @@
+import type { SourceRef } from "./source";
+
 export interface Session {
   workspaceId: string;
   token: string;
@@ -13,6 +15,37 @@ export interface WorkspaceObject {
   propertyVersions?: Record<string, number>;
   collections?: string[];
   columns?: string[];
+}
+
+export interface SearchMatch {
+  title: string;
+  text: string;
+  kind: "title" | "block" | "page";
+  objectKind: NonNullable<WorkspaceObject["kind"]>;
+  source: SourceRef;
+}
+
+export interface SearchResponse {
+  items: SearchMatch[];
+  semanticAvailable: boolean;
+}
+
+export interface IndexJob {
+  id: string;
+  objectId: string;
+  title: string;
+  kind: "document" | "file";
+  versionId?: string;
+  state: "pending" | "running" | "failed" | "completed";
+  attempts: number;
+  availableAt: string;
+  updatedAt: string;
+  lastError?: string;
+}
+
+export interface IndexJobPage {
+  items: IndexJob[];
+  nextOffset: number | null;
 }
 export interface FileVersion {
   id: string;
@@ -106,6 +139,17 @@ export function objectApi(session: Session, transport: typeof fetch = fetch) {
     return (await response.json()) as T;
   }
   return {
+    search: (query: string, limit = 25, kind?: WorkspaceObject["kind"], signal?: AbortSignal) => {
+      const params = new URLSearchParams({ q: query, limit: String(limit) });
+      if (kind) params.set("kind", kind);
+      return request<SearchResponse>("/search?" + params, "GET", undefined, undefined, signal);
+    },
+    indexJobs: (limit = 20, offset = 0, signal?: AbortSignal) => {
+      const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+      return request<IndexJobPage>("/search/jobs?" + params, "GET", undefined, undefined, signal);
+    },
+    retryIndexJob: (id: string, key: string, signal?: AbortSignal) =>
+      request<IndexJob>("/search/jobs/" + encodeURIComponent(id) + "/retry", "POST", {}, key, signal),
     getFile: (id: string, signal?: AbortSignal) =>
       request<FileRecord>(`/files/${encodeURIComponent(id)}`, "GET", undefined, undefined, signal),
     fileVersions: (id: string, signal?: AbortSignal) =>

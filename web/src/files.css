@@ -34,6 +34,11 @@
 .file-page-control input { width: 5rem; }
 
 .file-library { margin-top: 24px; }
+.file-library-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
 .file-library-list { list-style: none; padding: 0; margin: 0; }
 .file-library-list li {
   display: flex;

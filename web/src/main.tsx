@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, Files, Filter, FolderPlus, LayoutGrid, Plus, SlidersHorizontal } from "lucide-react";
+import { ArrowUpRight, Files, Filter, FolderPlus, LayoutGrid, ListChecks, Plus, SlidersHorizontal } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import {
   ApiError,
@@ -9,12 +9,13 @@ import {
   type Session,
   type WorkspaceObject,
 } from "@klac/core";
-import { parseSource, type SourceRef } from "@klac/core/source";
+import { parseSource, sourceHref, type SourceRef } from "@klac/core/source";
 import { FieldCatalog } from "./fields";
 import { FileLibrary } from "./files";
 import { Results } from "./results";
 import { QueryEditor } from "./views";
 import { CommandMenu } from "./commands";
+import { IndexJobs } from "./index-jobs";
 import { accessDenied, cachedFields, cachedObject, cacheObject, forgetSession, rememberSession, restoreSession } from "./sync/offline";
 import { startPropertySync } from "./sync/property-queue";
 import { registerOfflineShell } from "./sync/shell";
@@ -99,8 +100,9 @@ function Connect({ onConnect }: { onConnect: (session: Session) => void }) {
 
 const destinations = {
   browse: { label: "所有物件", icon: LayoutGrid },
-  files: { label: "檔案庫", icon: Files },
   create: { label: "新增物件", icon: Plus },
+  files: { label: "檔案庫", icon: Files },
+  index: { label: "索引狀態", icon: ListChecks },
   open: { label: "依 ID 開啟", icon: ArrowUpRight },
   fields: { label: "欄位目錄", icon: SlidersHorizontal },
   collection: { label: "新增集合", icon: FolderPlus },
@@ -345,6 +347,15 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
       });
   }
 
+  function openSearchSource(target: SourceRef) {
+    if (target.workspaceId !== session.workspaceId) return;
+    const href = sourceHref(target);
+    if (new URL(href, window.location.origin).href !== window.location.href) {
+      history.pushState(null, "", href);
+    }
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }
+
   const openPeek: OpenInlineObject = (result, trigger, updateRow) => {
     if (item?.id === result.id) {
       openResult(result);
@@ -392,7 +403,8 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
   return (
     <WorkspaceShell workspaceId={session.workspaceId} leave={leave} navigationKey={navigationKey}
       sidebar={<>
-        <CommandMenu api={api} recent={hideCachedNavigation ? [] : recent} openObject={openResult} disabled={peek?.open}
+        <CommandMenu api={api} recent={hideCachedNavigation ? [] : recent} openObject={openResult}
+          openSource={openSearchSource} disabled={peek?.open}
           commands={destinationIds.map(id => ({ id, ...destinations[id], run: () => changeMode(id) }))} />
         <nav className="sidebar-group" aria-label="工作空間">
           <a href={`?${new URLSearchParams({ workspace: session.workspaceId, section: "files" })}`}
@@ -433,9 +445,11 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
               <Results api={api} criteria={{}} fields={fields} open={openResult} name="物件列表" />
             )}
             {!sourceEntry && mode === "files" && <FileLibrary api={api} open={openResult}
+              showIndex={() => changeMode("index")}
               published={() => setListingVersion(current => current + 1)} />}
             {!sourceEntry && mode === "fields" && <FieldCatalog api={api} fields={fields} refresh={refreshFields} />}
             {!sourceEntry && mode === "query" && <QueryEditor api={api} fields={fields} open={openResult} />}
+            {!sourceEntry && mode === "index" && <IndexJobs api={api} />}
             {!sourceEntry && ["open", "create", "collection"].includes(mode) && (
               <form className="object-form" onSubmit={event => { event.preventDefault(); void submit(); }}>
                 {mode === "open" ? (

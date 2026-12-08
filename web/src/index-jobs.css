@@ -1,0 +1,43 @@
+.index-jobs-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+
+.index-job-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.index-job-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, max-content) 6.5rem;
+  align-items: start;
+  gap: 8px 20px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.index-job-list li:first-child { border-top: 1px solid var(--rule); }
+.index-job-identity > p:first-child { font-weight: 550; }
+.index-job-progress { display: grid; gap: 3px; }
+
+.index-job-progress time {
+  color: var(--muted);
+  font-size: .83rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.index-job-list [data-index-state="failed"] .index-job-state,
+.index-job-error {
+  color: #9e362b;
+  font-size: .86rem;
+}
+
+.index-job-action { justify-self: end; }
+
+@media (max-width: 600px) {
+  .index-job-list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .index-job-identity { grid-column: 1 / -1; }
+}

@@ -108,6 +108,25 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.command-result-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.command-result-text small {
+  display: flex;
+  gap: 7px;
+  min-width: 0;
+  font-size: .8rem;
+}
+.command-result-text small span:first-child {
+  flex-shrink: 0;
+  font-weight: 550;
+}
+.command-search-feedback {
+  margin: 8px 10px;
+}
+.command-search-feedback button { margin-top: 5px; }
 .command-results svg,
 .command-preview small {
   color: var(--muted);
@@ -134,7 +153,7 @@
   width: 25px;
   height: 25px;
 }
-.command-preview > div + div {
+.command-preview-content {
   padding: 16px;
 }
 .command-preview h2 {
@@ -190,7 +209,7 @@
   .command-preview .preview-paper {
     display: none;
   }
-  .command-preview > div + div {
+  .command-preview-content {
     padding: 9px;
   }
   .command-preview h2,

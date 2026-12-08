@@ -97,10 +97,11 @@ function UploadFile({ api, objectId, onUpload }: {
   </div>;
 }
 
-export function FileLibrary({ api, open, published }: {
+export function FileLibrary({ api, open, published, showIndex }: {
   api: WorkspaceApi;
   open: (item: WorkspaceObject) => void;
   published: () => void;
+  showIndex: () => void;
 }) {
   const [page, setPage] = useState<{ items: WorkspaceObject[]; nextOffset: number | null }>();
   const [offset, setOffset] = useState(0);
@@ -123,6 +124,9 @@ export function FileLibrary({ api, open, published }: {
   }, [api, offset, revision]);
 
   return <>
+    <div className="file-library-tools">
+      <Button variant="ghost" onClick={showIndex}>索引狀態</Button>
+    </div>
     <UploadFile api={api} onUpload={result => {
       const { id, title, workspaceId, version } = result;
       const item: WorkspaceObject = { id, title, workspaceId, version, kind: "file" };
