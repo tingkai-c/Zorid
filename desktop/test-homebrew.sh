@@ -14,7 +14,11 @@ if brew list --cask -1 | grep -Fx klac >/dev/null; then
 fi
 
 smoke_directory=$(mktemp -d)
-tap="klac-ci/smoke-$(basename "$smoke_directory" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9')"
+tap="tingkai-c/klac"
+if brew tap | grep -Fxq "$tap"; then
+  echo "Use a clean Homebrew installation without the production Klac tap." >&2
+  exit 1
+fi
 cask="$tap/klac"
 tap_repo="$smoke_directory/tap"
 app_directory="$smoke_directory/Applications"
@@ -29,8 +33,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-mkdir -p "$tap_repo/Casks" "$app_directory"
+mkdir -p "$tap_repo/Casks" "$tap_repo/cmd" "$app_directory"
+cp "$(dirname "$0")/../cmd/brew-klac-update" "$tap_repo/cmd/"
 git -C "$tap_repo" init -q
+git -C "$tap_repo" add cmd
 git -C "$tap_repo" config user.name "Klac Homebrew Test"
 git -C "$tap_repo" config user.email "klac-homebrew-test@example.invalid"
 
@@ -82,6 +88,7 @@ verify_app() {
 
 stage_cask "${2:-$1}"
 brew tap "$tap" "$tap_repo"
+if brew command trust >/dev/null 2>&1; then brew trust "$tap"; fi
 brew install --cask --require-sha --appdir="$app_directory" "$cask"
 verify_app "$(cask_version "${2:-$1}")"
 
@@ -93,6 +100,6 @@ if [[ $# -eq 2 ]]; then
   mkdir -m 700 "$smoke_directory/gh"
   export GH_CONFIG_DIR="$smoke_directory/gh"
   printf '%s' "$HOMEBREW_GITHUB_API_TOKEN" | env -u GH_TOKEN -u GITHUB_TOKEN gh auth login --hostname github.com --git-protocol https --with-token --insecure-storage
-  env -u GH_TOKEN -u GITHUB_TOKEN -u HOMEBREW_GITHUB_API_TOKEN brew upgrade --cask --require-sha --appdir="$app_directory" "$cask"
+  HOMEBREW_CASK_OPTS="--appdir=$app_directory --require-sha" env -u GH_TOKEN -u GITHUB_TOKEN -u HOMEBREW_GITHUB_API_TOKEN brew klac-update
   verify_app "$(cask_version "$1")"
 fi

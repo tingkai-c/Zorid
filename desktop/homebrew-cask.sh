@@ -53,14 +53,7 @@ class KlacGitHubReleaseDownloadStrategy < CurlDownloadStrategy
 
     @token = ENV["HOMEBREW_GITHUB_API_TOKEN"]
     if @token.to_s.empty?
-      begin
-        @token = IO.popen(["gh", "auth", "token", "--hostname", "github.com"], err: File::NULL, &:read).strip
-      rescue Errno::ENOENT
-        @token = nil
-      end
-    end
-    if @token.to_s.empty?
-      raise CurlDownloadStrategyError.new(url, "Sign into gh with read access to $repository, or set HOMEBREW_GITHUB_API_TOKEN.")
+      raise CurlDownloadStrategyError.new(url, "Run brew klac-update or set HOMEBREW_GITHUB_API_TOKEN.")
     end
 
     super(url, name, version, **meta, headers: [
