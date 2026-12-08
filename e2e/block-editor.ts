@@ -278,9 +278,9 @@ async function blockSelection(browser: Browser) {
     assert.ok(Number(alpha ?? 1) > 0 && Number(blue) >= Math.max(Number(red), Number(green)),
       `Expected a neutral or blue selection color, got ${color}`);
   }
-  async function expectSelected(expected: (string | null)[]) {
+  async function expectSelected(expected: (string | null)[], phase: string) {
     await selected.nth(expected.length - 1).waitFor();
-    assert.deepEqual(await selectedIDs(), expected);
+    assert.deepEqual(await selectedIDs(), expected, phase);
     for (const style of await selected.evaluateAll(elements => elements.map(el => {
       const { backgroundColor, outlineStyle } = getComputedStyle(el);
       return { backgroundColor, outlineStyle };
@@ -298,10 +298,10 @@ async function blockSelection(browser: Browser) {
     assert.ok(first && last && bounds && sheet);
     const x = side === "left" ? bounds.x - 64 : bounds.x + bounds.width + 24;
     assert.ok(x > sheet.x && x < sheet.x + sheet.width);
-    const start = { x, y: first.y + 2 };
+    const start = { x, y: first.y + first.height / 3 };
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
-    await page.mouse.move(side === "left" ? last.x + 118 : x, last.y + last.height - 2, { steps: 16 });
+    await page.mouse.move(side === "left" ? last.x + 118 : x, last.y + last.height * 2 / 3, { steps: 16 });
     const frame = page.locator("[data-block-marquee]");
     await frame.waitFor();
     const colors = await frame.evaluate(el => {
@@ -312,7 +312,7 @@ async function blockSelection(browser: Browser) {
     if (screenshot) await capture(page, screenshot);
     await page.mouse.up();
     await page.locator("[data-block-marquee]").waitFor({ state: "hidden" });
-    await expectSelected(original.slice(startIndex, endIndex + 1));
+    await expectSelected(original.slice(startIndex, endIndex + 1), `${side} marquee ${startIndex}–${endIndex}`);
     assert.equal(await page.evaluate(() => getSelection()?.toString()), "");
   }
   async function dragBlock(fromIndex: number, toIndex: number, screenshot?: string) {
@@ -356,9 +356,9 @@ async function blockSelection(browser: Browser) {
   assert.ok(await page.evaluate(() => getSelection()?.toString().length));
   assert.equal(await selected.count(), 0);
   await page.keyboard.press("Escape");
-  await expectSelected([original[2]]);
+  await expectSelected([original[2]], "Escape from text selection");
   await page.keyboard.press("Shift+ArrowUp");
-  await expectSelected(original.slice(1, 3));
+  await expectSelected(original.slice(1, 3), "Shift+ArrowUp in block selection");
   await page.keyboard.press("Escape");
   await selected.first().waitFor({ state: "hidden" });
 
@@ -372,10 +372,10 @@ async function blockSelection(browser: Browser) {
 
   await marquee(1, 1, "right");
   await block(2).click({ modifiers: ["Shift"] });
-  await expectSelected(original.slice(1, 3));
+  await expectSelected(original.slice(1, 3), "Shift+click another block");
   await block(3).hover();
   await grip.click({ modifiers: ["Shift"] });
-  await expectSelected(original.slice(1, 4));
+  await expectSelected(original.slice(1, 4), "Shift+click another block's grip");
   assert.equal(await actions(page).count(), 0);
   await capture(page, "block-shift-range");
   const groupMove = [original[0], ...original.slice(4), ...original.slice(1, 4)];
