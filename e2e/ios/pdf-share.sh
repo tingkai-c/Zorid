@@ -32,8 +32,10 @@ xcodebuild -project mobile/ios/App/App.xcodeproj -scheme App -configuration Debu
 
 app="$work/build/Build/Products/Debug-iphonesimulator/App.app"
 extension="$app/PlugIns/PDFShareExtension.appex"
-for product in "$app" "$extension"; do
-  codesign -d --entitlements :- "$product" >"$work/entitlements.plist"
+# Ad hoc signing supplies the capabilities to the simulator without a profile.
+for product in "$extension" "$app"; do
+  codesign --force --sign - --entitlements mobile/ios/App/Shared/AppGroup.entitlements "$product"
+  codesign -d --entitlements - "$product" >"$work/entitlements.plist"
   /usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups:0' "$work/entitlements.plist" | grep -Fx "$group"
 done
 /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$extension/Info.plist" | grep -Fx com.apple.share-services
@@ -71,3 +73,38 @@ cat "$work/server.log"
 grep -Eq 'GET /passed HTTP/' "$work/server.log"
 test ! -e "$entry"
 printf '%s\n' 'The iOS simulator launched Klac and verified the App Group, share extension bundle, and native PDF bridge.'
+
+# Launch a test-only sender that opens the real iOS share sheet for a
+# two-page PDF. Check that the extension publishes identical bytes.
+fixture="$work/ShareFixture.app"
+mkdir "$fixture"
+cp e2e/ios/ShareFixture.plist "$fixture/Info.plist"
+xcrun swiftc -parse-as-library -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
+  -target arm64-apple-ios18.0-simulator -framework UIKit \
+  e2e/ios/ShareFixture.swift -o "$fixture/ShareFixture"
+codesign --force --sign - "$fixture"
+xcrun simctl install "$simulator" "$fixture"
+fixture_bundle=dev.klac.ShareFixture
+fixture_container=$(xcrun simctl get_app_container "$simulator" "$fixture_bundle" data)
+
+share_ui() {
+  bunx agent-device@0.21.36 "$@"
+}
+share_ui open "$fixture_bundle" --platform ios --udid "$simulator" --timeout 120000
+share_ui snapshot -i --timeout 120000
+if ! share_ui wait 'label="Klac"' 5000; then
+  share_ui click 'label="More"'
+  share_ui snapshot -i
+fi
+share_ui click 'label="Klac"'
+
+for _ in {1..20}; do
+  shopt -s nullglob
+  shared_files=("$container"/SharedPDFs/*/*.pdf)
+  if [[ "${#shared_files[@]}" -gt 0 ]]; then break; fi
+  sleep 1
+done
+share_ui close
+test "${#shared_files[@]}" -eq 1
+cmp "$fixture_container/Documents/Klac fixture.pdf" "${shared_files[0]}"
+printf '%s\n' 'The iOS system share sheet saved the original two-page PDF through Klac’s share extension.'
