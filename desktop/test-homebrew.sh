@@ -88,6 +88,11 @@ verify_app "$(cask_version "${2:-$1}")"
 if [[ $# -eq 2 ]]; then
   stage_cask "$1"
   git -C "$(brew --repository "$tap")" pull --ff-only
-  env -u HOMEBREW_GITHUB_API_TOKEN brew upgrade --cask --require-sha --appdir="$app_directory" "$cask"
+  # Homebrew filters the runner's GH_TOKEN. Exercise the same saved gh login
+  # used on a MacBook, using an isolated config on this disposable runner.
+  mkdir -m 700 "$smoke_directory/gh"
+  export GH_CONFIG_DIR="$smoke_directory/gh"
+  printf '%s' "$HOMEBREW_GITHUB_API_TOKEN" | env -u GH_TOKEN -u GITHUB_TOKEN gh auth login --hostname github.com --git-protocol https --with-token --insecure-storage
+  env -u GH_TOKEN -u GITHUB_TOKEN -u HOMEBREW_GITHUB_API_TOKEN brew upgrade --cask --require-sha --appdir="$app_directory" "$cask"
   verify_app "$(cask_version "$1")"
 fi
