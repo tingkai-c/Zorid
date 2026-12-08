@@ -222,7 +222,7 @@
 @media (pointer: coarse) {
   .object-body:has(> .body-content) {
     --gutter-button: 31px;
-    --gutter-inset: max(47px, calc(69px - 5vw));
+    --gutter-inset: max(54px, calc(69px - 5vw));
   }
   .body-gutter { opacity: 1; pointer-events: auto; }
 }
