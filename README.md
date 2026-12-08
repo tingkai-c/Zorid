@@ -2,7 +2,50 @@
 
 Klac 是供個人和 AI agent 共用的知識庫。使用者可以直接存下一份 PDF、一頁筆記或一筆聯絡人資料，之後再加上屬性、集合、引用與檢視。每個 Object 都能附上可離線編輯的正文。
 
-本 repo 目前收錄系統設計與開發計畫。前端採用 React、TypeScript、Lexical 和 Yjs，套件管理、前端腳本與測試採用 Bun，Object API 採用 Go 與 PostgreSQL。提供 Web、桌面、手機、iPad 與 CLI 五種 client。Agent 透過 CLI 使用與圖形端相同的公開 API。
+目前可透過 Web 與 agent CLI 建立、讀取和修改 Object。前端採用 React、TypeScript、Lexical 和 Yjs，套件管理、前端腳本與測試採用 Bun，Object API 採用 Go 與 PostgreSQL。提供 Web、桌面、手機、iPad 與 CLI 五種 client。Agent 透過 CLI 使用與圖形端相同的公開 API。
 
 - [系統架構](ARCHITECTURE.md) 說明資料模型、同步、搜尋、檔案與擴充方式。
 - [實作步驟](IMPLEMENTATION.md) 列出開發順序和各階段的驗收情境。
+
+## Monorepo
+
+| 目錄 | 職責 |
+|---|---|
+| [backend/](backend/) | Go API、PostgreSQL migration、workspace 與身分配置 |
+| [core/](core/) | TypeScript 共用 Object 契約及 API client |
+| [web/](web/) | React Web 入口 |
+| [cli/](cli/) | Agent 使用的 Go CLI |
+| [desktop/](desktop/) | Electron 桌面工程預留目錄 |
+| [mobile/ios/](mobile/ios/) · [mobile/android/](mobile/android/) | Capacitor 原生工程預留目錄；iPhone 和 iPad 共用 iOS 工程 |
+| [e2e/](e2e/) | 跨 Web、API、CLI 的驗收測試 |
+
+## 啟動本機開發環境
+
+使用 Go 1.23+、Bun 1.3.11 和 PostgreSQL 16。已有 PostgreSQL 可直接設定 `KLAC_DATABASE_URL`。用 Docker Compose 啟動本機資料庫時，請設定並保留同一個開發密碼。
+
+```sh
+export KLAC_POSTGRES_PASSWORD='klac-local-dev'
+docker compose up -d --wait postgres
+export KLAC_DATABASE_URL="postgres://klac:${KLAC_POSTGRES_PASSWORD}@127.0.0.1:5432/klac?sslmode=disable"
+go run ./backend migrate
+go run ./backend provision -workspace demo -actor me -kind user -role writer
+go run ./backend provision -workspace demo -actor assistant -kind agent -role writer
+go run ./backend serve
+```
+
+兩次 provision 分別輸出使用者和 agent 的憑證。API 預設在 `127.0.0.1:8080` 監聽。在另一個終端從 repo 根目錄啟動 Web，使用 `demo` 和使用者 token 連線。CLI 使用 agent token，操作方式見 [CLI 說明](cli/README.md)。
+
+```sh
+bun install --frozen-lockfile
+bun run dev:web
+```
+
+## 驗證
+
+```sh
+go test ./backend/... ./cli/...
+bun test ./core
+bun run build:web
+```
+
+資料庫驗收的環境設定見 [backend 說明](backend/README.md)。瀏覽器跨端驗收見 [e2e 說明](e2e/README.md)。

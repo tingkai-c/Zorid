@@ -14,10 +14,10 @@
 
 建立 Go API、PostgreSQL migrations、使用者及 agent 身分。每個請求帶入操作身分與目標 workspace，讀寫共用同一套授權規則。
 
-- [ ] 從空白資料庫執行 migrations、建立兩個 workspace 並重新啟動服務後，原身分仍可讀取所屬空間。
-- [ ] 以使用者及具寫入權的 agent 分別建立物件，操作紀錄能辨識兩個 actor、workspace 和目標 Object ID。
-- [ ] 使用唯讀 agent 可讀取 Object；嘗試修改時回傳權限錯誤，重新讀取可確認原值。
-- [ ] 使用另一個 workspace 的憑證猜測已知 Object ID，讀取和修改請求皆遭拒，回應不含對方標題或正文。
+- [x] 從空白資料庫執行 migrations、建立兩個 workspace 並重新啟動服務後，原身分仍可讀取所屬空間。
+- [x] 以使用者及具寫入權的 agent 分別建立物件，操作紀錄能辨識兩個 actor、workspace 和目標 Object ID。
+- [x] 使用唯讀 agent 可讀取 Object；嘗試修改時回傳權限錯誤，重新讀取可確認原值。
+- [x] 使用另一個 workspace 的憑證猜測已知 Object ID，讀取和修改請求皆遭拒，回應不含對方標題或正文。
 
 ### 1.2 Object 的建立、持久化與重試
 
@@ -27,10 +27,10 @@
 
 提供建立、讀取及更新標題的公開操作。建立時由系統產生穩定 ID；寫入以交易保存結果並支援操作 ID 及版本前置條件。
 
-- [ ] 只提供標題「小林」即可建立獨立 Object，重開服務後仍能以原 ID 讀回；沒有 Collection 或自訂欄位也成功。
-- [ ] 同一 actor 對相同 workspace 以同一操作 ID 並行提交兩次相同建立請求，兩者取得相同 Object ID，僅建立一份資料。
-- [ ] 模擬伺服器已提交而 client 未收到回應，以原操作 ID 重送可取得原結果；若重用該操作 ID 提交不同內容，收到可辨識的衝突。
-- [ ] 兩個 client 讀取同一標題版本，先後提交不同標題；後送的過期寫入收到衝突且可重新讀取已提交版本。
+- [x] 只提供標題「小林」即可建立獨立 Object，重開服務後仍能以原 ID 讀回；沒有 Collection 或自訂欄位也成功。
+- [x] 同一 actor 對相同 workspace 以同一操作 ID 並行提交兩次相同建立請求，兩者取得相同 Object ID，僅建立一份資料。
+- [x] 模擬伺服器已提交而 client 未收到回應，以原操作 ID 重送可取得原結果；若重用該操作 ID 提交不同內容，收到可辨識的衝突。
+- [x] 兩個 client 讀取同一標題版本，先後提交不同標題；後送的過期寫入收到衝突且可重新讀取已提交版本。
 
 ### 1.3 Web 與 agent CLI 的公開操作
 
@@ -40,10 +40,10 @@
 
 在 Web 提供建立與開啟 Object 的入口。CLI 提供非互動選擇 workspace、建立、讀取及更新 Object，並與 Web 共用公開 API。
 
-- [ ] CLI 在沒有互動終端的程序中建立「小林」，stdout 可直接作為 JSON 解析，能取出穩定 Object ID。
-- [ ] Web 開啟該 ID 並更新標題，持授權憑證的 agent 用 CLI 讀回新標題及相同 ID。
-- [ ] CLI 更新標題後，Web 重新載入可見相同結果，操作紀錄記為實際 agent。
-- [ ] 憑證失效或請求缺少必填標題時，CLI 以非零退出碼和 stderr 診斷結束，診斷訊息不含憑證。
+- [x] CLI 在沒有互動終端的程序中建立「小林」，stdout 可直接作為 JSON 解析，能取出穩定 Object ID。
+- [x] Web 開啟該 ID 並更新標題，持授權憑證的 agent 用 CLI 讀回新標題及相同 ID。
+- [x] CLI 更新標題後，Web 重新載入可見相同結果，操作紀錄記為實際 agent。
+- [x] 憑證失效或請求缺少必填標題時，CLI 以非零退出碼和 stderr 診斷結束，診斷訊息不含憑證。
 
 ## 2. Property、Collection、Query 與 View
 

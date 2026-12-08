@@ -1,0 +1,18 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: klac
+      POSTGRES_USER: klac
+      POSTGRES_PASSWORD: ${KLAC_POSTGRES_PASSWORD:?set KLAC_POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - klac-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U klac -d klac"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+volumes:
+  klac-postgres:
