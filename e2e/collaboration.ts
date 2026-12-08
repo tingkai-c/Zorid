@@ -90,6 +90,54 @@ async function reopenOffline(browser: Browser) {
   }
 }
 
+// A local reorder and a remote text edit must stay separate in the Yjs undo history.
+async function undoGroupMove(browser: Browser) {
+  const fixture = create("共同編輯 · 調整議程");
+  const author = await openObject(browser, fixture);
+  const observer = await openObject(browser, fixture);
+  await Promise.all([synced(author), synced(observer)]);
+  await body(author).click();
+  await author.keyboard.insertText("議題");
+  await author.keyboard.press("Enter");
+  await author.keyboard.insertText("討論");
+  await author.keyboard.press("Enter");
+  await author.keyboard.insertText("結論");
+  await matches(observer, ["議題", "討論", "結論"]);
+  const ids = await blocks(observer).evaluateAll(nodes => nodes.map(node => node.getAttribute("data-block-id")));
+
+  await paragraph(author, 0).click();
+  await author.keyboard.press("Escape");
+  await paragraph(author, 1).click({ modifiers: ["Shift"] });
+  await paragraph(author, 1).hover();
+  await author.getByRole("button", { name: "區塊操作", exact: true }).press("ArrowDown");
+  await matches(observer, ["結論", "議題", "討論"], "group move received by the second client");
+
+  await caret(observer, 0, 2);
+  await observer.keyboard.insertText("待確認");
+  await caret(observer, 2, 2);
+  await observer.keyboard.insertText("與共識");
+  await matches(author, ["結論待確認", "議題", "討論與共識"]);
+  await author.keyboard.press("Control+z");
+  await Promise.all([author, observer].map(page => matches(page, ["議題", "討論與共識", "結論待確認"], "undo group move")));
+  assert.deepEqual(await blocks(observer).evaluateAll(nodes => nodes.map(node => node.getAttribute("data-block-id"))), ids);
+  await caret(observer, 1, 5);
+  await observer.keyboard.insertText("（確認）");
+  await matches(author, ["議題", "討論與共識（確認）", "結論待確認"]);
+  await author.keyboard.press("Control+Shift+z");
+  await Promise.all([author, observer].map(page => matches(page, ["結論待確認", "議題", "討論與共識（確認）"], "redo group move")));
+  assert.deepEqual(await blocks(observer).evaluateAll(nodes => nodes.map(node => node.getAttribute("data-block-id"))), [ids[2], ids[0], ids[1]]);
+
+  await paragraph(observer, 2).hover();
+  await observer.getByRole("button", { name: "區塊操作", exact: true }).click();
+  await observer.getByRole("dialog", { name: "區塊操作", exact: true })
+    .getByRole("button", { name: "刪除區塊", exact: true }).click();
+  await matches(author, ["結論待確認", "議題"], "remote deletion of moved block");
+  await author.keyboard.press("Control+z");
+  await Promise.all([author, observer].map(page => matches(page, ["議題", "結論待確認"], "undo group move after remote deletion")));
+  assert.deepEqual(await blocks(observer).evaluateAll(nodes => nodes.map(node => node.getAttribute("data-block-id"))), [ids[0], ids[2]]);
+  await Promise.all([author.context().close(), observer.context().close()]);
+}
+
 const browser = await chromium.launch();
 try {
   for (const reconnectFirst of ["left", "right"]) {
@@ -139,6 +187,7 @@ try {
   }
 
   await reopenOffline(browser);
+  await undoGroupMove(browser);
 
   const fixture = create("共同編輯 · 研究筆記");
   const author = await openObject(browser, fixture);

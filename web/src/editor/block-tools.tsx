@@ -61,7 +61,7 @@ import {
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Button } from "../ui/button";
 import type { DocumentSyncStatus } from "../sync/document";
-import { bodyUndoManagers } from "./collaboration";
+import { blockMoveTagPrefix, bodyUndoManagers } from "./collaboration";
 
 const clipboardType = "application/x-lexical-editor";
 export const bodyNamespace = "KlacBody";
@@ -120,6 +120,32 @@ export function $gutterBlock(node: LexicalNode | null) {
     node = parent;
   }
   return null;
+}
+
+function $blockMoveParent(key: NodeKey) {
+  const parent = $getNodeByKey(key)?.getParent();
+  return $isRootNode(parent) || $isBlockGroup(parent) ? parent : null;
+}
+
+export function $blockMoveSiblings(key: NodeKey) {
+  return $blockMoveParent(key)?.getChildren().map(node => node.getKey()) ?? [];
+}
+
+export function blockMoveDestination(siblings: readonly NodeKey[], targets: readonly NodeKey[], boundary: number) {
+  if (boundary < 0 || boundary > siblings.length) return null;
+  const moving = new Set(targets);
+  const ordered = siblings.filter(key => moving.has(key));
+  if (!ordered.length || ordered.length !== moving.size) return null;
+
+  // Compare the resulting order with the current order after excluding the moving
+  // blocks from the insertion boundary. A drop inside a contiguous selection is a no-op.
+  const at = siblings.slice(0, boundary).filter(key => !moving.has(key)).length;
+  if (ordered.every((key, index) => siblings[at + index] === key)) return null;
+  const remaining = siblings.filter(key => !moving.has(key));
+  const next = remaining[at];
+  if (next !== undefined) return { key: next, before: true };
+  const last = remaining.at(-1);
+  return last === undefined ? null : { key: last, before: false };
 }
 
 function $indentNode(anchor: LexicalNode, outdent: boolean) {
@@ -302,32 +328,56 @@ function useBlockTools() {
     });
   }
 
-  function move(direction: -1 | 1, target: NodeKey) {
-    const before = direction < 0;
-    const neighbor = editor.read("latest", () => {
-      const block = $getNodeByKey(target);
-      return (before ? block?.getPreviousSibling() : block?.getNextSibling())?.getKey();
+  function move(direction: -1 | 1, target: NodeKey, targets: readonly NodeKey[] = [target]) {
+    const destination = editor.read("latest", () => {
+      const siblings = $blockMoveSiblings(target);
+      const moving = new Set(targets);
+      const ordered = siblings.filter(key => moving.has(key));
+      const edge = direction < 0 ? ordered[0] : ordered.at(-1);
+      if (!edge) return null;
+      const boundary = siblings.indexOf(edge) + (direction < 0 ? -1 : 2);
+      return blockMoveDestination(siblings, targets, boundary);
     });
-    if (neighbor) moveRelative(target, neighbor, before);
+    if (destination) moveBlocks(targets, destination.key, destination.before);
   }
 
-  function moveRelative(target: NodeKey, neighbor: NodeKey, before: boolean) {
-    if (target === neighbor) return;
+  function moveBlocks(targets: readonly NodeKey[], neighbor: NodeKey, before: boolean) {
     editor.update(() => {
-      const block = $getNodeByKey(target);
-      const sibling = $getNodeByKey(neighbor);
-      if (!block || !sibling) return;
-      const parent = block.getParent();
-      if (!parent?.is(sibling.getParent()) || (!$isRootNode(parent) && !$isBlockGroup(parent))) return;
-      const alreadyAdjacent = before ? sibling.getPreviousSibling() : sibling.getNextSibling();
-      if (alreadyAdjacent?.is(block)) return;
-      const nextAtOrigin = block.getNextSibling();
+      const parent = $blockMoveParent(neighbor);
+      if (!parent) return;
+      const children = parent.getChildren();
+      const siblings = children.map(block => block.getKey());
+      const boundary = siblings.indexOf(neighbor) + (before ? 0 : 1);
+      const destination = blockMoveDestination(siblings, targets, boundary);
+      if (!destination) return;
+      const sibling = $getNodeByKey(destination.key);
+      if (!sibling) return;
+
+      const moving = new Set(targets);
+      const blocks = children.filter(block => moving.has(block.getKey()));
+      const following = new Set(blocks
+        .map(block => block.getNextSibling())
+        .filter(node => node && !moving.has(node.getKey())));
+
       $addUpdateTag(HISTORY_PUSH_TAG);
-      if (before) sibling.insertBefore(block);
-      else sibling.insertAfter(block);
-      $preserveAdjacentListBlocks(block);
-      if (nextAtOrigin?.isAttached()) $preserveAdjacentListBlocks(nextAtOrigin);
-    }, { tag: SKIP_DOM_SELECTION_TAG });
+      const destinationIndex = siblings.indexOf(destination.key);
+      const firstAffected = Math.min(children.indexOf(blocks[0]), destinationIndex);
+      const lastAffected = Math.max(children.indexOf(blocks[blocks.length - 1]), destinationIndex);
+      for (const block of children.slice(firstAffected, lastAffected + 1)) {
+        const id = $getBlockId(block);
+        if (id) $addUpdateTag(blockMoveTagPrefix + id);
+      }
+      if (destination.before) {
+        for (const block of blocks) sibling.insertBefore(block);
+      } else {
+        let after = sibling;
+        for (const block of blocks) after = after.insertAfter(block);
+      }
+      for (const block of blocks) $preserveAdjacentListBlocks(block);
+      for (const node of following) {
+        if (node?.isAttached()) $preserveAdjacentListBlocks(node);
+      }
+    }, { discrete: true, tag: SKIP_DOM_SELECTION_TAG });
   }
 
   function insert(target: NodeKey, create: (anchor: LexicalNode) => LexicalNode, selectFollowing = false) {
@@ -423,7 +473,7 @@ function useBlockTools() {
   }
 
   return {
-    activeBlock, hasTableCell, hasCopy, canUndo, canRedo, move, moveRelative, insert, duplicate, remove, copy, copyId, paste, indent, inTable,
+    activeBlock, hasTableCell, hasCopy, canUndo, canRedo, move, moveBlocks, insert, duplicate, remove, copy, copyId, paste, indent, inTable,
     undo: () => editor.dispatchCommand(UNDO_COMMAND, undefined),
     redo: () => editor.dispatchCommand(REDO_COMMAND, undefined),
   };

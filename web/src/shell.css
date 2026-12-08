@@ -1,6 +1,4 @@
 .workspace-shell {
-  --sidebar-surface: #f8f8f6;
-  --sidebar-hover: #ebeee8;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-height: 100dvh;
@@ -19,7 +17,7 @@
   min-width: 0;
   height: 100dvh;
   border-inline-end: 1px solid var(--rule);
-  background: var(--sidebar-surface);
+  background: var(--panel);
 }
 
 .sidebar-top {
@@ -71,9 +69,14 @@
   text-decoration: none;
 }
 
-.sidebar-group a:hover,
+.sidebar-group a:hover {
+  background: var(--selected);
+  color: var(--ink);
+}
+
 .sidebar-group a[aria-current="page"] {
-  background: var(--sidebar-hover);
+  background: var(--selected);
+  font-weight: 550;
   color: var(--ink);
 }
 
@@ -85,7 +88,7 @@
   padding: 0 8px;
   color: var(--muted);
   font-size: .8125rem;
-  font-weight: 540;
+  font-weight: 500;
 }
 
 .sidebar-group ul { list-style: none; margin: 0; padding: 0; }
@@ -130,9 +133,8 @@
 }
 
 .panel-resizer:hover::after,
-.panel-resizer:focus-visible::after,
 .panel-resizer:active::after {
-  background: #92ad99;
+  background: var(--muted);
 }
 
 .sidebar-scrim { display: none; }
@@ -197,9 +199,9 @@
     z-index: 2;
     border: 0;
     border-radius: 0;
-    background: #25382e1c;
+    background: rgb(0 0 0 / 10%);
   }
-  .sidebar-scrim:hover:enabled { background: #25382e20; }
+  .sidebar-scrim:hover:enabled { background: rgb(0 0 0 / 12%); }
   .sidebar-scroll .command-trigger,
   .sidebar-group a,
   .workspace-shell .shell-icon { min-height: 42px; }
@@ -220,7 +222,7 @@
   z-index: 1;
   inset-inline: 4px 2px;
   height: 2px;
-  background: var(--accent);
+  background: var(--muted);
   pointer-events: none;
 }
 
@@ -242,7 +244,7 @@
 }
 
 .sidebar-group .object-order-handle:hover:enabled {
-  background: var(--sidebar-hover);
+  background: var(--selected);
   color: var(--ink);
 }
 

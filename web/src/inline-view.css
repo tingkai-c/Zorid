@@ -72,10 +72,10 @@
 }
 .inline-group span {
   display: inline-block;
-  background: #e9eee7;
-  color: #46604c;
+  background: var(--panel);
+  color: var(--muted);
   border-radius: 4px;
-  font-weight: 550;
+  font-weight: 500;
   padding: 1px 6px;
 }
 .inline-database > label {
@@ -90,8 +90,8 @@
   width: min(310px, 100%);
   background: #fff;
   border: 1px solid var(--rule);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px #272c2423;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 8%);
   padding: 10px;
 }
 .inline-settings .pager {

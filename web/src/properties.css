@@ -107,9 +107,9 @@
   width: min(275px, calc(100vw - 24px));
   padding: 12px;
   border: 1px solid var(--rule);
-  border-radius: 8px;
+  border-radius: 6px;
   background: #fff;
-  box-shadow: 0 8px 20px rgb(28 32 29 / 9%);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 8%);
   font-size: .85rem;
 }
 .object-info-popup dl { gap: 4px 12px; margin-block: 8px 4px; }

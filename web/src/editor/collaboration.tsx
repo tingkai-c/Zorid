@@ -6,9 +6,11 @@ import {
   syncYjsChangesToLexical,
   type Provider,
 } from "@lexical/yjs";
-import { $createBodyParagraph, $ensureBlockId, bodyNodes } from "@klac/core/body";
+import { $createBodyParagraph, $ensureBlockId, $getBlockId, bodyNodes } from "@klac/core/body";
 import {
   $getRoot,
+  $isElementNode,
+  $parseSerializedNode,
   COLLABORATION_TAG,
   COMMAND_PRIORITY_EDITOR,
   COMPOSITION_END_TAG,
@@ -21,12 +23,47 @@ import {
   SKIP_COLLAB_TAG,
   UNDO_COMMAND,
   type LexicalEditor,
+  type LexicalNode,
+  type SerializedLexicalNode,
 } from "lexical";
 import { useLayoutEffect } from "react";
 import type { DocumentSyncSession } from "../sync/document";
 import { UndoManager, type Transaction, type XmlText, type YEvent } from "yjs";
 
 export const bodyUndoManagers = new WeakMap<LexicalEditor, UndoManager>();
+
+export const blockMoveTagPrefix = "klac-block-move:";
+const movedBlockIds = Symbol("moved block ids");
+const restoreMovedContentTag = "klac-restore-moved-content";
+
+type SerializedBlock = SerializedLexicalNode & { children?: SerializedBlock[] };
+
+function $serializeBlock(node: LexicalNode): SerializedBlock {
+  const json = node.exportJSON();
+  return $isElementNode(node) ? { ...json, children: node.getChildren().map($serializeBlock) } : json;
+}
+
+function $collectMovedBlocks(ids: ReadonlySet<string>, visit: (id: string, node: LexicalNode) => void) {
+  function walk(node: LexicalNode) {
+    const id = $getBlockId(node);
+    if (id && ids.has(id)) visit(id, node);
+    else if ($isElementNode(node)) node.getChildren().forEach(walk);
+  }
+  $getRoot().getChildren().forEach(walk);
+}
+
+function $restoreBlockContent(node: LexicalNode, value: SerializedBlock) {
+  node.updateFromJSON(value);
+  const children = value.children;
+  if (!$isElementNode(node) || !children) return;
+  const current = node.getChildren();
+  if (current.length === children.length && current.every((child, index) => child.getType() === children[index].type)) {
+    current.forEach((child, index) => $restoreBlockContent(child, children[index]));
+  } else {
+    node.clear();
+    node.append(...children.map($parseSerializedNode));
+  }
+}
 
 const provider: Provider = {
   awareness: {
@@ -72,6 +109,49 @@ export function BodyCollaboration({ sync, objectId }: { sync: DocumentSyncSessio
     };
     shared.observeDeep(onRemoteChange);
 
+    function changeHistory(direction: "undo" | "redo") {
+      const source = direction === "undo" ? undo.undoStack : undo.redoStack;
+      const destination = direction === "undo" ? undo.redoStack : undo.undoStack;
+      const item = source.at(-1);
+      const ids: Set<string> | undefined = item?.meta.get(movedBlockIds);
+      if (!ids) {
+        undo[direction]();
+        return;
+      }
+
+      // The binding models a move by recreating its Yjs subtree. Native history
+      // restores the old position, but edits received on the newer subtree must
+      // follow the block ID. Keep the position and content update in one sync batch.
+      const content = new Map<string, SerializedBlock>();
+      $collectMovedBlocks(ids, (id, node) => content.set(id, $serializeBlock(node)));
+      const release = sync.bufferUpdates();
+      let restoreScheduled = false;
+      try {
+        if (undo[direction]() !== item) return;
+        destination.at(-1)?.meta.set(movedBlockIds, ids);
+        queueMicrotask(() => {
+          try {
+            // Commit the binding's historic update before syncing the restored content.
+            editor.read(() => {});
+            editor.update(() => {
+              $collectMovedBlocks(ids, (id, node) => {
+                const value = content.get(id);
+                if (!value) node.remove();
+                else if (value.type === node.getType() && JSON.stringify(value) !== JSON.stringify($serializeBlock(node))) {
+                  $restoreBlockContent(node, value);
+                }
+              });
+            }, { discrete: true, tag: restoreMovedContentTag });
+          } finally {
+            release();
+          }
+        });
+        restoreScheduled = true;
+      } finally {
+        if (!restoreScheduled) release();
+      }
+    }
+
     const unregister = mergeRegister(
       ...[ParagraphNode, ...bodyNodes].map(Node => editor.registerNodeTransform(Node, $ensureBlockId)),
       editor.registerCommand(FOCUS_COMMAND, () => {
@@ -84,11 +164,11 @@ export function BodyCollaboration({ sync, objectId }: { sync: DocumentSyncSessio
         return false;
       }, COMMAND_PRIORITY_EDITOR),
       editor.registerCommand(UNDO_COMMAND, () => {
-        undo.undo();
+        changeHistory("undo");
         return true;
       }, COMMAND_PRIORITY_EDITOR),
       editor.registerCommand(REDO_COMMAND, () => {
-        undo.redo();
+        changeHistory("redo");
         return true;
       }, COMMAND_PRIORITY_EDITOR),
       editor.registerUpdateListener((update) => {
@@ -100,10 +180,24 @@ export function BodyCollaboration({ sync, objectId }: { sync: DocumentSyncSessio
         }
         const boundary = update.tags.has(HISTORY_PUSH_TAG);
         if (boundary) undo.stopCapturing();
-        syncLexicalUpdateToYjs(
-          binding, provider, update.prevEditorState, update.editorState, update.dirtyElements,
-          update.dirtyLeaves, update.normalizedNodes, update.tags,
-        );
+        const preserveMovedContent = update.tags.has(restoreMovedContentTag);
+        const previousItem = undo.undoStack.at(-1);
+        if (preserveMovedContent) undo.trackedOrigins.delete(binding);
+        try {
+          syncLexicalUpdateToYjs(
+            binding, provider, update.prevEditorState, update.editorState, update.dirtyElements,
+            update.dirtyLeaves, update.normalizedNodes, update.tags,
+          );
+        } finally {
+          if (preserveMovedContent) undo.trackedOrigins.add(binding);
+        }
+        const ids = [...update.tags].filter(tag => tag.startsWith(blockMoveTagPrefix)).map(tag => tag.slice(blockMoveTagPrefix.length));
+        const item = undo.undoStack.at(-1);
+        if (ids.length && item && item !== previousItem) {
+          const remaining = new Set<string>();
+          update.editorState.read(() => $collectMovedBlocks(new Set(ids), id => remaining.add(id)));
+          item.meta.set(movedBlockIds, remaining);
+        }
         if (boundary) undo.stopCapturing();
         if (releaseComposition && update.tags.has(COMPOSITION_END_TAG)) {
           releaseComposition();

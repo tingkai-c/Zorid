@@ -6,19 +6,20 @@
   --ui-font: "Source Sans 3 Variable", "Noto Sans TC Variable", "PingFang TC", "Microsoft JhengHei", sans-serif;
   --reading-font: var(--ui-font);
   font-family: var(--ui-font);
-  color: #282c29;
+  color: var(--ink);
   background: #fff;
   font-synthesis: none;
-  --ink: #282c29;
-  --muted: #60665f;
-  --rule: #e3e5e0;
-  --panel: #f7f8f5;
-  --selected: #e7ebe5;
-  --accent: #336347;
+  --ink: #262626;
+  --muted: #666;
+  --rule: #e6e6e6;
+  --panel: #f8f8f8;
+  --selected: #ededed;
+  --accent: #3075d1;
+  --selection-fill: #e9f2ff;
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
-::selection { background: #d6e7d7; }
+::selection { background: #cfe3ff; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .brand { font: 680 1.4rem/1.15 var(--ui-font); letter-spacing: -.025em; }
 .actions, .pager, .page-heading {
@@ -38,21 +39,21 @@ form + form, .subform { margin-top: 20px; }
 label { display: grid; gap: 6px; min-width: 0; color: var(--muted); font-size: .86rem; font-weight: 550; }
 input, select, textarea {
   min-width: 0; width: 100%; max-width: 100%; background: white; color: var(--ink);
-  border: 1px solid #bbbfb8; border-radius: 5px; padding: 8px 10px;
-  font: inherit; font-weight: 400; font-size: .94rem; line-height: 1.45; caret-color: var(--accent);
+  border: 1px solid #c9c9c9; border-radius: 5px; padding: 8px 10px;
+  font: inherit; font-weight: 400; font-size: .94rem; line-height: 1.45; caret-color: var(--ink);
 }
-input::placeholder, textarea::placeholder { color: #6b716a; }
+input::placeholder, textarea::placeholder { color: #757575; }
 textarea { resize: vertical; min-height: 70px; }
 .inline-check { display: flex; flex-direction: row; align-items: center; gap: 8px; }
-input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); }
-button { justify-self: start; cursor: pointer; font: inherit; font-size: .88rem; font-weight: 550; line-height: 1.4; padding: 7px 13px; min-height: 36px; background: #303932; color: white; border: 1px solid #303932; border-radius: 5px; }
-button:hover:enabled { background: #202922; }
-button.secondary { background: white; border-color: #d7dcd5; color: #434c44; }
+input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--ink); }
+button { justify-self: start; cursor: pointer; font: inherit; font-size: .88rem; font-weight: 550; line-height: 1.4; padding: 7px 13px; min-height: 36px; background: #303030; color: white; border: 1px solid #303030; border-radius: 5px; }
+button:hover:enabled { background: #202020; }
+button.secondary { background: white; border-color: var(--rule); color: #454545; }
 button.secondary:hover:enabled { background: var(--panel); }
 button:disabled { opacity: .54; cursor: default; }
 .hint, dt, small { color: var(--muted); font-size: .85rem; }
 .error, [role=alert] { color: #9e362b; }
-[role=status] { color: var(--accent); font-size: .9rem; }
+[role=status] { color: var(--muted); font-size: .9rem; }
 .panel { border-top: 1px solid var(--rule); margin: 28px 0 0; padding-top: 20px; min-width: 0; }
 .sheet > .panel:first-child { margin: 0; border: 0; padding: 0; }
 .panel form, .sheet > form, .panel > label { max-width: 640px; }
@@ -64,7 +65,7 @@ code { font-family: ui-monospace, monospace; font-size: .81em; }
 table { width: 100%; border-collapse: collapse; text-align: left; font-size: .91rem; font-variant-numeric: tabular-nums; }
 th, td { border-bottom: 1px solid var(--rule); padding: 10px 12px; text-align: start; vertical-align: middle; overflow-wrap: anywhere; }
 th { background: var(--panel); color: var(--muted); font-size: .8rem; font-weight: 550; }
-td button { background: none; border: none; padding: 2px 0; color: var(--ink); min-height: 28px; text-decoration: underline; text-decoration-color: #c4c9c2; text-underline-offset: 4px; }
+td button { background: none; border: none; padding: 2px 0; color: var(--ink); min-height: 28px; text-decoration: underline; text-decoration-color: #c8c8c8; text-underline-offset: 4px; }
 td button:hover:enabled { background: transparent; color: var(--accent); }
 .pager { margin: 12px 0; }
 fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
@@ -78,7 +79,7 @@ legend { padding: 0 0 8px; color: var(--muted); font-size: .86rem; }
 }
 
 /* Keep reading, navigation and editing visually distinct within one sheet. */
-.sheet a { color: var(--ink); text-decoration-color: #bec6bc; text-underline-offset: 4px; }
+.sheet a { color: var(--ink); text-decoration-color: #c1c1c1; text-underline-offset: 4px; }
 .sheet a:hover { color: var(--accent); text-decoration-color: currentColor; }
 .result-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .result-tools h2 { margin: 0; }
@@ -90,7 +91,7 @@ legend { padding: 0 0 8px; color: var(--muted); font-size: .86rem; }
 .object-list { list-style: none; padding: 0; margin: 14px 0; }
 .object-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px; padding: 10px 8px; border-bottom: 1px solid var(--rule); }
 .object-list li span { color: var(--muted); font-size: .85rem; }
-details > summary { cursor: pointer; width: fit-content; color: #454d45; font-size: .9rem; font-weight: 550; padding: 6px 4px; }
+details > summary { cursor: pointer; width: fit-content; color: #444; font-size: .9rem; font-weight: 550; padding: 6px 4px; }
 details > summary:hover { color: var(--accent); }
 details[open] > summary { margin-bottom: 10px; }
 .collection-columns { padding-left: 24px; }
@@ -100,13 +101,13 @@ details[open] > summary { margin-bottom: 10px; }
 .filter-row > .picker { flex: 1 1 140px; min-width: 0; }
 input:enabled:not([type=checkbox]), textarea:enabled { cursor: text; }
 select:enabled, input[type=checkbox]:enabled, a[href] { cursor: pointer; }
-input:hover:enabled, textarea:hover:enabled, select:hover:enabled { border-color: #899286; }
+input:hover:enabled, textarea:hover:enabled, select:hover:enabled { border-color: #989898; }
 button:active:enabled { transform: translateY(1px); }
 button, a, input, select, textarea, summary, tbody tr, .object-list li {
   transition: background-color 140ms ease-out, color 140ms ease-out, border-color 140ms ease-out, transform 100ms ease-out;
 }
 @media (hover: hover) {
-  tbody tr:hover, .object-list li:hover { background-color: #f5f7f3; }
+  tbody tr:hover, .object-list li:hover { background-color: #f7f7f7; }
 }
 @keyframes klac-appear {
   from { opacity: 0; transform: translateY(3px); }

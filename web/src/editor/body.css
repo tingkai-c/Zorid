@@ -13,7 +13,7 @@
   line-height: 1.72;
   overflow-wrap: anywhere;
   outline: none;
-  caret-color: var(--accent);
+  caret-color: var(--ink);
 }
 .body-content:focus-visible { outline: none; }
 .body-content p { line-height: inherit; }
@@ -45,7 +45,7 @@
 }
 .body-quote {
   margin-inline: 0;
-  border-inline-start: 2px solid var(--accent);
+  border-inline-start: 2px solid #bdbdbd;
   padding-inline-start: 1em;
   color: var(--muted);
 }
@@ -85,8 +85,8 @@
   cursor: pointer;
 }
 .body-check-checked::before {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--ink);
+  border-color: var(--ink);
 }
 .body-check-checked::after {
   position: absolute;
@@ -110,7 +110,7 @@
   vertical-align: top;
 }
 .body-content .body-table-header { background: var(--panel); font-weight: 650; }
-.body-content .body-table-selected { background: var(--selected); }
+.body-content .body-table-selected { background: var(--selection-fill); }
 .body-placeholder {
   position: absolute;
   top: 3px;
@@ -154,7 +154,7 @@
 .body-gutter button.body-gutter-grip { cursor: grab; }
 .body-gutter[data-dragging] button.body-gutter-grip { cursor: grabbing; }
 .body-content [data-block-chrome-active] {
-  background-color: color-mix(in srgb, var(--selected) 65%, transparent);
+  background-color: var(--selection-fill);
   border-radius: 5px;
 }
 .body-gutter-menu {
@@ -168,7 +168,7 @@
   border-radius: 9px;
   background: #fff;
   color: var(--ink);
-  box-shadow: 0 8px 24px #272c2423;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 9%);
   transform: translateY(calc(var(--gutter-button) + 4px));
 }
 .body-gutter-menu[data-above] { transform: translateY(calc(-100% - 4px)); }
@@ -214,7 +214,7 @@
   height: 2px;
   inset-inline: var(--gutter-inset) 0;
   border-radius: 2px;
-  background: var(--accent);
+  background: #477fca;
   pointer-events: none;
 }
 @media (max-width: 720px) {
@@ -252,7 +252,7 @@
   margin: 0;
   border: 1px solid var(--rule);
   border-radius: 8px;
-  box-shadow: 0 8px 24px #272c2423;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 9%);
   animation: body-menu-open 120ms ease-out;
 }
 .body-slash-menu li {

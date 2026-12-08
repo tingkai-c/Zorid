@@ -143,6 +143,11 @@ try {
   await peek.locator('[data-body-sync="synced"]').waitFor({ state: "attached" });
   await capture(other, "object-peek");
   await other.keyboard.press("Escape");
+  await peekEditor.locator("[data-block-selected]").waitFor();
+  await other.keyboard.press("Escape");
+  await peekEditor.locator("[data-block-selected]").waitFor({ state: "hidden" });
+  await peek.getByRole("button", { name: "關閉側邊預覽", exact: true }).focus();
+  await other.keyboard.press("Escape");
   await peek.waitFor({ state: "hidden" });
   assert.ok(await row.evaluate(el => el === document.activeElement));
   const mobile = await openObject(browser, note, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });

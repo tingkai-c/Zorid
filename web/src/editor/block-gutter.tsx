@@ -1,10 +1,10 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import {
-  $getNearestNodeFromDOMNode, $getNodeByKey, type NodeKey,
+  $getNearestNodeFromDOMNode, type NodeKey,
 } from "lexical";
 import {
   ArrowDown, ArrowUp, ClipboardPaste, Copy, Files, Fingerprint, GripVertical,
-  IndentDecrease, IndentIncrease, Plus, Redo2, Search, Table2, Trash2, Undo2,
+  IndentDecrease, IndentIncrease, Plus, Redo2, Search, SquareCheck, Table2, Trash2, Undo2,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -12,7 +12,8 @@ import {
   type CSSProperties, type KeyboardEvent, type PointerEvent,
 } from "react";
 import { Button } from "../ui/button";
-import { $gutterBlock, tableActions, useBodyBlockTools } from "./block-tools";
+import { useBlockSelection } from "./block-selection";
+import { $blockMoveSiblings, $gutterBlock, blockMoveDestination, tableActions, useBodyBlockTools } from "./block-tools";
 import { bodyBlockOptions, matchesBlockOption } from "./slash-menu";
 
 type Menu = { kind: "insert" | "actions"; key: NodeKey; returnTo: "editor" | "gutter" };
@@ -24,8 +25,15 @@ type Position = {
   side?: { left: number; top: number; height: number };
 };
 type Drop = { key: NodeKey; before: boolean; top: number; offset: number };
-type Drag = { key: NodeKey; pointer: number; x: number; y: number; moved: boolean };
-type Option = { label: string; keywords: string; Icon: LucideIcon; run: () => void; disabled?: boolean };
+type Drag = { key: NodeKey; targets: readonly NodeKey[]; pointer: number; x: number; y: number; moved: boolean };
+type Option = {
+  label: string;
+  keywords: string;
+  Icon: LucideIcon;
+  run: () => void;
+  disabled?: boolean;
+  focusEditor?: boolean;
+};
 
 const menuWidth = 250;
 const menuGap = 8;
@@ -40,6 +48,7 @@ function scrollContainer(element: HTMLElement) {
 export function BodyBlockGutter() {
   const [editor] = useLexicalComposerContext();
   const tools = useBodyBlockTools();
+  const selection = useBlockSelection();
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const [hovered, setHovered] = useState<NodeKey | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -75,7 +84,8 @@ export function BodyBlockGutter() {
     }
 
     function keyDown(event: globalThis.KeyboardEvent) {
-      if (event.isComposing || editor.isComposing()) return;
+      if (event.isComposing || editor.isComposing() ||
+          ["Shift", "Control", "Alt", "Meta"].includes(event.key)) return;
       setHovered(null);
       if (event.shiftKey && event.key === "F10" && selected) {
         event.preventDefault();
@@ -224,31 +234,30 @@ export function BodyBlockGutter() {
     else setMenu({ kind, key, returnTo: "gutter" });
   }
 
-  function dropAt(target: NodeKey, y: number): Drop | null {
+  function dropAt(current: Drag, y: number): Drop | null {
     if (!root?.parentElement) return null;
-    const parentTop = root.parentElement.getBoundingClientRect().top;
-    const rootLeft = root.getBoundingClientRect().left;
-    const siblings = editor.read("latest", () =>
-      $getNodeByKey(target)?.getParent()?.getChildren().map(block => block.getKey()) ?? []);
-    const origin = siblings.indexOf(target);
-    let last: Drop | null = null;
-    for (const [index, block] of siblings.entries()) {
+    const siblings = editor.read("latest", () => $blockMoveSiblings(current.key));
+    const index = siblings.findIndex(block => {
       const rect = editor.getElementByKey(block)?.getBoundingClientRect();
-      if (!rect) continue;
-      const offset = rect.left - rootLeft;
-      if (y < rect.top + rect.height / 2) {
-        if (index === origin || index === origin + 1) return null;
-        return { key: block, before: true, top: rect.top - parentTop - 3, offset };
-      }
-      last = { key: block, before: false, top: rect.bottom - parentTop + 3, offset };
-    }
-    return last?.key === target ? null : last;
+      return rect !== undefined && y < rect.top + rect.height / 2;
+    });
+    const destination = blockMoveDestination(siblings, current.targets, index < 0 ? siblings.length : index);
+    if (!destination) return null;
+    const rect = editor.getElementByKey(destination.key)?.getBoundingClientRect();
+    if (!rect) return null;
+
+    const edge = destination.before ? rect.top - 3 : rect.bottom + 3;
+    return {
+      ...destination,
+      top: edge - root.parentElement.getBoundingClientRect().top,
+      offset: rect.left - root.getBoundingClientRect().left,
+    };
   }
 
   function updateDrop(y: number) {
     const current = drag.current;
     if (!current?.moved) return;
-    const next = dropAt(current.key, y);
+    const next = dropAt(current, y);
     setDrop(old => old?.key === next?.key && old?.before === next?.before && old?.top === next?.top && old?.offset === next?.offset ? old : next);
   }
 
@@ -271,9 +280,13 @@ export function BodyBlockGutter() {
   function pointerDown(event: PointerEvent<HTMLButtonElement>) {
     if (!key || event.button !== 0 || editor.isComposing()) return;
     suppressClick.current = false;
+    if (event.shiftKey) return;
+    const included = selection.keys.includes(key);
+    const targets = included ? [...selection.keys] : [key];
+    if (!included) selection.clear();
     scrollTarget.current = root && scrollContainer(root);
     drag.current = {
-      key, pointer: event.pointerId, x: event.clientX, y: event.clientY, moved: false,
+      key, targets, pointer: event.pointerId, x: event.clientX, y: event.clientY, moved: false,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
   }
@@ -295,27 +308,28 @@ export function BodyBlockGutter() {
   function finishDrag(event: PointerEvent<HTMLButtonElement>, commit: boolean) {
     const current = drag.current;
     if (!current || current.pointer !== event.pointerId) return;
-    const target = current.moved && commit ? dropAt(current.key, event.clientY) : null;
+    const target = current.moved && commit ? dropAt(current, event.clientY) : null;
     drag.current = null;
     cancelAnimationFrame(scrollFrame.current);
     setDragging(false);
     setDrop(null);
     suppressClick.current = current.moved;
     if (commit && target) {
-      tools.moveRelative(current.key, target.key, target.before);
+      tools.moveBlocks(current.targets, target.key, target.before);
       setHovered(current.key);
     }
+  }
+
+  function moveFromGrip(direction: -1 | 1, key: NodeKey) {
+    const included = selection.keys.includes(key);
+    if (!included) selection.clear();
+    tools.move(direction, key, included ? selection.keys : [key]);
   }
 
   function gripKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     if (!key || menu || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
     event.preventDefault();
-    const direction = event.key === "ArrowUp" ? -1 : 1;
-    const neighbor = editor.read("latest", () => {
-      const block = $getNodeByKey(key);
-      return (direction < 0 ? block?.getPreviousSibling() : block?.getNextSibling())?.getKey();
-    });
-    if (neighbor) tools.moveRelative(key, neighbor, direction < 0);
+    moveFromGrip(event.key === "ArrowUp" ? -1 : 1, key);
   }
 
   if (!key || !position) return null;
@@ -327,12 +341,19 @@ export function BodyBlockGutter() {
     Icon: option.Icon,
     run: () => tools.insert(key, option.create, true),
   })) : [
+    {
+      label: "選取區塊",
+      keywords: "select block selection",
+      Icon: SquareCheck,
+      run: () => selection.toggle(key),
+      focusEditor: false,
+    },
     action("製作區塊副本", "duplicate", Files, () => tools.duplicate(key)),
     action("複製區塊", "copy", Copy, () => tools.copy(key)),
     action("複製區塊 ID", "copy block id", Fingerprint, () => tools.copyId(key)),
     action("貼上區塊", "paste", ClipboardPaste, () => tools.paste(key, true), !tools.hasCopy),
-    action("上移區塊", "move up", ArrowUp, () => tools.move(-1, key)),
-    action("下移區塊", "move down", ArrowDown, () => tools.move(1, key)),
+    action("上移區塊", "move up", ArrowUp, () => moveFromGrip(-1, key)),
+    action("下移區塊", "move down", ArrowDown, () => moveFromGrip(1, key)),
     action("縮排區塊", "indent", IndentIncrease, () => tools.indent(false, key)),
     action("減少縮排", "outdent", IndentDecrease, () => tools.indent(true, key)),
     action("復原", "undo", Undo2, tools.undo, !tools.canUndo),
@@ -364,7 +385,12 @@ export function BodyBlockGutter() {
         onLostPointerCapture={event => finishDrag(event, false)}
         onKeyDown={gripKeyDown}
         onClick={event => {
-          if (event.detail === 0 || !suppressClick.current) open("actions");
+          if (event.shiftKey) {
+            setMenu(null);
+            selection.selectRange(key);
+          } else if (event.detail === 0 || !suppressClick.current) {
+            open("actions");
+          }
           suppressClick.current = false;
         }}
       ><GripVertical aria-hidden="true" /></Button>
@@ -378,7 +404,7 @@ export function BodyBlockGutter() {
       onSelect={option => {
         setMenu(null);
         option.run();
-        editor.focus(undefined, { defaultSelection: "rootStart" });
+        if (option.focusEditor !== false) editor.focus(undefined, { defaultSelection: "rootStart" });
       }}
     />}
   </>;

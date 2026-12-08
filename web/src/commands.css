@@ -26,16 +26,14 @@
   margin: clamp(24px, 11vh, 100px) auto auto;
   padding: 0;
   overflow: auto;
-  border: 1px solid #dededb;
-  border-radius: 15px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
   background: #fff;
-  color: #32322f;
-  box-shadow:
-    0 22px 72px #26251e30,
-    0 3px 12px #26251e15;
+  color: var(--ink);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 10%);
 }
 .command-dialog::backdrop {
-  background: rgb(38 38 35 / 9%);
+  background: rgb(0 0 0 / 8%);
 }
 .command-dialog button[aria-pressed="true"] {
   background: var(--selected);
@@ -50,14 +48,14 @@
   align-items: center;
   gap: 10px;
   padding: 12px 16px 4px;
-  color: #777772;
+  color: var(--muted);
 }
 .command-search input {
   flex: 1;
   min-width: 0;
   border: 0;
   font-size: 1.05rem;
-  outline: 0;
+  border-radius: 4px;
   background: transparent;
   padding: 10px 0;
 }
@@ -66,13 +64,13 @@
   flex-wrap: wrap;
   gap: 4px;
   padding: 6px 17px 12px;
-  border-bottom: 1px solid #eeefea;
+  border-bottom: 1px solid var(--rule);
 }
 .command-filters .ui-button {
   padding: 3px 10px;
   min-height: 28px;
   border-radius: 5px;
-  color: #676862;
+  color: var(--muted);
   font-size: 0.84rem;
 }
 .command-columns {
@@ -112,13 +110,13 @@
 }
 .command-results svg,
 .command-preview small {
-  color: #787972;
+  color: var(--muted);
 }
 .command-preview {
   flex: 2;
-  border: 1px solid #e5e5e1;
+  border: 1px solid var(--rule);
   align-self: stretch;
-  border-radius: 9px;
+  border-radius: 6px;
   overflow: auto;
   min-width: 0;
   background: white;
@@ -126,11 +124,11 @@
 .command-preview .preview-paper {
   display: flex;
   align-items: end;
-  background: #f7f7f5;
+  background: var(--panel);
   height: 28%;
   min-height: 58px;
   padding: 12px 16px;
-  color: #92918c;
+  color: var(--muted);
 }
 .preview-paper svg {
   width: 25px;
@@ -144,7 +142,7 @@
   font-size: 1.25rem;
 }
 .command-preview p {
-  color: #73736d;
+  color: var(--muted);
   font-size: 0.87rem;
 }
 .command-preview button {
@@ -153,10 +151,10 @@
 .command-footer {
   display: flex;
   gap: 16px;
-  border-top: 1px solid #eaeae7;
+  border-top: 1px solid var(--rule);
   padding: 10px 20px;
   font-size: 0.76rem;
-  color: #74756e;
+  color: var(--muted);
 }
 @keyframes klac-command-open {
   from {

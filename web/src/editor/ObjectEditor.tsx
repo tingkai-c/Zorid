@@ -14,6 +14,7 @@ import { openDocumentSync, type DocumentSyncSession } from "../sync/document";
 import {
   BodyBlockToolsProvider, BodyEditorStatus, BodySyncIndicator, bodyNamespace,
 } from "./block-tools";
+import { BlockSelectionProvider } from "./block-selection";
 import { BodyBlockGutter } from "./block-gutter";
 import { BodyCollaboration } from "./collaboration";
 import { BodySlashMenu } from "./slash-menu";
@@ -96,23 +97,25 @@ function ConnectedEditor({ sync, session, objectId }: {
   const status = useSyncExternalStore(sync.subscribe, sync.getStatus);
   const denied = status.error instanceof ApiError && [401, 403, 404].includes(status.error.status);
   return (
-    <section className="object-body" aria-label="正文" ref={setBody}>
+    <section className="object-body" aria-label="正文" ref={setBody} tabIndex={-1}>
       {denied ? <BodySyncIndicator status={status} /> : <LexicalComposer initialConfig={editorConfig}>
-        <BodyBlockToolsProvider status={status} retry={sync.retry}>
-          <RichTextPlugin
-            contentEditable={<ContentEditable className="body-content" aria-label="正文" role="textbox" spellCheck={false} />}
-            placeholder={<div className="body-placeholder">撰寫正文，輸入 / 插入區塊</div>}
-            ErrorBoundary={LexicalErrorBoundary}
-          />
-          <BodyCollaboration sync={sync} objectId={objectId} />
-          <ListPlugin />
-          <CheckListPlugin />
-          <TablePlugin hasHorizontalScroll />
-          <BodyBlockGutter />
-          <BodyEditorStatus />
-          {body && <BodySlashMenu parent={body} />}
-          <InlineViewDecorators session={session} />
-        </BodyBlockToolsProvider>
+        <BlockSelectionProvider host={body}>
+          <BodyBlockToolsProvider status={status} retry={sync.retry}>
+            <RichTextPlugin
+              contentEditable={<ContentEditable className="body-content" aria-label="正文" role="textbox" spellCheck={false} />}
+              placeholder={<div className="body-placeholder">撰寫正文，輸入 / 插入區塊</div>}
+              ErrorBoundary={LexicalErrorBoundary}
+            />
+            <BodyCollaboration sync={sync} objectId={objectId} />
+            <ListPlugin />
+            <CheckListPlugin />
+            <TablePlugin hasHorizontalScroll />
+            <BodyBlockGutter />
+            <BodyEditorStatus />
+            {body && <BodySlashMenu parent={body} />}
+            <InlineViewDecorators session={session} />
+          </BodyBlockToolsProvider>
+        </BlockSelectionProvider>
       </LexicalComposer>}
     </section>
   );

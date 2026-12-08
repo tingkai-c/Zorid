@@ -239,6 +239,166 @@ async function contextualBlocks(browser: Browser, mobile: boolean) {
   await page.close();
 }
 
+async function blockSelection(browser: Browser) {
+  const fixture = cli("object", "create", "--title", "活動訪談記錄", "--key", key());
+  const page = await openObject(browser, fixture, { viewport: { width: 1440, height: 900 } });
+  const editor = body(page);
+  const blocks = editor.locator(":scope > [data-block-id]");
+  const selected = editor.locator("[data-block-selected]");
+  const grip = button(page, "區塊操作");
+  await status(page).waitFor({ state: "attached" });
+  await editor.click();
+  const content = [
+    ["p", "先確認訪談目標及受訪者的時間。"],
+    ["h2", "本週的訪談重點"],
+    ["p", "整理參與者提到的資訊查找方式。"],
+    ["blockquote", "「希望前一晚就能看到完整時程。」"],
+    ["p", "預約下週的場地，並確認錄音設備。"],
+    ["h2", "後續安排"],
+    ["p", "將共用筆記連結寄給小組成員。"],
+  ];
+  for (const [index, [tag, value]] of content.entries()) {
+    if (index > 0) await editor.press("Enter");
+    if (tag === "h2") await choose(page, "中標題");
+    if (tag === "blockquote") await choose(page, "引用");
+    await page.keyboard.insertText(value);
+    await textIn(blocks.nth(index).and(editor.locator(tag)), value);
+  }
+  const original = await nodeIDs(blocks);
+  assert.equal(original.length, content.length);
+  assert.ok(original.every(Boolean));
+  assert.equal(new Set(original).size, original.length);
+
+  const block = (index: number) => editor.locator(`[data-block-id="${original[index]}"]`);
+  const selectedIDs = () => nodeIDs(selected);
+  function assertBlueOrNeutral(color: string) {
+    const rgba = color.match(/^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/);
+    assert.ok(rgba, `Expected a visible computed sRGB color, got ${color}`);
+    const [, red, green, blue, alpha] = rgba;
+    assert.ok(Number(alpha ?? 1) > 0 && Number(blue) >= Math.max(Number(red), Number(green)),
+      `Expected a neutral or blue selection color, got ${color}`);
+  }
+  async function expectSelected(expected: (string | null)[]) {
+    await selected.nth(expected.length - 1).waitFor();
+    assert.deepEqual(await selectedIDs(), expected);
+    for (const style of await selected.evaluateAll(elements => elements.map(el => {
+      const { backgroundColor, outlineStyle } = getComputedStyle(el);
+      return { backgroundColor, outlineStyle };
+    }))) {
+      assertBlueOrNeutral(style.backgroundColor);
+      assert.equal(style.outlineStyle, "none");
+    }
+    assert.equal(await editor.evaluate(el => getComputedStyle(el.closest(".object-body")!).outlineStyle), "none");
+  }
+  async function marquee(startIndex: number, endIndex: number, side: "left" | "right", screenshot?: string) {
+    const first = await block(startIndex).boundingBox();
+    const last = await block(endIndex).boundingBox();
+    const bounds = await editor.boundingBox();
+    const sheet = await page.getByRole("article").boundingBox();
+    assert.ok(first && last && bounds && sheet);
+    const x = side === "left" ? bounds.x - 64 : bounds.x + bounds.width + 24;
+    assert.ok(x > sheet.x && x < sheet.x + sheet.width);
+    const start = { x, y: first.y + 2 };
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(side === "left" ? last.x + 118 : x, last.y + last.height - 2, { steps: 16 });
+    const frame = page.locator("[data-block-marquee]");
+    await frame.waitFor();
+    const colors = await frame.evaluate(el => {
+      const { backgroundColor, borderTopColor } = getComputedStyle(el);
+      return [backgroundColor, borderTopColor];
+    });
+    colors.forEach(assertBlueOrNeutral);
+    if (screenshot) await capture(page, screenshot);
+    await page.mouse.up();
+    await page.locator("[data-block-marquee]").waitFor({ state: "hidden" });
+    await expectSelected(original.slice(startIndex, endIndex + 1));
+    assert.equal(await page.evaluate(() => getSelection()?.toString()), "");
+  }
+  async function dragBlock(fromIndex: number, toIndex: number, screenshot?: string) {
+    await block(fromIndex).hover();
+    const from = await grip.boundingBox();
+    const to = await block(toIndex).boundingBox();
+    assert.ok(from && to);
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 30, to.y + to.height - 2, { steps: 14 });
+    const indicator = page.locator("[data-block-drop-indicator]");
+    await indicator.waitFor();
+    assertBlueOrNeutral(await indicator.evaluate(el => getComputedStyle(el).backgroundColor));
+    if (screenshot) await capture(page, screenshot);
+    await page.mouse.up();
+  }
+  async function expectOrder(expected: (string | null)[]) {
+    const selector = expected.map(id => `[data-block-id="${id}"]`).join(" + ");
+    await editor.locator(`:scope > ${selector}`).waitFor();
+    assert.deepEqual(await nodeIDs(blocks), expected);
+  }
+  async function expectServerOrder(expected: (string | null)[]) {
+    const deadline = Date.now() + 10_000;
+    let actual: (string | null)[];
+    do {
+      const { items } = cli<{ items: { id: string; depth: number }[] }>("block", "list", "--object", fixture.id);
+      actual = items.filter(item => item.depth === 0).map(item => item.id);
+      if (actual.join() === expected.join()) return;
+      await Bun.sleep(50);
+    } while (Date.now() < deadline);
+    assert.deepEqual(actual, expected);
+  }
+
+  const textBlock = await block(2).boundingBox();
+  assert.ok(textBlock);
+  const textY = textBlock.y + textBlock.height / 2;
+  await page.mouse.move(textBlock.x + 4, textY);
+  await page.mouse.down();
+  await page.mouse.move(textBlock.x + 116, textY, { steps: 8 });
+  await page.mouse.up();
+  assert.ok(await page.evaluate(() => getSelection()?.toString().length));
+  assert.equal(await selected.count(), 0);
+  await page.keyboard.press("Escape");
+  await expectSelected([original[2]]);
+  await page.keyboard.press("Shift+ArrowUp");
+  await expectSelected(original.slice(1, 3));
+  await page.keyboard.press("Escape");
+  await selected.first().waitFor({ state: "hidden" });
+
+  await marquee(1, 3, "left", "block-marquee");
+  const outsideMove = [...original.slice(1), original[0]];
+  await dragBlock(0, 6);
+  await expectOrder(outsideMove);
+  await selected.first().waitFor({ state: "hidden" });
+  await runBlockAction(page, block(0), "復原");
+  await expectOrder(original);
+
+  await marquee(1, 1, "right");
+  await block(2).click({ modifiers: ["Shift"] });
+  await expectSelected(original.slice(1, 3));
+  await block(3).hover();
+  await grip.click({ modifiers: ["Shift"] });
+  await expectSelected(original.slice(1, 4));
+  assert.equal(await actions(page).count(), 0);
+  await capture(page, "block-shift-range");
+  const groupMove = [original[0], ...original.slice(4), ...original.slice(1, 4)];
+  await dragBlock(2, 6, "block-group-drag");
+  await expectOrder(groupMove);
+  await expectServerOrder(groupMove);
+  await capture(page, "block-group-reordered");
+  const observer = await openObject(browser, fixture);
+  const reordered = body(observer).locator(":scope > [data-block-id]");
+  await textIn(reordered.last(), content[3][1]);
+  assert.deepEqual(await nodeIDs(reordered), groupMove);
+  await observer.close();
+
+  await page.keyboard.press("Control+z");
+  await expectOrder(original);
+  await expectServerOrder(original);
+  await page.reload();
+  await expectOrder(original);
+  assert.deepEqual(await blocks.allTextContents(), content.map(([, value]) => value));
+  await capture(page, "block-group-undo");
+  await page.close();
+}
+
 const browser = await chromium.launch();
 try {
   for (const [kind, title] of [
@@ -357,7 +517,8 @@ try {
 
   await contextualBlocks(browser, false);
   await contextualBlocks(browser, true);
-  console.log("PASS: editor types, block identity, slash interactions, IME, nesting, duplicate/undo, table structure, persistence and desktop/mobile contextual block controls");
+  await blockSelection(browser);
+  console.log("PASS: editor types, block identity, slash interactions, IME, nesting, duplicate/undo, table structure, persistence, desktop/mobile controls and multi-block selection/reordering");
 } finally {
   await browser.close();
 }
