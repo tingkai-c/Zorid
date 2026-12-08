@@ -62,7 +62,7 @@ export class BlockGroupNode extends ElementNode {
 
 export const bodyNodes = [
   HeadingNode, QuoteNode, ListNode, ListItemNode, BlockGroupNode, CodeNode, HorizontalRuleNode,
-  TableNode, TableRowNode, TableCellNode, InlineViewNode,
+  TableNode, TableRowNode, TableCellNode, InlineViewNode, SourceNode,
 ];
 
 export function $createBlockGroup(): BlockGroupNode {

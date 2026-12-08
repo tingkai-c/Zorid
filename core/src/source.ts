@@ -22,7 +22,7 @@ export function isSourceRef(value: unknown): value is SourceRef {
 
 export function sourceHref(ref: SourceRef): string {
   if (!isSourceRef(ref)) throw new TypeError("Invalid source reference");
-  const params = new URLSearchParams({ workspace: ref.workspaceId, object: ref.objectId });
+  const params = new URLSearchParams({ workspace: ref.workspaceId, object: ref.objectId, source: "1" });
   if (ref.versionId) params.set("version", ref.versionId);
   if (ref.page) params.set("page", String(ref.page));
   if (ref.blockId) params.set("block", ref.blockId);
@@ -35,9 +35,10 @@ export function parseSource(href: string, origin = globalThis.location?.origin ?
   try { url = new URL(href, origin); } catch { return null; }
   if (url.origin !== origin || url.username || url.password || url.pathname !== "/" || url.hash) return null;
   const params = url.searchParams;
-  for (const key of ["workspace", "object", "version", "page", "block"]) {
+  for (const key of ["workspace", "object", "version", "page", "block", "source"]) {
     if (params.getAll(key).length > 1) return null;
   }
+  if (params.has("source") && params.get("source") !== "1") return null;
   const page = params.get("page");
   if (page !== null && !/^[1-9]\d*$/.test(page)) return null;
   const ref = {

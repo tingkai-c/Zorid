@@ -22,15 +22,19 @@ export class SourceNode extends DecoratorNode<null> {
   isInline() { return false; }
   decorate() { return null; }
   getSource() { return $getState(this, address); }
+  setSource(ref: SourceRef) {
+    if (!isSourceRef(ref)) throw new TypeError("Invalid source reference");
+    return $setState(this, address, ref);
+  }
   getTextContent() {
     const ref = this.getSource();
     return ref ? sourceHref(ref) : "";
   }
 }
 
-export function $createSourceNode(ref: SourceRef): SourceNode {
-  if (!isSourceRef(ref)) throw new TypeError("Invalid source reference");
-  return $setState($applyNodeReplacement(new SourceNode()), address, ref);
+export function $createSourceNode(ref: SourceRef | null): SourceNode {
+  const node = $applyNodeReplacement(new SourceNode());
+  return ref === null ? node : node.setSource(ref);
 }
 
 export const $isSourceNode = (node: LexicalNode | null | undefined): node is SourceNode => node instanceof SourceNode;

@@ -17,3 +17,25 @@ test("invalid or ambiguous locators never resolve to a different source", () => 
   expect(parseSource("https://unrelated.example" + url)).toBeNull();
   expect(() => sourceHref({ ...object, page: 3 } as SourceRef)).toThrow();
 });
+
+test("source blocks preserve their own identity and address through serialization", async () => {
+  const { $createSourceNode, $isSourceNode } = await import("./source-node");
+  const { $ensureBlockId, $getBlockId, bodyNodes } = await import("./body");
+  const { createEditor, $getRoot } = await import("lexical");
+  const editor = createEditor({ nodes: bodyNodes, onError(error) { throw error; } });
+  const ref = { ...object, blockId: target };
+  let id: string;
+  editor.update(() => {
+    const block = $createSourceNode(null);
+    id = $ensureBlockId(block);
+    $getRoot().append(block.setSource(ref));
+  }, { discrete: true });
+  const saved = editor.parseEditorState(JSON.stringify(editor.getEditorState().toJSON()));
+  saved.read(() => {
+    const block = $getRoot().getFirstChild();
+    if (!$isSourceNode(block)) throw new Error("Source node lost during serialization");
+    expect($getBlockId(block)).toBe(id);
+    expect(block.getSource()).toEqual(ref);
+    expect(block.getTextContent()).toBe(sourceHref(ref));
+  });
+});
