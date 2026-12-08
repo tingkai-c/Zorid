@@ -1,16 +1,15 @@
 .object-body {
   position: relative;
   min-width: 0;
-  --body-font: var(--reading-font, ui-sans-serif, system-ui, "Noto Sans TC", sans-serif);
 }
 .body-content {
   min-height: 106px;
   width: 100%;
   padding: 3px 0 12px;
   color: var(--ink);
-  font-family: var(--body-font);
-  font-size: 1.06rem;
-  line-height: 1.72;
+  font-family: var(--reading-font);
+  font-size: var(--body-text-size);
+  line-height: var(--body-leading);
   overflow-wrap: anywhere;
   outline: none;
   caret-color: var(--ink);
@@ -24,7 +23,8 @@
 .body-content h2,
 .body-content h3 {
   margin-bottom: .2em;
-  line-height: 1.25;
+  font-weight: 600;
+  line-height: 1.35;
   text-wrap: wrap;
 }
 .body-content h1 { font-size: 1.8em; }
@@ -115,7 +115,7 @@
   position: absolute;
   top: 3px;
   inset-inline-start: 0;
-  font: 1.06rem/1.72 var(--body-font);
+  font: var(--body-text-size)/var(--body-leading) var(--reading-font);
   color: var(--muted);
   pointer-events: none;
 }

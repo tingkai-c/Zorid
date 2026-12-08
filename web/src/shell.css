@@ -64,7 +64,7 @@
   background: transparent;
   text-align: start;
   color: var(--muted);
-  font-weight: 450;
+  font-weight: 400;
   font-size: .9375rem;
   text-decoration: none;
 }
@@ -145,7 +145,7 @@
 }
 
 .document-sheet .page-heading h1 {
-  font-size: clamp(2rem, 3.4vw, 2.625rem);
+  font-size: clamp(2rem, 3vw, 2.5rem);
   margin-bottom: 23px;
 }
 
@@ -167,6 +167,7 @@
   outline-offset: 5px;
 }
 .inline-title[aria-readonly="true"] { cursor: default; }
+.inline-title:not(:focus) { text-wrap: balance; }
 .title-error { margin-bottom: 12px; }
 .title-recovery { margin-bottom: 20px; }
 .visually-hidden {
@@ -190,6 +191,7 @@
     width: min(var(--sidebar-width), calc(100vw - 28px));
   }
   .workspace-content .sheet { padding-top: 62px; }
+  .document-sheet .page-heading h1 { font-size: clamp(1.625rem, 7vw, 2rem); }
   .sidebar-scrim {
     display: block;
     position: fixed;

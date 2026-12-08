@@ -1,10 +1,12 @@
-@import "@fontsource-variable/source-sans-3/wght.css";
-@import "@fontsource-variable/source-sans-3/wght-italic.css";
-@import "@fontsource-variable/noto-sans-tc/wght.css";
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource-variable/geist/wght-italic.css";
+@import "@ibm/plex-sans-tc/css/ibm-plex-sans-tc-default.css";
 
 :root {
-  --ui-font: "Source Sans 3 Variable", "Noto Sans TC Variable", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --ui-font: "Geist Variable", "IBM Plex Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
   --reading-font: var(--ui-font);
+  --body-text-size: 1rem;
+  --body-leading: 1.8;
   font-family: var(--ui-font);
   color: var(--ink);
   background: #fff;
@@ -21,7 +23,7 @@
 body { margin: 0; }
 ::selection { background: #cfe3ff; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.brand { font: 680 1.4rem/1.15 var(--ui-font); letter-spacing: -.025em; }
+.brand { font: 650 1.3rem/1.15 var(--ui-font); letter-spacing: -.025em; }
 .actions, .pager, .page-heading {
   display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
 }
@@ -30,7 +32,7 @@ body { margin: 0; }
 .login-main .sheet { padding: 0; }
 .login-main .brand { margin-bottom: 16px; }
 h1, h2, h3 { color: var(--ink); overflow-wrap: anywhere; text-wrap: balance; }
-h1 { font-size: clamp(1.8rem, 3vw, 2.5rem); line-height: 1.23; letter-spacing: -.022em; font-weight: 670; margin: 0 0 28px; }
+h1 { font-size: clamp(1.8rem, 3vw, 2.5rem); line-height: 1.23; letter-spacing: -.022em; font-weight: 600; margin: 0 0 28px; }
 h2 { font-size: 1.14rem; letter-spacing: -.018em; margin: 0 0 18px; }
 h3 { font-size: 1rem; margin: 16px 0 8px; }
 p { margin: 0; line-height: 1.65; overflow-wrap: anywhere; }

@@ -5,6 +5,25 @@ import { defineConfig, loadEnv } from "vite";
 export default defineConfig(({ mode }) => {
   const { KLAC_API_ORIGIN } = loadEnv(mode, process.cwd(), "KLAC_");
   return {
+    css: {
+      postcss: {
+        plugins: [{
+          postcssPlugin: "klac-plex-subsets",
+          AtRule: {
+            "font-face"(rule) {
+              if (!rule.source?.input.file?.endsWith("ibm-plex-sans-tc-default.css")) return;
+              // IBM ships complete legacy faces alongside the Unicode subsets.
+              const subset = rule.nodes.some(node => node.type === "decl" && node.prop === "unicode-range");
+              const light = rule.nodes.some(node => node.type === "decl" && node.prop === "font-weight" && node.value === "300");
+              if (!subset || light) rule.remove();
+              else if (!rule.nodes.some(node => node.type === "decl" && node.prop === "font-display")) {
+                rule.append({ prop: "font-display", value: "swap" });
+              }
+            },
+          },
+        }],
+      },
+    },
     server: {
       proxy: { "/v1": KLAC_API_ORIGIN || "http://localhost:8080" },
     },

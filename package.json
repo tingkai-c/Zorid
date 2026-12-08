@@ -9,6 +9,7 @@
     "cli"
   ],
   "scripts": {
+    "setup:impeccable": "sh scripts/setup-impeccable.sh",
     "dev:web": "bun run --cwd web dev",
     "build:web": "bun run --cwd web build"
   }

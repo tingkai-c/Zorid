@@ -7,7 +7,7 @@
 ## 設計與實測
 
 - **共用控制項** 按鈕使用 [Base UI Button 的 Klac 包裝元件](web/src/ui/button.tsx)，圖示從 `lucide-react` 匯入。純圖示按鈕要提供可辨識的名稱。
-- **介面設計** 使用 Impeccable，遵循 Klac 的 Notion 式極簡 SaaS 方向。變更版面或互動前先看 [DESIGN.md](DESIGN.md) 和 [Impeccable 設計工具](https://impeccable.style/#downloads)。
+- **介面設計** 變更版面、互動或視覺樣式前使用 `$impeccable`，從 repo 根目錄載入 [PRODUCT.md](PRODUCT.md) 和 [DESIGN.md](DESIGN.md)。新工作樹先執行 `bun run setup:impeccable`，再重新載入 Codex。
 - **Web** 用 `bun run build:web` 建置正式版，再用 Playwright 操作變更涉及的流程。檢查游標、hover、鍵盤焦點、選單、動畫與減少動態偏好；編輯器變更也要檢查中文組字、選取與復原。截取桌面及窄螢幕的實際畫面，打開圖片檢查。完整跨端測試為 `bun run --cwd e2e test`，資料庫、憑證與截圖設定見 [e2e/README.md](e2e/README.md)。
 - **Android** 用 Orca 的 `orca-emulator-android` 工具和 Android SDK／ADB 操作模擬器。驗證跨裝置共編時，開兩台獨立 AVD，用不同測試身分開啟同一份文件，檢查兩端編輯結果並截圖。
 - **iPad** 用 Playwright WebKit 的 iPad profile 檢查瀏覽器行為。原生觸控、游標和中文組字在 iPad WKWebView 實測，回報時標明執行環境。[iPad 測試說明](e2e/ipad/README.md)
