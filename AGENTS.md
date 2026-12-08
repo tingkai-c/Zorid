@@ -4,6 +4,10 @@
 - **GitHub** 用 `gh` CLI 管理 repo、issue 和 [Zorid GitHub Project](https://github.com/users/tingkai-c/projects/2)。依 [IMPLEMENTATION.md](IMPLEMENTATION.md) 的驗收條件更新看板，在 issue 記錄實測結果。
 - **Monorepo** 從 repo 根目錄用 `bun install --frozen-lockfile` 安裝 TypeScript 工作區依賴，用 Bun 執行腳本和建置。編輯器使用 Lexical，正文共編使用 Yjs。Go backend 負責 PostgreSQL 存取，供 agent 使用的 Go CLI 與圖形 client 共用公開 API。目錄分工與啟動方式見 [README.md](README.md)。
 
+## 使用者資料遷移
+
+Zorid 目前是 alpha。開發與驗收以新帳號、新工作空間為基準，略過舊版使用者資料遷移。從第一個 stable 版本起，後續升級若改變使用者資料格式或歸屬，須提供遷移流程並驗證原有資料仍可存取。
+
 ## 設計與實測
 
 - **共用控制項** 按鈕使用 [Base UI Button 的 Zorid 包裝元件](web/src/ui/button.tsx)，圖示從 `lucide-react` 匯入。純圖示按鈕要提供可辨識的名稱。
