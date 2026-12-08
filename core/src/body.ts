@@ -1,3 +1,4 @@
+import { SourceNode, $isSourceNode } from "./source-node";
 import { InlineViewNode, $isInlineViewNode } from "./inline-view";
 import { $isCodeNode, CodeNode } from "@lexical/code";
 import { $isHorizontalRuleNode, HorizontalRuleNode } from "@lexical/extension";
@@ -72,11 +73,11 @@ export function $isBlockGroup(node: LexicalNode | null | undefined): node is Blo
   return node instanceof BlockGroupNode;
 }
 
-export function $isBodyBlock(node: LexicalNode | null | undefined): node is ElementNode | HorizontalRuleNode | InlineViewNode {
+export function $isBodyBlock(node: LexicalNode | null | undefined): node is ElementNode | HorizontalRuleNode | InlineViewNode | SourceNode {
   return $isParagraphNode(node) || $isQuoteNode(node) || $isListNode(node) ||
     $isListItemNode(node) || $isBlockGroup(node) || $isHeadingNode(node) ||
     $isCodeNode(node) || $isHorizontalRuleNode(node) || $isTableNode(node) ||
-    $isTableRowNode(node) || $isTableCellNode(node) || $isInlineViewNode(node);
+    $isTableRowNode(node) || $isTableCellNode(node) || $isInlineViewNode(node) || $isSourceNode(node);
 }
 
 export function $getBlockId(node: LexicalNode): string | null {

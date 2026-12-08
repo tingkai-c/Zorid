@@ -6,6 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./body": "./src/body.ts",
+    "./source": "./src/source.ts",
+    "./source-node": "./src/source-node.ts",
     "./inline-view": "./src/inline-view.ts"
   },
   "scripts": {
