@@ -190,6 +190,8 @@ export function CommandMenu({
           className="command-dialog"
           aria-label="工作空間指令"
           onClose={() => {
+            // A queued close event can arrive after the dialog has reopened.
+            if (dialog.current?.open) return;
             setShown(false);
             if (!didNavigate.current && origin.current?.isConnected) origin.current.focus();
           }}
