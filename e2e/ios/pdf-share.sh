@@ -92,15 +92,48 @@ share_ui() {
 }
 share_ui open "$fixture_bundle" --platform ios --udid "$simulator" --timeout 120000
 share_ui snapshot -i --timeout 120000
+xcrun simctl io "$simulator" screenshot "$work/share-before.png"
 share_ui click 'role=cell label="Klac"'
 
-for _ in {1..20}; do
-  shopt -s nullglob
-  shared_files=("$container"/SharedPDFs/*/*.pdf)
-  if [[ "${#shared_files[@]}" -gt 0 ]]; then break; fi
-  sleep 1
-done
+wait_for_pdf() {
+  local attempt limit=$1
+  for ((attempt = 0; attempt < limit; attempt++)); do
+    set -- "$container"/SharedPDFs/*/*.pdf
+    if [[ $# -eq 1 && -f "$1" ]]; then
+      shared_file=$1
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+if ! wait_for_pdf 8; then
+  # The share sheet is hosted remotely. Its accessibility frame can be
+  # relative to that sheet, so fall back to the label's screen position.
+  share_ui open "$fixture_bundle" --platform ios --udid "$simulator" --relaunch --timeout 120000
+  share_ui snapshot -i --timeout 120000
+  xcrun simctl io "$simulator" screenshot "$work/share-retry.png"
+  if coordinates=$(swift e2e/ios/share-target.swift "$work/share-retry.png"); then
+    read -r x y <<<"$coordinates"
+    share_ui press "$x" "$y"
+  fi
+fi
+
+if ! wait_for_pdf 20; then
+  xcrun simctl io "$simulator" screenshot "$work/share-after.png"
+  share_ui snapshot -i --observe-only --force-full --timeout 30000 || true
+  xcrun simctl spawn "$simulator" log show --last 2m --style compact --info \
+    --predicate 'process == "PDFShareExtension" OR eventMessage CONTAINS "dev.klac.mobile.PDFShareExtension"' || true
+  find "$(dirname "$container")" -path '*/SharedPDFs/*' -print
+  if [[ -n "${KLAC_IOS_EVIDENCE_DIR:-}" ]]; then
+    mkdir -p "$KLAC_IOS_EVIDENCE_DIR"
+    cp "$work"/share-*.png "$KLAC_IOS_EVIDENCE_DIR/"
+  fi
+  share_ui close
+  printf '%s\n' 'The extension did not publish one shared PDF.' >&2
+  exit 1
+fi
 share_ui close
-test "${#shared_files[@]}" -eq 1
-cmp "$fixture/Klac fixture.pdf" "${shared_files[0]}"
+cmp "$fixture/Klac fixture.pdf" "$shared_file"
 printf '%s\n' 'The iOS system share sheet saved the original two-page PDF through Klac’s share extension.'

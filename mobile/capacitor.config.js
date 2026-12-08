@@ -12,4 +12,5 @@ module.exports = {
   appName: 'Klac',
   webDir: '../web/dist',
   server: { url: url.href },
+  android: { adjustMarginsForEdgeToEdge: 'auto' },
 };

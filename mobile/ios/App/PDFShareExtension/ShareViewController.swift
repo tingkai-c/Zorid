@@ -20,6 +20,9 @@ final class ShareViewController: UIViewController {
         super.viewDidAppear(animated)
         guard !started else { return }
         started = true
+#if DEBUG
+        NSLog("Klac PDF share extension started")
+#endif
 
         let attachments = (extensionContext?.inputItems as? [NSExtensionItem] ?? [])
             .flatMap { $0.attachments ?? [] }
@@ -37,6 +40,10 @@ final class ShareViewController: UIViewController {
                 try SharedPDFQueue.store(url, suggestedName: provider.suggestedName)
                 DispatchQueue.main.async { self?.extensionContext?.completeRequest(returningItems: nil) }
             } catch {
+#if DEBUG
+                let reason = error as NSError
+                NSLog("Klac PDF share extension failed (%@:%ld)", reason.domain, reason.code)
+#endif
                 DispatchQueue.main.async { self?.showFailure() }
             }
         }
