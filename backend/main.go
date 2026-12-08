@@ -23,7 +23,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: klacd {migrate|provision|serve}")
+		return fmt.Errorf("usage: klacd {migrate|provision|serve|search-worker|search-rebuild}")
 	}
 	dsn := os.Getenv("KLAC_DATABASE_URL")
 	if dsn == "" {
@@ -53,6 +53,23 @@ func run(args []string) error {
 			return err
 		}
 		return json.NewEncoder(os.Stdout).Encode(c)
+	case "search-rebuild":
+		cmd := flag.NewFlagSet("search-rebuild", flag.ContinueOnError)
+		workspace := cmd.String("workspace", "", "rebuild only this workspace")
+		if err := cmd.Parse(args[1:]); err != nil {
+			return err
+		}
+		return rebuildSearchIndex(ctx, db, *workspace)
+	case "search-worker":
+		files, err := fileStorageFromEnv()
+		if err != nil {
+			return err
+		}
+		if err := db.PingContext(ctx); err != nil {
+			return err
+		}
+		configuredSearchIndexer(db, files).run(ctx)
+		return nil
 	case "serve":
 		if err := db.PingContext(ctx); err != nil {
 			return err
@@ -74,6 +91,18 @@ func run(args []string) error {
 			_ = srv.Shutdown(shutdown)
 			close(done)
 		}()
+		if os.Getenv("KLAC_SEARCH_WORKER") != "off" {
+			workerCtx, cancelWorker := context.WithCancel(ctx)
+			workerDone := make(chan struct{})
+			go func() {
+				defer close(workerDone)
+				configuredSearchIndexer(db, files).run(workerCtx)
+			}()
+			defer func() {
+				cancelWorker()
+				<-workerDone
+			}()
+		}
 		log.Printf("Klac Object API listening on %s", addr)
 		err = srv.ListenAndServe()
 		if errors.Is(err, http.ErrServerClosed) {
@@ -84,4 +113,8 @@ func run(args []string) error {
 	default:
 		return fmt.Errorf("unknown command %q", args[0])
 	}
+}
+
+func configuredSearchIndexer(db *sql.DB, files fileStorage) searchIndexer {
+	return searchIndexer{db: db, files: files, extract: os.Getenv("KLAC_SEARCH_PDFTOTEXT"), embed: embedText}
 }

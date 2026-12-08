@@ -50,6 +50,7 @@ func newAPI(db *sql.DB, stores ...fileStorage) http.Handler {
 	registerEndpoint(mux, db, "PATCH "+base+"/properties/{property}", true, 200, renameProperty)
 	registerQueryRoutes(mux, db)
 	registerDocumentRoutes(mux, db, base)
+	registerSearchRoutes(mux, db, base)
 	var storage fileStorage
 	if len(stores) != 0 {
 		storage = stores[0]

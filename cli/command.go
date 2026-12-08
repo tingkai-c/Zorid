@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 )
@@ -22,6 +23,7 @@ type command struct {
 	inputFile   string
 	outputFile  string
 	contentType string
+	query       url.Values
 }
 
 // These are CLI flags; workspace is available to every command. An optional
@@ -54,6 +56,9 @@ var commands = map[string]commandSpec{
 	"file upload":     {"POST", "files", "id", []string{"file", "key"}, []string{"id", "content-type"}},
 	"file versions":   {"GET", "files/{id}/versions", "items", []string{"id"}, nil},
 	"file download":   {"GET", "files/{id}/content", "", []string{"id", "out"}, []string{"version"}},
+	"search run":      {"GET", "search", "items", []string{"query"}, []string{"limit", "kind"}},
+	"search jobs":     {"GET", "search/jobs", "items", nil, []string{"limit", "offset"}},
+	"search retry":    {"POST", "search/jobs/{id}/retry", "id", []string{"id", "key"}, nil},
 }
 
 func payloadValue(name, value string) (string, any, error) {
@@ -140,6 +145,8 @@ func parseCommand(args []string, defaultWorkspace string) (command, bool, error)
 		}
 	}
 	switch op {
+	case "search run", "search jobs":
+		cmd.query = make(url.Values)
 	case "block edit":
 		if _, anchored := supplied["block"]; !anchored {
 			if supplied["operation"] != "appendSource" {
@@ -206,6 +213,21 @@ func parseCommand(args []string, defaultWorkspace string) (command, bool, error)
 		case "multiple":
 			cmd.data[name] = value == "true"
 		default:
+			if cmd.query != nil {
+				if strings.TrimSpace(value) == "" {
+					return cmd, false, fmt.Errorf("provide a nonempty --%s", name)
+				}
+				if name == "limit" || name == "offset" {
+					if _, _, err := payloadValue(name, value); err != nil {
+						return cmd, false, err
+					}
+				}
+				if name == "query" {
+					name = "q"
+				}
+				cmd.query.Set(name, value)
+				continue
+			}
 			field, parsed, err := payloadValue(name, value)
 			if err != nil {
 				return cmd, false, err

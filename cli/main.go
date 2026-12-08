@@ -35,6 +35,9 @@ klac file get --id FILE_ID
 klac file upload --file PATH --key KEY [--id FILE_ID] [--content-type MIME]
 klac file versions --id FILE_ID
 klac file download --id FILE_ID --out PATH [--version VERSION_ID]
+klac search run --query TEXT [--limit N] [--kind document|file|collection|view]
+klac search jobs [--limit N] [--offset N]
+klac search retry --id JOB_ID --key KEY
 
 Set KLAC_API_URL to the API base URL, KLAC_WORKSPACE to the workspace ID,
 and KLAC_TOKEN to the actor's bearer token. --workspace overrides KLAC_WORKSPACE.
@@ -84,6 +87,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, client 
 	}
 	endpoint := base.JoinPath("v1", "workspaces", cmd.workspace)
 	endpoint = endpoint.JoinPath(cmd.path...)
+	endpoint.RawQuery = cmd.query.Encode()
 	var jsonBody bytes.Buffer
 	var body io.Reader = &jsonBody
 	if cmd.data != nil {

@@ -92,3 +92,16 @@ klac file download --id FILE_ID --version VERSION_ID --out ./original.pdf
 The first upload returns the File Object ID and its current file version. Supply that Object ID with `--id` to publish another version of the same file. The CLI computes SHA-256 and detects the media type from the file bytes. Use `--content-type` to supply a specific media type. If a request is interrupted, retry with the same file and key.
 
 `file download` fetches the current version by default. Use a version ID from `file versions` to retrieve an earlier version. The CLI verifies the digest before publishing the local file at `--out` and reports its path, byte count, and SHA-256 as JSON.
+
+## Search
+
+```sh
+klac search run --query '如何檢查離線備援？' --limit 5
+klac search run --query 'CS-101' --kind file
+klac search jobs --limit 20
+klac search retry --id JOB_ID --key retry-index-1
+```
+
+Search combines keyword matches and semantic matches when compatible index vectors and the embedding service are available. When `semanticAvailable` is false, the response still includes any keyword matches. Each item contains an excerpt in `text` and a structured address in `source` that can identify an Object, block, or specific file version and page.
+
+`search jobs` reports document indexing and file extraction status. Use the returned `id` to queue a failed or completed job again. Use `nextOffset` with `--offset` to read the next page.
