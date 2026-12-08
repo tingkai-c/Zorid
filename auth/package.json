@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "bun run src/main.ts"
+    "start": "bun run src/main.ts",
+    "test:google": "bun run test/google.ts"
   },
   "dependencies": {
     "@better-auth/passkey": "1.7.30",

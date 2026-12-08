@@ -84,10 +84,11 @@ function ResizeHandle({ panel, id, label }: { panel: Panel; id: string; label: s
     onLostPointerCapture={() => { panel.drag.current = null; }} />;
 }
 
-export function WorkspaceShell({ children, sidebar, workspaceId, leave, loggingOut, navigationKey }: {
+export function WorkspaceShell({ children, sidebar, workspaceId, accountSettings, leave, loggingOut, navigationKey }: {
   children: ReactNode;
   sidebar: ReactNode;
   workspaceId: string;
+  accountSettings?: ReactNode;
   leave: () => void;
   loggingOut: boolean;
   navigationKey: number;
@@ -123,6 +124,7 @@ export function WorkspaceShell({ children, sidebar, workspaceId, leave, loggingO
       <div className="sidebar-scroll">{sidebar}</div>
       <div className="sidebar-footer">
         <span title={workspaceId}>{workspaceId}</span>
+        {accountSettings}
         <Button variant="ghost" iconOnly className="shell-icon" type="button" aria-label="登出" title="登出" disabled={loggingOut} onClick={leave}><LogOut size={18} aria-hidden="true" /></Button>
       </div>
       {panel.expanded && <ResizeHandle panel={panel} id="workspace-sidebar" label="調整物件側欄寬度" />}

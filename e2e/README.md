@@ -14,6 +14,12 @@ ZORID_CLI=/tmp/zorid-e2e ZORID_WEB_URL=http://localhost:8088 \
 
 The scenario uses a virtual Chromium authenticator to register and sign in with a passkey. It approves the compiled CLI's login request, creates an object with the saved CLI credentials, edits it in Web, and reads back the edit from the CLI. It then denies a second CLI profile and verifies that it cannot read the object. No user or agent token is required. Set `ZORID_API_URL` or `ZORID_AUTH_URL` when the CLI reaches those services at addresses other than the Web origin. Set `ZORID_SCREENSHOT_DIR` to retain desktop and narrow captures.
 
+### Google sign-in and account linking
+
+Build with `bun run build:web`, then serve the build with `(cd web && bun x vite preview --port 4179)`. In another terminal, run `bun run --cwd e2e test:google-access`. You can point the scenario to another Web build with `ZORID_WEB_URL` and retain screenshots with `ZORID_SCREENSHOT_DIR`.
+
+This scenario substitutes browser responses for Google, Better Auth, and the workspace API. It covers sign-in availability, failures and cancellation, resuming device approval with the original short code, and linking Google from account settings.
+
 ### Workspace scenarios
 
 Install dependencies with `bun install`, then install Chromium with `cd e2e && bunx playwright install chromium`. Start PostgreSQL and the API. Use `bun run build:web` and serve the resulting Web build on localhost or HTTPS so the service worker supports the offline reload test. Configure Web to proxy to the same API as the CLI. Provision distinct writer credentials for a user and an agent in the same workspace and set `ZORID_USER_TOKEN` and `ZORID_AGENT_TOKEN` in the environment.

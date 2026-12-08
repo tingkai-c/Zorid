@@ -115,6 +115,7 @@
   border-top: 1px solid var(--rule);
   font-size: .8rem;
 }
+.sidebar-footer > span { flex: 1; }
 
 .panel-resizer {
   position: absolute;

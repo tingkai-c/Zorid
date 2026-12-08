@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { KeyRound } from "lucide-react";
 import { ApiError, type Session } from "@zorid/core";
 import { Button } from "./ui/button";
+import { GoogleButton, startGoogle, useGoogleEnabled, useGoogleReturn } from "./google-access";
 import { authClient, authRequest, signedOut } from "./workspace-session";
 
 export function AccessPage({ title, children }: { title: string; children: ReactNode }) {
@@ -13,7 +14,7 @@ export function AccessPage({ title, children }: { title: string; children: React
   </main>;
 }
 
-export function PasskeyAccess({ onConnect, device = false, children, fallback }: {
+export function SignInAccess({ onConnect, device = false, children, fallback }: {
   onConnect: () => Promise<void>;
   device?: boolean;
   children?: ReactNode;
@@ -21,8 +22,11 @@ export function PasskeyAccess({ onConnect, device = false, children, fallback }:
 }) {
   const [registering, setRegistering] = useState(false);
   const [code, setCode] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const googleEnabled = useGoogleEnabled();
+  const googleReturn = useGoogleReturn("sign-in");
+  const [pending, setPending] = useState<"passkey" | "google">();
+  const [error, setError] = useState(googleReturn === "error" ? "未完成 Google 登入。請重試。" : "");
+  const busy = Boolean(pending);
   const registrationCode = useRef<HTMLInputElement>(null);
   const signInButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
@@ -37,7 +41,7 @@ export function PasskeyAccess({ onConnect, device = false, children, fallback }:
       setError("此瀏覽器無法使用通行金鑰。請用支援通行金鑰的瀏覽器開啟 Zorid。");
       return;
     }
-    setBusy(true);
+    setPending("passkey");
     let errorMessage = "登入未完成。請確認已為 Zorid 儲存通行金鑰後重試。";
     try {
       if (registering) {
@@ -54,7 +58,18 @@ export function PasskeyAccess({ onConnect, device = false, children, fallback }:
     } catch {
       setError(errorMessage);
     } finally {
-      setBusy(false);
+      setPending(undefined);
+    }
+  }
+
+  async function authenticateWithGoogle() {
+    setError("");
+    setPending("google");
+    try {
+      await startGoogle("sign-in");
+    } catch {
+      setError("無法開啟 Google 登入。請重試。");
+      setPending(undefined);
     }
   }
 
@@ -76,9 +91,12 @@ export function PasskeyAccess({ onConnect, device = false, children, fallback }:
           setError("");
         }}>返回登入</Button>
       </div>
-    </form> : <div className="actions">
+    </form> : <div className={googleEnabled ? "actions sign-in-options" : "actions"}>
+      {googleEnabled && <GoogleButton disabled={busy} onClick={() => void authenticateWithGoogle()}>
+        {pending === "google" ? "前往 Google…" : "使用 Google 帳戶登入"}
+      </GoogleButton>}
       <Button ref={signInButton} variant="solid" disabled={busy} onClick={() => void authenticate()}>
-        <KeyRound size={17} aria-hidden="true" />{busy ? "登入中…" : "使用通行金鑰登入"}
+        <KeyRound size={17} aria-hidden="true" />{pending === "passkey" ? "登入中…" : "使用通行金鑰登入"}
       </Button>
       {!device && <Button variant="ghost" disabled={busy} onClick={() => {
         setError("");

@@ -1,0 +1,172 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+
+const testDatabaseURL = process.env.AUTH_TEST_DATABASE_URL;
+if (!testDatabaseURL) throw new Error("Set AUTH_TEST_DATABASE_URL to a PostgreSQL URL with CREATEDB privileges.");
+
+const admin = new Pool({ connectionString: testDatabaseURL });
+const origin = "http://localhost:8088";
+const callbackURL = "/device?user_code=KEEP";
+const errorCallbackURL = "/?oauth=1";
+const googleRequest = { provider: "google", callbackURL, errorCallbackURL };
+const bootstrapCode = "fixture-bootstrap";
+
+type AuthOptions = { google?: boolean; ownerEmail?: string; bootstrapCode?: string };
+type RequestAuth = (
+  path: string,
+  body?: Record<string, unknown>,
+  headers?: Record<string, string>,
+) => Promise<Response>;
+
+async function withAuth(
+  options: AuthOptions,
+  check: (request: RequestAuth, database: Pool) => Promise<void>,
+) {
+  const databaseName = `zorid_auth_test_${randomUUID().replaceAll("-", "")}`;
+  const url = new URL(testDatabaseURL!);
+  url.pathname = "/" + databaseName;
+  await admin.query(`CREATE DATABASE "${databaseName}"`);
+  const database = new Pool({ connectionString: url.href, options: "-c search_path=zorid_auth" });
+  const service = Bun.spawn([process.execPath, "--preload", "./test/google-provider.ts", "./src/main.ts"], {
+    cwd: import.meta.dir + "/..",
+    env: {
+      ...process.env,
+      AUTH_PUBLIC_URL: origin,
+      AUTH_PORT: "0",
+      AUTH_DATABASE_URL: url.href,
+      BETTER_AUTH_SECRET: randomUUID(),
+      AUTH_BOOTSTRAP_CODE: options.bootstrapCode ?? "",
+      GOOGLE_CLIENT_ID: options.google ? "fixture-client" : "",
+      GOOGLE_CLIENT_SECRET: options.google ? "fixture-secret" : "",
+      AUTH_GOOGLE_OWNER_EMAIL: options.ownerEmail ?? "",
+    },
+    stdout: "pipe",
+    stderr: "inherit",
+  });
+
+  const stdout = service.stdout.getReader();
+  try {
+    let output = "";
+    const decoder = new TextDecoder();
+    const ready = AbortSignal.timeout(15_000);
+    let port: string | undefined;
+    while (!port) {
+      const chunk = await Promise.race([
+        stdout.read(),
+        new Promise<never>((_, reject) => {
+          ready.addEventListener("abort", () => reject(ready.reason), { once: true });
+        }),
+      ]);
+      assert.ok(!chunk.done, `Auth service exited during startup: ${output}`);
+      output += decoder.decode(chunk.value, { stream: true });
+      port = output.match(/Zorid auth listening on port (\d+)\r?\n/)?.[1];
+    }
+
+    await check((path, body, headers) => fetch(`http://localhost:${port}/api/auth${path}`, {
+      method: body ? "POST" : "GET",
+      redirect: "manual",
+      headers: { origin, ...(body && { "Content-Type": "application/json" }), ...headers },
+      body: body && JSON.stringify(body),
+    }), database);
+  } finally {
+    service.kill();
+    await service.exited;
+    await stdout.cancel();
+    await database.end();
+    await admin.query(`DROP DATABASE "${databaseName}"`);
+  }
+}
+
+function cookies(response: Response) {
+  return response.headers.getSetCookie().map(line => line.split(";")[0]).join("; ");
+}
+
+let nextIP = 1;
+async function authorize(
+  request: RequestAuth,
+  code: string,
+  endpoint = "/sign-in/social",
+  headers?: Record<string, string>,
+) {
+  const forwardedIP = { "x-forwarded-for": `192.0.2.${nextIP++}` };
+  const start = await request(endpoint, googleRequest, { ...forwardedIP, ...headers });
+  assert.equal(start.status, 200, await start.clone().text());
+  const authorization = new URL((await start.json()).url);
+  assert.equal(authorization.origin, "https://accounts.google.com");
+  assert.equal(authorization.searchParams.get("code_challenge_method"), "S256");
+  assert.equal(authorization.searchParams.get("redirect_uri"), origin + "/api/auth/callback/google");
+  const state = authorization.searchParams.get("state");
+  assert.ok(state);
+  const response = await request("/callback/google?" + new URLSearchParams({ code, state }), undefined, {
+    ...forwardedIP,
+    cookie: cookies(start),
+  });
+  assert.equal(response.status, 302, await response.clone().text());
+  return response;
+}
+
+try {
+  await withAuth({}, async request => {
+    assert.deepEqual(await (await request("/providers")).json(), { google: false });
+    assert.equal((await request("/sign-in/social", googleRequest)).status, 404);
+  });
+
+  await withAuth({ google: true, ownerEmail: "owner@gmail.com", bootstrapCode }, async (request, database) => {
+    assert.deepEqual(await (await request("/providers")).json(), { google: true });
+    assert.equal((await request("/bootstrap", { code: bootstrapCode })).status, 200);
+    for (const code of ["intruder:other@gmail.com", "unverified:owner@gmail.com:0"]) {
+      const response = await authorize(request, code);
+      assert.equal(response.headers.get("location"), `${errorCallbackURL}&error=google_account_not_allowed&error_description=google_account_not_allowed`);
+    }
+
+    // Both callbacks carry the configured email. Only one provider subject can claim it.
+    const callbacks = await Promise.all([
+      authorize(request, "owner:owner@gmail.com"),
+      authorize(request, "other-sub:owner@gmail.com"),
+    ]);
+    assert.equal(callbacks.filter(response => response.headers.get("location") === callbackURL).length, 1);
+    assert.equal((await database.query('SELECT id FROM "user"')).rowCount, 1);
+    assert.equal((await database.query("SELECT used FROM bootstrap_code")).rows[0].used, true);
+    assert.equal((await request("/bootstrap", { code: bootstrapCode })).status, 403);
+
+    const accounts = await database.query('SELECT "accountId" FROM account');
+    assert.equal(accounts.rowCount, 1);
+    const returning = await authorize(request, accounts.rows[0].accountId + ":owner@gmail.com");
+    assert.equal(returning.headers.get("location"), callbackURL);
+    const session = await request("/get-session", undefined, { cookie: cookies(returning) });
+    assert.equal((await session.json()).user.email, "owner@gmail.com");
+  });
+
+  await withAuth({ google: true }, async (request, database) => {
+    const unconfiguredSignup = await authorize(request, "linked-sub:linked@gmail.com");
+    assert.match(unconfiguredSignup.headers.get("location") ?? "", /error=google_account_not_allowed/);
+
+    // Seed the shape of an existing passkey-created account and its authenticated session.
+    const id = randomUUID();
+    const token = randomUUID();
+    await database.query(
+      'INSERT INTO "user" (id, name, email, "emailVerified", "createdAt", "updatedAt") VALUES ($1, $2, $3, false, NOW(), NOW())',
+      [id, "Passkey owner", id + "@zorid.invalid"],
+    );
+    await database.query(
+      `INSERT INTO session (id, token, "userId", "expiresAt", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, NOW() + INTERVAL '1 hour', NOW(), NOW())`,
+      [randomUUID(), token, id],
+    );
+
+    assert.equal((await request("/link-social", googleRequest)).status, 401);
+    const linked = await authorize(request, "linked-sub:linked@gmail.com", "/link-social", {
+      authorization: "Bearer " + token,
+    });
+    assert.equal(linked.headers.get("location"), callbackURL);
+    const signIn = await authorize(request, "linked-sub:linked@gmail.com");
+    const session = await request("/get-session", undefined, { cookie: cookies(signIn) });
+    assert.equal((await session.json()).user.id, id);
+    assert.equal((await database.query('SELECT id FROM "user"')).rowCount, 1);
+  });
+
+  console.info("Google OAuth callback, account claim, and explicit linking passed.");
+} finally {
+  await admin.end();
+}

@@ -1,5 +1,6 @@
 import { loadWorkspaceSession, sessionActor, signOutWorkspace, signedOut, workspaceApi } from "./workspace-session";
-import { AccessPage, DeviceAccess, PasskeyAccess, TokenAccess } from "./access-page";
+import { AccessPage, DeviceAccess, SignInAccess, TokenAccess } from "./access-page";
+import { GoogleSettings } from "./google-access";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Files, Filter, FolderPlus, LayoutGrid, ListChecks, Plus, SlidersHorizontal } from "lucide-react";
 import { createRoot } from "react-dom/client";
@@ -361,6 +362,7 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
   const hideCachedNavigation = sourceEntry && !source;
   return (
     <WorkspaceShell workspaceId={session.workspaceId} leave={leave} loggingOut={loggingOut} navigationKey={navigationKey}
+      accountSettings={sessionActor(session) && <GoogleSettings />}
       sidebar={<>
         <CommandMenu workspaceId={session.workspaceId} api={api} recent={hideCachedNavigation ? [] : recent} openObject={openResult}
           openSource={openSearchSource} disabled={peek?.open}
@@ -537,7 +539,7 @@ function App() {
     <p role="status">確認登入狀態中…</p>
   </AccessPage>;
   if (device && session) return <DeviceAccess expired={expire} />;
-  if (!session) return <PasskeyAccess device={device} onConnect={connectPasskey}
+  if (!session) return <SignInAccess device={device} onConnect={connectPasskey}
     fallback={!device && <TokenAccess onConnect={next => {
       try { sessionStorage.removeItem(recentKey(next)); } catch { /* Optional browser storage. */ }
       if (query().get("workspace") !== next.workspaceId) setLocation(next.workspaceId);
@@ -546,7 +548,7 @@ function App() {
     }} />}>
     {!device && <SharedPDFNotice share={share} />}
     {authError && <p role="status">{authError}</p>}
-  </PasskeyAccess>;
+  </SignInAccess>;
   if (requestedWorkspace && requestedWorkspace !== session.workspaceId) return <AccessPage title="無法開啟工作空間">
     <p>這個連結指向其他工作空間。</p>
     <div className="actions">

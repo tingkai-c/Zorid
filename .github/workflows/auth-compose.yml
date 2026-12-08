@@ -10,6 +10,7 @@ on:
       - web/**
       - core/**
       - deploy/**
+      - e2e/google-access.ts
       - e2e/auth-roundtrip.ts
       - compose.yaml
       - bun.lock
@@ -53,6 +54,21 @@ jobs:
       - run: bun run --cwd e2e playwright install --with-deps chromium
       - run: go build -o "$ZORID_CLI" ./cli
       - run: bun run --cwd e2e test:auth
+      - run: bun run --cwd e2e test:google-access
+      - name: Verify Google OAuth callbacks and account ownership
+        run: AUTH_TEST_DATABASE_URL="postgres://klac:$ZORID_POSTGRES_PASSWORD@localhost:5432/klac" bun run --cwd auth test:google
+      - name: Verify editor and API hostname routing
+        env:
+          ZORID_PUBLIC_URL: http://editor.localhost
+          ZORID_PUBLIC_API_URL: http://service.localhost
+          ZORID_EDGE_HTTP_PORT: '18081'
+          ZORID_EDGE_HTTPS_PORT: '18443'
+          ZORID_EDGE_BIND: 127.0.0.1
+        run: |
+          docker compose -f compose.yaml -f deploy/compose.edge.yaml up -d --no-deps edge
+          curl -fsS --retry 10 --retry-all-errors -H 'Host: editor.localhost' http://localhost:18081/api/auth/providers | jq -e '.google == false'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: service.localhost' http://localhost:18081/v1/me)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: service.localhost' http://localhost:18081/)" = 404
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

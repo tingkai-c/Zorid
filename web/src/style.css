@@ -36,6 +36,40 @@ body { margin: 0; }
 .access-page .token-access { border-top: 1px solid var(--rule); padding-top: 12px; }
 .access-page .token-access form { padding-top: 4px; }
 .access-page > a { width: fit-content; }
+.sign-in-options .ui-button[data-variant="solid"] { min-height: 40px; }
+.sign-in-options .ui-button[data-variant="ghost"] { margin-right: auto; }
+@media (max-width: 400px) {
+  .sign-in-options { display: grid; justify-content: start; }
+  .sign-in-options .ui-button[data-variant]:not([data-variant="ghost"]) { justify-self: stretch; }
+}
+.ui-button.google-button[data-variant="outline"] {
+  min-height: 40px;
+  gap: 10px;
+  padding: 0 12px;
+  border-color: #747775;
+  color: #1f1f1f;
+  font-size: 14px;
+  line-height: 20px;
+}
+.ui-button.google-button img { flex: none; }
+.account-settings-backdrop { position: fixed; inset: 0; z-index: 10; background: rgb(0 0 0 / .24); }
+.account-settings {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  z-index: 11;
+  width: min(400px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  padding: 24px;
+  background: #fff;
+}
+.account-settings h2 { margin: 0; }
 .logout-error { padding: 12px 24px 0; }
 h1, h2, h3 { color: var(--ink); overflow-wrap: anywhere; text-wrap: balance; }
 h1 { font-size: clamp(1.8rem, 3vw, 2.5rem); line-height: 1.23; letter-spacing: -.022em; font-weight: 600; margin: 0 0 28px; }

@@ -18,7 +18,8 @@
     "test:sources": "bun run source-roundtrip.ts",
     "test:search": "bun run search-roundtrip.ts",
     "test:desktop-files": "node desktop-file-drop.ts",
-    "test:auth": "bun run auth-roundtrip.ts"
+    "test:auth": "bun run auth-roundtrip.ts",
+    "test:google-access": "bun run google-access.ts"
   },
   "devDependencies": {
     "playwright": "1.58.2"
