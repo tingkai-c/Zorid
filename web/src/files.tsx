@@ -234,7 +234,7 @@ function FileContent({ api, objectId, version }: { api: WorkspaceApi; objectId: 
       previewError ? <div className="actions">
         <p role="alert">{previewError}</p>
         <Button onClick={() => setPreviewAttempt(current => current + 1)}>重試預覽</Button>
-      </div> : preview ? <iframe className="file-pdf" src={`${preview}#toolbar=0&navpanes=0&view=Fit`} title="PDF 預覽" />
+      </div> : preview ? <iframe className="file-pdf" src={`${preview}#toolbar=0&navpanes=0&view=FitH`} title="PDF 預覽" />
         : <p role="status">載入 PDF 預覽中…</p>
     ) : <p className="hint">此格式可下載原檔查看。</p>}
   </>;
