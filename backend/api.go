@@ -39,7 +39,7 @@ func fail(status int, code, message string) error { return &problem{status, code
 
 var uuidPattern = regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
-func newAPI(db *sql.DB) http.Handler {
+func newAPI(db *sql.DB, stores ...fileStorage) http.Handler {
 	mux := http.NewServeMux()
 	base := "/v1/workspaces/{workspace}"
 	registerEndpoint(mux, db, "POST "+base+"/objects", true, 201, createObject)
@@ -50,6 +50,11 @@ func newAPI(db *sql.DB) http.Handler {
 	registerEndpoint(mux, db, "PATCH "+base+"/properties/{property}", true, 200, renameProperty)
 	registerQueryRoutes(mux, db)
 	registerDocumentRoutes(mux, db, base)
+	var storage fileStorage
+	if len(stores) != 0 {
+		storage = stores[0]
+	}
+	registerFileRoutes(mux, db, base, storage)
 	return mux
 }
 
@@ -71,26 +76,52 @@ func registerEndpoint(mux *http.ServeMux, db *sql.DB, pattern string, write bool
 
 func registerEndpointWithLimit(mux *http.ServeMux, db *sql.DB, pattern string, write bool, status int, bodyLimit int64, fn endpointFunc) {
 	mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
 		r.Body = http.MaxBytesReader(w, r.Body, bodyLimit)
 		response, err := runEndpoint(r, db, write, fn)
 		if err != nil {
-			var p *problem
-			if !errors.As(err, &p) {
-				log.Printf("object API: %v", err)
-				p = &problem{500, "internal_error", "Unable to complete the operation"}
-			}
-			w.WriteHeader(p.status)
-			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": p.code, "message": p.message}})
+			writeAPIError(w, err)
 			return
 		}
-		w.WriteHeader(status)
-		_, _ = w.Write(response)
+		writeJSONResponse(w, status, response)
 	})
 }
 
+func writeJSONResponse(w http.ResponseWriter, status int, response []byte) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_, _ = w.Write(response)
+}
+
+func writeAPIError(w http.ResponseWriter, err error) {
+	var p *problem
+	if !errors.As(err, &p) {
+		log.Printf("object API: %v", err)
+		p = &problem{500, "internal_error", "Unable to complete the operation"}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(p.status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": p.code, "message": p.message}})
+}
+
+type endpointInput func() (json.RawMessage, error)
+
 func runEndpoint(r *http.Request, db *sql.DB, write bool, fn endpointFunc) ([]byte, error) {
+	return runEndpointWithInput(r, db, write, fn, func() (json.RawMessage, error) {
+		var raw json.RawMessage
+		if r.Method != "GET" {
+			b, err := io.ReadAll(r.Body)
+			if err != nil {
+				return nil, fail(400, "invalid_request", "Unable to read request")
+			}
+			raw = bytes.TrimSpace(b)
+		}
+		return raw, nil
+	})
+}
+
+func runEndpointWithInput(r *http.Request, db *sql.DB, write bool, fn endpointFunc, input endpointInput) ([]byte, error) {
 	ctx := r.Context()
 	iso := sql.LevelReadCommitted
 	if !write {
@@ -106,13 +137,9 @@ func runEndpoint(r *http.Request, db *sql.DB, write bool, fn endpointFunc) ([]by
 	if err != nil {
 		return nil, err
 	}
-	var raw json.RawMessage
-	if r.Method != "GET" {
-		b, err := io.ReadAll(r.Body)
-		if err != nil {
-			return nil, fail(400, "invalid_request", "Unable to read request")
-		}
-		raw = bytes.TrimSpace(b)
+	raw, err := input()
+	if err != nil {
+		return nil, err
 	}
 	var hash [32]byte
 	key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
@@ -160,7 +187,7 @@ func runEndpoint(r *http.Request, db *sql.DB, write bool, fn endpointFunc) ([]by
 		}
 		var target any
 		action := r.Pattern
-		if strings.Contains(r.Pattern, "/objects") || strings.Contains(r.Pattern, "/views") {
+		if strings.Contains(r.Pattern, "/objects") || strings.Contains(r.Pattern, "/views") || strings.Contains(r.Pattern, "/files") {
 			if uuidPattern.MatchString(info.ID) {
 				target = info.ID
 			}

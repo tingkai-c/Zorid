@@ -57,11 +57,15 @@ func run(args []string) error {
 		if err := db.PingContext(ctx); err != nil {
 			return err
 		}
+		files, err := fileStorageFromEnv()
+		if err != nil {
+			return err
+		}
 		addr := os.Getenv("KLAC_ADDR")
 		if addr == "" {
 			addr = "127.0.0.1:8080"
 		}
-		srv := http.Server{Addr: addr, Handler: newAPI(db), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute}
+		srv := http.Server{Addr: addr, Handler: newAPI(db, files), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute}
 		done := make(chan struct{})
 		go func() {
 			<-ctx.Done()
@@ -71,7 +75,7 @@ func run(args []string) error {
 			close(done)
 		}()
 		log.Printf("Klac Object API listening on %s", addr)
-		err := srv.ListenAndServe()
+		err = srv.ListenAndServe()
 		if errors.Is(err, http.ErrServerClosed) {
 			<-done
 			return nil
