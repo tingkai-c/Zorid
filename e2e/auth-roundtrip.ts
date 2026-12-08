@@ -234,14 +234,20 @@ async function verifyIsolation(browser: Browser, page: Page, workspaceId: string
   assert.notEqual(first.identity.actorId, second.identity.actorId, "Two public registrations shared an actor");
   assert.notEqual(workspaceId, second.identity.workspaceId, "Two public registrations shared a workspace");
   const bodyText = `Private document body ${crypto.randomUUID()}`;
-  await page.getByRole("textbox", { name: "正文", exact: true }).click();
-  const savingBody = page.waitForResponse(response =>
-    new URL(response.url()).pathname === `/v1/workspaces/${workspaceId}/objects/${objectId}/document/updates`
-    && response.request().method() === "POST" && response.ok());
+  const body = page.getByRole("textbox", { name: "正文", exact: true });
+  const bodySynced = page.locator('[data-body-sync="synced"]');
+  await bodySynced.waitFor({ state: "attached" });
+  await body.click();
   await page.keyboard.insertText(bodyText);
-  const savedBody = await savingBody;
-  const blocks = await cliJSON<{ items: { id: string; text: string }[] }>(approvedConfig, "block", "list", "--object", objectId);
-  const privateBlock = blocks.items.find(block => block.text === bodyText);
+  await body.getByText(bodyText, { exact: true }).waitFor();
+  await bodySynced.waitFor({ state: "attached" });
+  let privateBlock: { id: string; text: string } | undefined;
+  const deadline = Date.now() + 10_000;
+  while (!privateBlock && Date.now() < deadline) {
+    const blocks = await cliJSON<{ items: { id: string; text: string }[] }>(approvedConfig, "block", "list", "--object", objectId);
+    privateBlock = blocks.items.find(block => block.text === bodyText);
+    if (!privateBlock) await Bun.sleep(200);
+  }
   assert.ok(privateBlock, "The owner could not read the persisted block");
 
   const foreignWorkspace = `/v1/workspaces/${workspaceId}`;
@@ -263,9 +269,15 @@ async function verifyIsolation(browser: Browser, page: Page, workspaceId: string
     data: { title: "Cross-workspace write" },
   });
   assert.equal(deniedWrite.status(), 403, "Second account wrote to the first workspace");
-  const deniedBodyWrite = await second.page.request.post(new URL(foreignWorkspace + foreignObject + "/document/updates", webURL).href, {
+  const documentURL = new URL(foreignWorkspace + foreignObject + "/document", webURL);
+  const ownerBody = await page.request.get(documentURL.href, { headers: first.headers });
+  assert.equal(ownerBody.status(), 200);
+  const { updates } = await ownerBody.json() as { updates: { update: string }[] };
+  const update = updates.at(-1)?.update;
+  assert.ok(update, "The owner could not retrieve a persisted document update");
+  const deniedBodyWrite = await second.page.request.post(documentURL.href + "/updates", {
     headers: { ...second.headers, "Idempotency-Key": crypto.randomUUID() },
-    data: savedBody.request().postDataJSON(),
+    data: { update },
   });
   assert.equal(deniedBodyWrite.status(), 403, "Second account could update the first workspace's body");
 
