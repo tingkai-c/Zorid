@@ -195,16 +195,20 @@
     width: calc(100vw - 20px);
     margin: 5dvh auto auto;
   }
+  .command-search {
+    gap: 6px;
+    padding-inline: 10px;
+  }
+  .command-search input { font-size: 1rem; }
   .command-columns {
-    display: block;
+    flex-direction: column;
+    gap: 8px;
     height: 52dvh;
-    overflow: auto;
   }
-  .command-scroll {
-    max-height: 85%;
-  }
+  .command-scroll { flex: 1; }
   .command-preview {
-    margin-top: 8px;
+    flex: 0 0 auto;
+    max-height: 40%;
   }
   .command-preview .preview-paper {
     display: none;
@@ -212,14 +216,9 @@
   .command-preview-content {
     padding: 9px;
   }
-  .command-preview h2,
-  .command-preview p,
-  .command-preview small {
-    display: inline;
-    margin-right: 8px;
-  }
+  .command-preview h2 { font-size: 1rem; }
   .command-preview button {
-    margin: 0;
+    margin-top: 6px;
   }
   .command-filters {
     padding-inline: 10px;

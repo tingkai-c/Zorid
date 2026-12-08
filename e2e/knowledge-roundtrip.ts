@@ -112,14 +112,19 @@ try {
   await viewPage.getByRole("button", { name: "工作空間指令", exact: true }).click();
   const palette = viewPage.getByRole("dialog", { name: "工作空間指令" });
   await palette.getByRole("button", { name: "指令", exact: true }).click();
-  const commands = await palette.getByRole("option").evaluateAll(options =>
-    options.map(option => {
+  const destinations = ["所有物件", "新增物件", "檔案庫", "索引狀態", "依 ID 開啟", "欄位目錄", "新增集合", "查詢與檢視"];
+  const commands = palette.getByRole("option");
+  assert.deepEqual((await commands.allTextContents()).sort(), destinations.sort());
+  for (const name of destinations) {
+    const command = palette.getByRole("option", { name, exact: true });
+    await command.scrollIntoViewIfNeeded();
+    assert.ok(await command.evaluate(option => {
       const rect = option.getBoundingClientRect();
-      return { title: option.textContent, visible: rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight };
-    }),
-  );
-  assert.equal(commands.length, 6);
-  for (const command of commands) assert.ok(command.visible, `Mobile palette clips ${command.title}`);
+      const scroll = option.closest(".command-scroll")?.getBoundingClientRect();
+      return rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth &&
+        rect.top >= (scroll?.top ?? 0) - 1 && rect.bottom <= Math.min(scroll?.bottom ?? innerHeight, innerHeight) + 1;
+    }), `Mobile palette clips ${name}`);
+  }
   await palette.getByRole("button", { name: "關閉", exact: true }).click();
   await palette.waitFor({ state: "hidden" });
   await viewPage.getByRole("button", { name: "收合物件側欄", exact: true }).click();
