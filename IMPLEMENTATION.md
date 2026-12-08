@@ -124,12 +124,12 @@
 
 透過共用 API 依 Object ID 與 block ID 提交修改，將操作套用到活躍的 Yjs 文件。驗證結構化欄位的離線操作佇列與版本檢查。
 
-- [ ] Web 使用者組字時，agent 經 CLI 在另一段插入摘要；文字、游標及摘要位置正確，使用者復原本機輸入時摘要仍存在。在 iPad WebView 執行同一情境。
+- [x] Web 使用者組字時，agent 經 CLI 在另一段插入摘要；文字、游標及摘要位置正確，使用者復原本機輸入時摘要仍存在。在 iPad WebView 執行同一情境。
 - [x] Agent 讀取段落後使用者先更改內容，帶舊前置條件的取代操作回報衝突；重新讀取後可提交，且操作記錄可追溯到該 agent。
 - [x] 跨 workspace 嘗試建立共編連線及呼叫 block API 均被拒絕，回應不透露正文，原文件無修改。
 - [x] 兩端離線各改不同屬性後可各自保存；改同一屬性時回報其版本衝突，客戶端可從保留的本地值與目前值選擇後重送。
 
-Chromium 已實測中文組字期間的 agent 編輯、游標和本機復原。兩台 Android 模擬器已驗證 Chrome 觸控及跨裝置共編。iPad 原生 WKWebView 驗收仍開放，執行方式見 [iPad 測試說明](e2e/ipad/README.md)。
+Chromium 已實測中文組字期間的 agent 編輯、游標和本機復原。兩台 Android 模擬器已驗證 Chrome 觸控及跨裝置共編。iPad (A16) 模擬器的 iOS 26.2 WKWebView 已驗證 UIKit 中文組字、agent 插入時的游標與段落位置，以及復原後摘要仍存在。[iPad 實測紀錄](https://github.com/tingkai-c/Klac/actions/runs/48118961342) · [重跑方式](e2e/ipad/README.md)
 
 ## 4. 檔案、來源與搜尋
 
