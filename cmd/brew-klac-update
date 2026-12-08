@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+brew update
+export HOMEBREW_GITHUB_API_TOKEN
+HOMEBREW_GITHUB_API_TOKEN=$(gh auth token --hostname github.com)
+cask=tingkai-c/klac/klac
+if brew list --cask -1 | grep -Fx klac >/dev/null; then
+  exec brew upgrade --cask "$cask"
+fi
+exec brew install --cask "$cask"
