@@ -4,6 +4,7 @@ import WebKit
 enum VerificationError: Error {
     case configuration
     case wrongDevice
+    case missingScript
     case missingBlock
     case missingTextInput
 }
@@ -63,10 +64,14 @@ final class Verification: UIResponder, UIApplicationDelegate, WKNavigationDelega
 
     private func verify() async {
         do {
-            step = "login"
+            step = "login-credential"
             guard let token = ProcessInfo.processInfo.environment["KLAC_IPAD_TOKEN"] else {
                 throw VerificationError.configuration
             }
+            step = "login-script"
+            guard let loaded = try await call("return typeof window.klacIPad?.login === 'function'") as? Bool,
+                  loaded else { throw VerificationError.missingScript }
+            step = "login-form"
             _ = try await call("return await window.klacIPad.login(token)", arguments: ["token": token])
             step = "prepare"
             guard let block = try await call("return await window.klacIPad.prepare()") as? String else {
@@ -89,9 +94,20 @@ final class Verification: UIResponder, UIApplicationDelegate, WKNavigationDelega
             _ = try await call("return await window.klacIPad.committed()")
             report("passed")
         } catch {
-            // The runner collects stage names only. No token or WebView data is logged.
-            report("failed \(step)")
+            let failure = error as NSError
+            let line = failure.userInfo["WKJavaScriptExceptionLineNumber"] as? Int ?? 0
+            let code = failure.userInfo["WKJavaScriptExceptionMessage"] as? String ?? ""
+            report("failed \(step) [\(failure.domain):\(failure.code), line \(line), \(knownFailure(code))]")
         }
+    }
+
+    private func knownFailure(_ message: String) -> String {
+        let reasons = ["sign-in control", "sign-in submission", "document editor", "empty starting block",
+                       "starting paragraphs", "native marked text events", "marked text caret",
+                       "agent insertion in WebView", "caret changed during agent insertion",
+                       "committed text and agent insertion", "committed text caret", "undo control",
+                       "local undo preserving agent text"]
+        return reasons.first(where: { message.contains($0) }) ?? "unclassified"
     }
 
     private func findTextResponder(_ view: UIView, focused: Bool = true) -> UIView? {

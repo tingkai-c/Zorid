@@ -27,7 +27,8 @@
       const input = await until(() => document.querySelector('input[type="password"]'), "sign-in control");
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, token);
       input.dispatchEvent(new Event("input", { bubbles: true }));
-      input.closest("form").requestSubmit();
+      const submit = await until(() => input.form?.querySelector('button[type="submit"]:enabled'), "sign-in submission");
+      submit.click();
       await until(editor, "document editor");
       editor().focus();
       return true;
