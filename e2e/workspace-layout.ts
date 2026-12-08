@@ -8,10 +8,22 @@ const browser = await chromium.launch();
 try {
   const fixture = cli("object", "create", "--title", "田野研究專案", "--key", crypto.randomUUID());
   const target = cli("object", "create", "--title", "訪談筆記與研究摘要", "--key", crypto.randomUUID());
+  for (let index = 1; index <= 18; index++) {
+    cli("object", "create", "--title", `訪談紀錄 ${index}`, "--key", crypto.randomUUID());
+  }
   const page = await openObject(browser, fixture);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 900, height: 640 });
 
   const sidebar = page.getByRole("complementary", { name: "物件側欄", exact: true });
+  const navigation = sidebar.locator(".sidebar-scroll");
+  await navigation.locator("[data-sidebar-object]").nth(19).waitFor({ state: "attached" });
+  assert.ok(await navigation.evaluate(el => el.scrollHeight > el.clientHeight));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), 640, "short page gained the sidebar's overflow");
+  await navigation.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  assert.ok(await navigation.evaluate(el => el.scrollTop > 0));
+  assert.equal(await page.evaluate(() => window.scrollY), 0);
+  await navigation.evaluate(el => { el.scrollTop = 0; });
+  await page.setViewportSize({ width: 1440, height: 900 });
   assert.equal(await page.getByRole("complementary").count(), 1);
   const separator = page.getByRole("separator", { name: "調整物件側欄寬度" });
   const before = await sidebar.boundingBox();
