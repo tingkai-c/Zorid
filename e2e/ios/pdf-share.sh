@@ -92,11 +92,7 @@ share_ui() {
 }
 share_ui open "$fixture_bundle" --platform ios --udid "$simulator" --timeout 120000
 share_ui snapshot -i --timeout 120000
-if ! share_ui wait 'label="Klac"' 5000; then
-  share_ui click 'label="More"'
-  share_ui snapshot -i
-fi
-share_ui click 'label="Klac"'
+share_ui click 'role=cell label="Klac"'
 
 for _ in {1..20}; do
   shopt -s nullglob

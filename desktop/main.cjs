@@ -122,6 +122,7 @@ function createWindow() {
   const window = new BrowserWindow({
     width: 1280,
     height: 850,
+    autoHideMenuBar: true,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, plugins: true },
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));

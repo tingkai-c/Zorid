@@ -11,3 +11,5 @@ cd mobile/android
 APK 位於 `app/build/outputs/apk/debug/app-debug.apk`。可用 Android Studio 或 `adb install` 安裝。
 
 本機測試可用 `adb reverse tcp:4173 tcp:4173` 將裝置的 loopback 接到電腦上的 Web 服務，並在同步時設定 `KLAC_MOBILE_URL=http://localhost:4173`。Web 服務需同時代理 `/v1` 到測試 API。用系統 Files 應用程式選取下載的 PDF 並分享至 Klac。登入並確認工作空間後，從同一工作空間的 Web 檔案庫下載原始版本。
+
+驗收 5.1 時，使用與桌面拖放相同的兩頁 PDF。將它複製到裝置的 `Download` 資料夾後，從 Files 長按檔案、選擇分享，再從系統分享面板選 Klac。確認登入畫面顯示該檔名，選擇目的工作空間並按「匯入 PDF」。回到 Web 的同一工作空間，開啟剛匯入的檔案，按「下載原檔」，再用 `cmp original.pdf downloaded.pdf` 驗證下載內容與原件逐位元組相同。
