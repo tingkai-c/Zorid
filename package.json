@@ -15,6 +15,7 @@
     "dev:web": "bun run --cwd web dev",
     "build:web": "bun run --cwd web build",
     "build:desktop": "bun run --cwd desktop build",
+    "build:desktop:dmg": "bun run --cwd desktop build:dmg",
     "dev:desktop": "bun run --cwd desktop dev"
   }
 }

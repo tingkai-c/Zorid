@@ -6,10 +6,12 @@
   "main": "main.cjs",
   "scripts": {
     "build": "bun run --cwd ../web build && bun package.cjs",
+    "build:dmg": "bun run --cwd ../web build && bun package.cjs --dmg",
     "dev": "bun run --cwd ../web build && bun run start",
     "start": "electron ."
   },
   "devDependencies": {
+    "@electron/osx-sign": "2.7.2",
     "electron": "45.6.1"
   }
 }

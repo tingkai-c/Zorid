@@ -60,3 +60,28 @@ bun run build:web
 ```
 
 資料庫驗收的環境設定見 [backend 說明](backend/README.md)。瀏覽器跨端驗收見 [e2e 說明](e2e/README.md)。
+
+## 安裝與更新桌面版
+
+Mac 需先安裝 Homebrew，並用有 Klac 私有 repo 讀取權限的 GitHub 帳號登入。第一次安裝請執行：
+
+```sh
+brew install gh
+gh auth login --hostname github.com --git-protocol https
+gh auth setup-git
+brew tap tingkai-c/klac https://github.com/tingkai-c/Klac.git
+HOMEBREW_GITHUB_API_TOKEN="$(gh auth token --hostname github.com)" brew install --cask tingkai-c/klac/klac
+open -a Klac
+```
+
+之後關閉 Klac，再更新並重新開啟：
+
+```sh
+brew update
+HOMEBREW_GITHUB_API_TOKEN="$(gh auth token --hostname github.com)" brew upgrade --cask tingkai-c/klac/klac
+open -a Klac
+```
+
+Apple Silicon 與 Intel 會各自下載對應的 DMG。Ubuntu／Debian amd64 使用者可從 [GitHub Releases](https://github.com/tingkai-c/Klac/releases) 下載 `Klac-linux-amd64.deb`，執行 `sudo apt install ./Klac-linux-amd64.deb` 安裝或升級。桌面版連線到既有 Klac API。
+
+維護者在通過測試的 commit 建立並推送 `desktop-vX.Y.Z` 標籤即可發版。GitHub Actions 會建置 Linux 與兩種 Mac 安裝包、簽名與公證 macOS 版本、驗證 Homebrew 安裝，並將新版 cask 寫入預設分支。

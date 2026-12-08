@@ -1,0 +1,92 @@
+name: Desktop installers
+on:
+  push:
+    tags: ['desktop-v*']
+    branches: ['feature/block-group-selection', main]
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop-release.yml'
+permissions:
+  contents: read
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - id: version
+        shell: bash
+        run: |
+          version=$(jq -r .version desktop/package.json)
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then version=${GITHUB_REF_NAME#desktop-v}; fi
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, arch: amd64 }
+          - { runner: macos-15, arch: arm64 }
+          - { runner: macos-15-intel, arch: x64 }
+    runs-on: ${{ matrix.runner }}
+    environment: ${{ github.ref_type == 'tag' && matrix.arch != 'amd64' && 'desktop-release' || 'desktop-build' }}
+    env:
+      KLAC_RELEASE_VERSION: ${{ needs.version.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.3.11
+      - run: bun install --frozen-lockfile
+      - if: runner.os == 'Linux'
+        run: |
+          bash desktop/linux-installer.sh "$KLAC_RELEASE_VERSION" out
+          sudo apt-get install -y ./out/Klac-linux-amd64.deb
+          test "$(dpkg-query -W -f='${Version}' klac)" = "$KLAC_RELEASE_VERSION"
+          test -x /usr/bin/klac
+      - if: runner.os == 'macOS'
+        env:
+          KLAC_MAC_P12_BASE64: ${{ secrets.KLAC_MAC_P12_BASE64 }}
+          KLAC_MAC_P12_PASSWORD: ${{ secrets.KLAC_MAC_P12_PASSWORD }}
+          KLAC_NOTARY_KEY_BASE64: ${{ secrets.KLAC_NOTARY_KEY_BASE64 }}
+          KLAC_NOTARY_KEY_ID: ${{ secrets.KLAC_NOTARY_KEY_ID }}
+          KLAC_NOTARY_ISSUER_ID: ${{ secrets.KLAC_NOTARY_ISSUER_ID }}
+        run: |
+          test "$(node -p process.arch)" = "$ARCH"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then : "${KLAC_MAC_P12_BASE64:?Missing release signing certificate}"; fi
+          bun run build:desktop:dmg
+          mkdir out
+          mv "desktop/dist/Klac-$KLAC_RELEASE_VERSION-mac-$ARCH.dmg" "out/Klac-mac-$ARCH.dmg"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: installer-${{ matrix.arch }}
+          path: out/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: macos-15
+    permissions:
+      contents: write
+    concurrency: desktop-release-publication
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: installer-*
+          path: out
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          HOMEBREW_GITHUB_API_TOKEN: ${{ github.token }}
+          TAP_BRANCH: ${{ github.event.repository.default_branch }}
+        run: bash desktop/publish-release.sh
