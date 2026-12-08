@@ -1,0 +1,12 @@
+{$ZORID_PUBLIC_URL} {
+	reverse_proxy web:8080
+}
+
+{$ZORID_PUBLIC_API_URL} {
+	handle /v1/* {
+		reverse_proxy api:8080
+	}
+	handle {
+		respond 404
+	}
+}

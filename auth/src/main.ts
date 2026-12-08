@@ -24,6 +24,20 @@ if (
 
 const secret = requireEnv("BETTER_AUTH_SECRET");
 if (secret.length < 32) throw new Error("BETTER_AUTH_SECRET must be at least 32 characters.");
+const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
+const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+const googleOwnerEmail = process.env.AUTH_GOOGLE_OWNER_EMAIL?.trim().toLowerCase();
+if (Boolean(googleClientId) !== Boolean(googleClientSecret)) {
+  throw new Error("Set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to enable Google login.");
+}
+const google = googleClientId && googleClientSecret ? {
+  clientId: googleClientId,
+  clientSecret: googleClientSecret,
+  disableIdTokenSignIn: true,
+  includeGrantedScopes: false,
+  prompt: "select_account" as const,
+} : undefined;
+
 const bootstrapCode = process.env.AUTH_BOOTSTRAP_CODE;
 const bootstrapHash = bootstrapCode ? hashCode(bootstrapCode) : undefined;
 const bootstrapLifetime = 300;
@@ -58,6 +72,9 @@ const bootstrap = {
     },
   },
   endpoints: {
+    providers: createAuthEndpoint("/providers", { method: "GET" }, async (ctx) =>
+      ctx.json({ google: Boolean(google) }),
+    ),
     bootstrap: createAuthEndpoint("/bootstrap", { method: "POST" }, async (ctx) => {
       if (ctx.headers?.get("origin") !== origin) throw registrationDenied();
       const code = ctx.body?.code;
@@ -95,6 +112,18 @@ async function isBootstrapAvailable(digest: string): Promise<boolean> {
   return result.rowCount === 1;
 }
 
+async function claimBootstrap(adapter: Awaited<ReturnType<typeof getCurrentAdapter>>, digest?: string) {
+  return (await adapter.updateMany({
+    model: "bootstrapCode",
+    where: [
+      { field: "id", value: bootstrapRecordId },
+      { field: "used", value: false },
+      ...(digest === undefined ? [] : [{ field: "digest", value: digest }]),
+    ],
+    update: { used: true },
+  })) === 1;
+}
+
 const primaryPasskeys = passkey({
   rpID: publicURL.hostname,
   rpName: "Zorid",
@@ -114,15 +143,7 @@ const primaryPasskeys = passkey({
       // in the same database transaction when createSession is enabled.
       if (grant.userId !== user.id || !ctx.body.createSession) throw registrationDenied();
       const adapter = await getCurrentAdapter(ctx.context.adapter);
-      const claimed = await adapter.updateMany({
-        model: "bootstrapCode",
-        where: [
-          { field: "digest", value: grant.digest },
-          { field: "used", value: false },
-        ],
-        update: { used: true },
-      });
-      if (claimed !== 1) throw registrationDenied();
+      if (!(await claimBootstrap(adapter, grant.digest))) throw registrationDenied();
 
       const now = new Date();
       await adapter.create({
@@ -164,6 +185,32 @@ const auth = betterAuth({
   secret,
   database: pool,
   telemetry: { enabled: false },
+  socialProviders: google ? { google } : {},
+  account: {
+    accountLinking: { disableImplicitLinking: true, allowDifferentEmails: true },
+    encryptOAuthTokens: true,
+  },
+  user: {
+    validateUserInfo: async ({ user, source }, ctx) => {
+      const denied = { error: "google_account_not_allowed" };
+      if (source.method !== "oauth" || source.oauth?.providerId !== "google" || user.emailVerified !== true) {
+        return denied;
+      }
+      if (source.action !== "create-user") return;
+
+      // Google only vouches for current email ownership for Gmail and Workspace accounts.
+      const email = user.email?.toLowerCase();
+      const hostedDomain = source.oauth.profile?.hd;
+      if (!googleOwnerEmail || email !== googleOwnerEmail ||
+        (!email.endsWith("@gmail.com") && (typeof hostedDomain !== "string" || !hostedDomain))) {
+        return denied;
+      }
+      const adapter = await getCurrentAdapter(ctx.context.adapter);
+      // Google creates the user and account in the same transaction. The shared
+      // bootstrap row also serializes this claim against passkey registration.
+      if (await adapter.count({ model: "user" }) || !(await claimBootstrap(adapter))) return denied;
+    },
+  },
   advanced: { database: { generateId: "uuid" }, useSecureCookies: publicURL.protocol === "https:" },
   rateLimit: {
     enabled: true,
@@ -199,13 +246,12 @@ async function migrate() {
     await client.query("CREATE SCHEMA IF NOT EXISTS zorid_auth");
     const { runMigrations } = await getMigrations(auth.options);
     await runMigrations();
-    if (bootstrapHash) {
-      await client.query(
-        `INSERT INTO bootstrap_code (id, digest, used) VALUES ($1, $2, false)
-         ON CONFLICT (id) DO UPDATE SET digest = EXCLUDED.digest WHERE NOT bootstrap_code.used`,
-        [bootstrapRecordId, bootstrapHash.toString("hex")],
-      );
-    }
+    await client.query(
+      `INSERT INTO bootstrap_code (id, digest, used)
+       VALUES ($1, $2, EXISTS (SELECT 1 FROM "user"))
+       ON CONFLICT (id) DO UPDATE SET digest = EXCLUDED.digest WHERE NOT bootstrap_code.used`,
+      [bootstrapRecordId, bootstrapHash?.toString("hex") ?? ""],
+    );
   } finally {
     // Closing the connection releases the session lock even when a migration fails.
     client.release(true);
