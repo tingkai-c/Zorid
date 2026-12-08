@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -32,36 +33,166 @@ type problem struct {
 	code, message string
 }
 
-func (p *problem) Error() string                  { return p.code }
+func (p *problem) Error() string { return p.code }
+
 func fail(status int, code, message string) error { return &problem{status, code, message} }
 
 var uuidPattern = regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
-const objectColumns = "id, workspace_id, title, version"
-
 func newAPI(db *sql.DB) http.Handler {
 	mux := http.NewServeMux()
-	for _, pattern := range []string{"POST /v1/workspaces/{workspace}/objects", "GET /v1/workspaces/{workspace}/objects/{id}", "PATCH /v1/workspaces/{workspace}/objects/{id}"} {
-		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("Cache-Control", "no-store")
-			r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
-			out, status, err := handleObject(r, db)
-			if err != nil {
-				var p *problem
-				if !errors.As(err, &p) {
-					log.Printf("object API: %v", err)
-					p = &problem{500, "internal_error", "Unable to complete the operation"}
-				}
-				w.WriteHeader(p.status)
-				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": p.code, "message": p.message}})
-				return
-			}
-			w.WriteHeader(status)
-			_ = json.NewEncoder(w).Encode(out)
-		})
-	}
+	base := "/v1/workspaces/{workspace}"
+	registerEndpoint(mux, db, "POST "+base+"/objects", true, 201, createObject)
+	registerEndpoint(mux, db, "PATCH "+base+"/objects/{id}", true, 200, patchObject)
+	registerEndpoint(mux, db, "GET "+base+"/objects/{id}", false, 200, getObject)
+	registerEndpoint(mux, db, "GET "+base+"/properties", false, 200, listProperties)
+	registerEndpoint(mux, db, "POST "+base+"/properties", true, 201, createProperty)
+	registerEndpoint(mux, db, "PATCH "+base+"/properties/{property}", true, 200, renameProperty)
+	registerQueryRoutes(mux, db)
 	return mux
+}
+
+type endpointFunc func(*http.Request, *sql.Tx, string, json.RawMessage) (any, error)
+
+func decodeInput(raw json.RawMessage, dst any) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	dec.UseNumber()
+	if len(raw) == 0 || raw[0] != '{' || dec.Decode(dst) != nil || dec.Decode(new(any)) != io.EOF {
+		return fail(400, "invalid_request", "Expected a valid JSON object with supported fields")
+	}
+	return nil
+}
+
+func registerEndpoint(mux *http.ServeMux, db *sql.DB, pattern string, write bool, status int, fn endpointFunc) {
+	mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+		response, err := runEndpoint(r, db, write, fn)
+		if err != nil {
+			var p *problem
+			if !errors.As(err, &p) {
+				log.Printf("object API: %v", err)
+				p = &problem{500, "internal_error", "Unable to complete the operation"}
+			}
+			w.WriteHeader(p.status)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": p.code, "message": p.message}})
+			return
+		}
+		w.WriteHeader(status)
+		_, _ = w.Write(response)
+	})
+}
+
+func runEndpoint(r *http.Request, db *sql.DB, write bool, fn endpointFunc) ([]byte, error) {
+	ctx := r.Context()
+	iso := sql.LevelReadCommitted
+	if !write {
+		iso = sql.LevelRepeatableRead
+	}
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: iso})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	workspace := r.PathValue("workspace")
+	actor, err := authorize(ctx, tx, r.Header.Get("Authorization"), workspace, write)
+	if err != nil {
+		return nil, err
+	}
+	var raw json.RawMessage
+	if r.Method != "GET" {
+		b, err := io.ReadAll(r.Body)
+		if err != nil {
+			return nil, fail(400, "invalid_request", "Unable to read request")
+		}
+		raw = bytes.TrimSpace(b)
+	}
+	var hash [32]byte
+	key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	if write {
+		if key == "" || len(key) > 256 {
+			return nil, fail(400, "invalid_idempotency_key", "Provide an Idempotency-Key of 1–256 bytes")
+		}
+		canonical := map[string]any{}
+		if err = decodeInput(raw, &canonical); err != nil {
+			return nil, err
+		}
+		normalized, _ := json.Marshal(canonical)
+		hash = sha256.Sum256([]byte(r.Method + " " + r.URL.EscapedPath() + " " + string(normalized)))
+		lk, _ := json.Marshal([]string{workspace, actor, key})
+		h := sha256.Sum256(lk)
+		if _, err = tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1)", int64(binary.BigEndian.Uint64(h[:8]))); err != nil {
+			return nil, err
+		}
+		var prev, response []byte
+		err = tx.QueryRowContext(ctx, "SELECT request_hash,response FROM object_operations WHERE workspace_id=$1 AND actor_id=$2 AND operation_key=$3", workspace, actor, key).Scan(&prev, &response)
+		if err == nil {
+			if !bytes.Equal(prev, hash[:]) && !matchesLegacyReceipt(r, raw, prev) {
+				return nil, fail(409, "idempotency_conflict", "Operation key was used with different input")
+			}
+			return response, nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+	}
+	out, err := fn(r, tx, actor, raw)
+	if err != nil {
+		return nil, err
+	}
+	response, err := json.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	if write {
+		var info struct {
+			ID string `json:"id"`
+		}
+		if err = json.Unmarshal(response, &info); err != nil {
+			return nil, err
+		}
+		var target any
+		action := r.Pattern
+		if strings.Contains(r.Pattern, "/objects") || strings.Contains(r.Pattern, "/views") {
+			if uuidPattern.MatchString(info.ID) {
+				target = info.ID
+			}
+			if strings.Contains(r.Pattern, "/objects") {
+				action = "update"
+				if r.Method == "POST" {
+					action = "create"
+				}
+			}
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO object_operations(workspace_id,actor_id,operation_key,request_hash,action,object_id,response) VALUES ($1,$2,$3,$4,$5,$6,$7)`, workspace, actor, key, hash[:], action, target, string(response))
+		if err != nil {
+			return nil, err
+		}
+	}
+	return response, tx.Commit()
+}
+
+// Phase-one receipts used the decoded title/version and object ID as their fingerprint.
+func matchesLegacyReceipt(r *http.Request, raw json.RawMessage, previous []byte) bool {
+	if !strings.HasSuffix(r.Pattern, "/objects") && !strings.HasSuffix(r.Pattern, "/objects/{id}") {
+		return false
+	}
+	var input mutation
+	if decodeInput(raw, &input) != nil {
+		return false
+	}
+	payload, _ := json.Marshal(struct {
+		ID    string
+		Input mutation
+	}{r.PathValue("id"), input})
+	h := sha256.Sum256(payload)
+	return bytes.Equal(h[:], previous)
+}
+
+func invalidField(id, msg string) error {
+	return fail(400, "invalid_property", fmt.Sprintf("Property %s: %s", id, msg))
 }
 
 func authorize(ctx context.Context, tx *sql.Tx, auth, workspace string, write bool) (string, error) {
@@ -83,105 +214,4 @@ func authorize(ctx context.Context, tx *sql.Tx, auth, workspace string, write bo
 		return "", fail(403, "forbidden", "Permission denied")
 	}
 	return actor, nil
-}
-
-func readObject(ctx context.Context, tx *sql.Tx, workspace, id string) (object, error) {
-	var o object
-	err := tx.QueryRowContext(ctx, "SELECT "+objectColumns+" FROM objects WHERE workspace_id=$1 AND id=$2", workspace, id).Scan(&o.ID, &o.WorkspaceID, &o.Title, &o.Version)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = fail(404, "not_found", "Object not found")
-	}
-	return o, err
-}
-
-func handleObject(r *http.Request, db *sql.DB) (object, int, error) {
-	ctx := r.Context()
-	workspace, id := r.PathValue("workspace"), r.PathValue("id")
-	write := r.Method == http.MethodPost || r.Method == http.MethodPatch
-	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
-	if err != nil {
-		return object{}, 0, err
-	}
-	defer tx.Rollback()
-	actor, err := authorize(ctx, tx, r.Header.Get("Authorization"), workspace, write)
-	if err != nil {
-		return object{}, 0, err
-	}
-	if id != "" && !uuidPattern.MatchString(id) {
-		return object{}, 0, fail(404, "not_found", "Object not found")
-	}
-	if !write {
-		o, err := readObject(ctx, tx, workspace, id)
-		return o, 200, err
-	}
-	key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
-	if key == "" || len(key) > 256 {
-		return object{}, 0, fail(400, "invalid_idempotency_key", "Provide an Idempotency-Key of 1–256 bytes")
-	}
-	var input mutation
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err = dec.Decode(&input); err != nil || dec.Decode(&struct{}{}) != io.EOF {
-		return object{}, 0, fail(400, "invalid_request", "Expected one JSON object containing title and, on update, version")
-	}
-	if strings.TrimSpace(input.Title) == "" || strings.ContainsRune(input.Title, 0) {
-		return object{}, 0, fail(400, "invalid_title", "Provide a nonempty title")
-	}
-	if (id == "" && input.Version != nil) || (id != "" && (input.Version == nil || *input.Version < 1)) {
-		return object{}, 0, fail(400, "invalid_version", "Provide a positive version on update only")
-	}
-
-	// Serialize competing retries even before the first receipt has been inserted.
-	lockBytes, _ := json.Marshal([]string{workspace, actor, key})
-	lockHash := sha256.Sum256(lockBytes)
-	if _, err = tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1)", int64(binary.BigEndian.Uint64(lockHash[:8]))); err != nil {
-		return object{}, 0, err
-	}
-	payload, _ := json.Marshal(struct {
-		ID    string
-		Input mutation
-	}{id, input})
-	fingerprint := sha256.Sum256(payload)
-	var previousHash, response []byte
-	err = tx.QueryRowContext(ctx, "SELECT request_hash,response FROM object_operations WHERE workspace_id=$1 AND actor_id=$2 AND operation_key=$3", workspace, actor, key).Scan(&previousHash, &response)
-	status := http.StatusOK
-	if id == "" {
-		status = http.StatusCreated
-	}
-	var o object
-	if err == nil {
-		if !bytes.Equal(previousHash, fingerprint[:]) {
-			return object{}, 0, fail(409, "idempotency_conflict", "Operation key was used with different input")
-		}
-		err = json.Unmarshal(response, &o)
-		return o, status, err
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return object{}, 0, err
-	}
-	var row *sql.Row
-	action := "create"
-	if id == "" {
-		row = tx.QueryRowContext(ctx, "INSERT INTO objects(workspace_id,title) VALUES ($1,$2) RETURNING "+objectColumns, workspace, input.Title)
-	} else {
-		action = "update"
-		row = tx.QueryRowContext(ctx, "UPDATE objects SET title=$3, version=version+1 WHERE workspace_id=$1 AND id=$2 AND version=$4 RETURNING "+objectColumns, workspace, id, input.Title, *input.Version)
-	}
-	err = row.Scan(&o.ID, &o.WorkspaceID, &o.Title, &o.Version)
-	if errors.Is(err, sql.ErrNoRows) && id != "" {
-		if _, err = readObject(ctx, tx, workspace, id); err != nil {
-			return object{}, 0, err
-		}
-		return object{}, 0, fail(409, "version_conflict", "Object has changed; read its current version before retrying")
-	}
-	if err != nil {
-		return object{}, 0, err
-	}
-	response, _ = json.Marshal(o)
-	_, err = tx.ExecContext(ctx, `INSERT INTO object_operations(workspace_id,actor_id,operation_key,request_hash,action,object_id,response)
- VALUES ($1,$2,$3,$4,$5,$6,$7)`, workspace, actor, key, fingerprint[:], action, o.ID, string(response))
-	if err != nil {
-		return object{}, 0, err
-	}
-	return o, status, tx.Commit()
 }

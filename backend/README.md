@@ -31,3 +31,19 @@ Use a disposable PostgreSQL connection URL with schema creation privileges. The 
 KLAC_TEST_DATABASE_URL="$KLAC_DATABASE_URL" go test -count=1 -race ./...
 go vet ./...
 ```
+
+## Workspace properties and collections
+
+Paths below are relative to `/v1/workspaces/{workspace}`. All writes require an operation-specific `Idempotency-Key`. Field IDs are generated UUIDs. Keep them when editing names, configuring columns or compiling queries.
+
+| Operation | Request | Response |
+|---|---|---|
+| GET /properties | — | `{items: [...]}` with ID, name, valueType, multiple and version per field |
+| POST /properties | `{"name":"班級","valueType":"text","multiple":false}` | Created definition |
+| PATCH /properties/{id} | `{"name":"目前班級","version":1}` | Renamed definition |
+| POST /objects | `{"title":"同學","kind":"collection"}` | Collection Object |
+| PATCH /objects/{id} | `{"version":1,"properties":{"<field UUID>":"資工二甲"}}` | Updated Object |
+| PATCH /objects/{id} | `{"version":2,"collections":["<collection UUID>"]}` | Updated membership list |
+| PATCH /objects/{collection ID} | `{"version":1,"columns":["<field UUID>"]}` | Updated ordered columns |
+
+Text, number, boolean, ISO calendar date (`YYYY-MM-DD`), and reference fields accept a single typed value or an array according to `multiple`. Null clears a field. Reference values contain Object IDs in the same workspace. Patches merge the provided property keys and replace any supplied columns or collections array. The server validates and applies the entire patch atomically, advancing the Object version once.

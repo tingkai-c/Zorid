@@ -1,0 +1,47 @@
+import type { Browser } from "playwright";
+
+function requireEnv(name: string) {
+  const value = process.env[name];
+  if (!value) throw new Error(`Set ${name} before running the round-trip test`);
+  return value;
+}
+
+export const workspace = requireEnv("KLAC_WORKSPACE");
+const apiUrl = requireEnv("KLAC_API_URL");
+const baseUrl = requireEnv("KLAC_WEB_URL");
+const userToken = requireEnv("KLAC_USER_TOKEN");
+const agentToken = requireEnv("KLAC_AGENT_TOKEN");
+const cliBinary = requireEnv("KLAC_CLI");
+if (userToken === agentToken) throw new Error("The test requires separate user and agent credentials");
+
+export interface TestObject {
+  id: string;
+  workspaceId: string;
+  title: string;
+  version: number;
+  properties?: Record<string, unknown>;
+}
+
+export function cli<T = TestObject>(...args: string[]): T {
+  const proc = Bun.spawnSync([cliBinary, ...args], {
+    env: { PATH: process.env.PATH, KLAC_API_URL: apiUrl, KLAC_WORKSPACE: workspace, KLAC_TOKEN: agentToken },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  if (proc.exitCode !== 0) throw new Error(`CLI exited ${proc.exitCode}: ${proc.stderr.toString().trim()}`);
+  return JSON.parse(proc.stdout.toString());
+}
+
+export async function openObject(browser: Browser, object: TestObject) {
+  const url = new URL(baseUrl);
+  url.searchParams.set("workspace", workspace);
+  url.searchParams.set("object", object.id);
+  const page = await browser.newPage();
+  page.setDefaultTimeout(10_000);
+  await page.goto(url.toString());
+  await page.getByLabel("存取權杖").fill(userToken);
+  await page.getByRole("button", { name: "進入工作空間" }).click();
+  await page.getByRole("heading", { name: object.title, exact: true }).waitFor();
+  return page;
+}

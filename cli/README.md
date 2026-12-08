@@ -18,3 +18,37 @@ Set `KLAC_API_URL` to the API base URL and `KLAC_WORKSPACE` to the workspace ID.
 The create response includes the object ID. Use the version from the latest read when updating. A retry of a write must use the original payload and key. A new write gets a new key.
 
 Successful object operations return JSON on stdout and exit with status 0. API and transport failures return status 1. Argument and configuration errors return status 2. Errors are JSON on stderr with `error.code` and `error.message`.
+
+## Workspace fields and collections
+
+Create or look up a field definition, then use its returned ID as the key of an Object's property value. A title and an Object ID work before assigning any collection. The field types are `text`, `number`, `date`, `boolean` and `reference`; pass `--multiple` to allow a list of values.
+
+```sh
+klac property list
+klac property create --name '班級' --type text --key define-class
+klac property rename --id FIELD_ID --name '目前班級' --version 1 --key rename-class
+klac object update --id LIN_ID --properties '{"FIELD_ID":"資工二甲"}' --version 1 --key set-class
+klac object create --kind collection --title '同學' --key create-classmates
+klac object update --id COLLECTION_ID --columns '["FIELD_ID"]' --version 1 --key show-class-column
+klac object update --id LIN_ID --collections '["COLLECTION_ID"]' --version 2 --key join-classmates
+klac object get --id LIN_ID
+```
+
+Replace example IDs with IDs returned by your workspace. Use the latest returned version for every update. `--properties` patches only the supplied fields; set a field to JSON `null` to clear it. References use the target Object's ID (or an array for a multi-value reference). `--collections` and `--columns` each replace the complete supplied list, so include existing IDs you intend to keep. The order of `--columns` determines display order. To list the members of a collection, run a query with its `collectionId`.
+
+## Queries and saved views
+
+A query is an object with optional `collectionId`, `kind`, `filters` and `sort`. Filters use field IDs, a supported operator and a JSON value. The API checks workspace, field type and operator compatibility. Result pages contain `items` and `nextOffset`; pass the returned offset with the same query and page size to continue.
+
+```sh
+klac query run --json '{"collectionId":"COLLECTION_ID"}' --limit 10 --offset 0
+
+query='{"filters":[{"propertyId":"ASSIGNEE_FIELD","op":"eq","value":"LIN_ID"},{"propertyId":"STATUS_FIELD","op":"eq","value":"進行中"}],"sort":[{"propertyId":"DUE_FIELD","direction":"asc"}]}'
+klac query run --json "$query"
+klac view create --title '小林進行中的任務' --query "$query" --layout table --columns '["DUE_FIELD"]' --key save-view
+klac view get --id VIEW_ID
+klac view run --id VIEW_ID --limit 10
+klac view update --id VIEW_ID --title '小林的任務列表' --query "$query" --layout list --columns '[]' --version 1 --key revise-view
+```
+
+Use `eq` for a single field value, `contains` for an item in a multi-value field or a substring of single text, and `gte`/`lte` for single dates and numbers. Re-run a saved View to see current matches.

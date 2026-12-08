@@ -1,0 +1,258 @@
+import { useEffect, useState } from "react";
+import type { ObjectPage, PropertyDefinition, Query, WorkspaceApi, WorkspaceObject } from "@klac/core";
+import { ValueText } from "./value-text";
+
+export function ObjectPicker({
+  api,
+  value,
+  setValue,
+  label,
+  kind,
+  optional = false,
+}: {
+  api: WorkspaceApi;
+  value: string;
+  setValue: (id: string) => void;
+  label: string;
+  kind?: WorkspaceObject["kind"];
+  optional?: boolean;
+}) {
+  const [page, setPage] = useState<ObjectPage>({ items: [], nextOffset: null });
+  const [offset, setOffset] = useState(0);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const ac = new AbortController();
+    api
+      .query(kind ? { kind } : {}, 50, offset, ac.signal)
+      .then(setPage)
+      .catch((e) => {
+        if (!ac.signal.aborted) setError(e.message);
+      });
+    return () => ac.abort();
+  }, [api, kind, offset]);
+  return (
+    <div className="picker">
+      <label>
+        {label}
+        <select required={!optional} value={value} onChange={(e) => setValue(e.target.value)}>
+          <option value="">{optional ? "全部" : "選擇物件"}</option>
+          {value && !page.items.some((o) => o.id === value) && <option value={value}>{value}</option>}
+          {page.items.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.title} · {o.id.slice(0, 8)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {(page.nextOffset != null || offset > 0) && (
+        <div className="actions">
+          <button
+            type="button"
+            className="secondary"
+            disabled={!offset}
+            onClick={() => setOffset(Math.max(0, offset - 50))}
+          >
+            前一批選項
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={page.nextOffset == null}
+            onClick={() => setOffset(page.nextOffset!)}
+          >
+            下一批選項
+          </button>
+        </div>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function Results({
+  api,
+  criteria,
+  viewId,
+  fields,
+  columns = [],
+  name = "查詢結果",
+  refresh = 0,
+  open,
+  remove,
+  layout = "table",
+}: {
+  api: WorkspaceApi;
+  criteria: Query;
+  viewId?: string;
+  fields: PropertyDefinition[];
+  columns?: string[];
+  name?: string;
+  refresh?: number;
+  open: (o: WorkspaceObject) => void;
+  remove?: (o: WorkspaceObject) => void;
+  layout?: "table" | "list";
+}) {
+  const [limit, setLimit] = useState(25);
+  const [offset, setOffset] = useState(0);
+  const [cycle, setCycle] = useState(0);
+  const [page, setPage] = useState<ObjectPage>();
+  const [error, setError] = useState("");
+  const encoded = JSON.stringify(criteria);
+  useEffect(() => {
+    const ac = new AbortController();
+    setError("");
+    setPage(undefined);
+    const request = viewId
+      ? api.runView(viewId, limit, offset, ac.signal)
+      : api.query(JSON.parse(encoded), limit, offset, ac.signal);
+    request
+      .then((p) => {
+        if (!ac.signal.aborted) setPage(p);
+      })
+      .catch((e) => {
+        if (!ac.signal.aborted) setError(e.message);
+      });
+    return () => ac.abort();
+  }, [api, viewId, encoded, limit, offset, refresh, cycle]);
+  function link(o: WorkspaceObject) {
+    return (
+      <a
+        href={"?" + new URLSearchParams({ workspace: o.workspaceId, object: o.id })}
+        onClick={(e) => {
+          if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+            e.preventDefault();
+            open(o);
+          }
+        }}
+      >
+        {o.title}
+      </a>
+    );
+  }
+  return (
+    <div className="results">
+      <div className="result-tools">
+        <h2>{name}</h2>
+        <button className="secondary" type="button" onClick={() => setCycle((x) => x + 1)}>
+          重新執行
+        </button>
+      </div>
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : !page ? (
+        <p role="status">載入中…</p>
+      ) : (
+        <>
+          {layout === "list" ? (
+            <ul className="object-list" aria-label={name}>
+              {page.items.map((o) => (
+                <li key={o.id} data-object-id={o.id}>
+                  {link(o)}
+                  {columns.map((id) => (
+                    <span key={id}>
+                      {fields.find((f) => f.id === id)?.name}{" "}
+                      <ValueText
+                        open={open}
+                        api={api}
+                        field={fields.find((f) => f.id === id)}
+                        value={o.properties?.[id]}
+                      />
+                    </span>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="table-wrap">
+              <table aria-label={name}>
+                <thead>
+                  <tr>
+                    <th scope="col">標題</th>
+                    {columns.map((id) => (
+                      <th key={id} scope="col">
+                        {fields.find((f) => f.id === id)?.name ?? id}
+                      </th>
+                    ))}
+                    {remove && <th scope="col">成員操作</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {page.items.map((o) => (
+                    <tr key={o.id} data-object-id={o.id}>
+                      <td>{link(o)}</td>
+                      {columns.map((id) => (
+                        <td key={id}>
+                          <ValueText
+                            open={open}
+                            api={api}
+                            field={fields.find((f) => f.id === id)}
+                            value={o.properties?.[id]}
+                          />
+                        </td>
+                      ))}
+                      {remove && (
+                        <td>
+                          <button
+                            type="button"
+                            className="secondary"
+                            aria-label={"移除 " + o.title}
+                            onClick={() => remove(o)}
+                          >
+                            移除
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {!page.items.length && (
+            <p className="hint">{name === "集合成員" ? "集合裡還沒有成員。" : "目前沒有符合條件的物件。"}</p>
+          )}
+        </>
+      )}
+      <div className="pager">
+        <label>
+          每頁筆數
+          <input
+            type="number"
+            min="1"
+            max="100"
+            value={limit}
+            onChange={(e) => {
+              const n = Number(e.target.value);
+              if (Number.isInteger(n) && n >= 1 && n <= 100) {
+                setOffset(0);
+                setLimit(n);
+              }
+            }}
+          />
+        </label>
+        <button
+          type="button"
+          className="secondary"
+          disabled={!offset}
+          onClick={() => setOffset(Math.max(0, offset - limit))}
+        >
+          上一頁
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          disabled={page?.nextOffset == null}
+          onClick={() => setOffset(page!.nextOffset!)}
+        >
+          下一頁
+        </button>
+      </div>
+    </div>
+  );
+}

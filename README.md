@@ -2,9 +2,10 @@
 
 Klac 是供個人和 AI agent 共用的知識庫。使用者可以直接存下一份 PDF、一頁筆記或一筆聯絡人資料，之後再加上屬性、集合、引用與檢視。每個 Object 都能附上可離線編輯的正文。
 
-目前可透過 Web 與 agent CLI 建立、讀取和修改 Object。前端採用 React、TypeScript、Lexical 和 Yjs，套件管理、前端腳本與測試採用 Bun，Object API 採用 Go 與 PostgreSQL。提供 Web、桌面、手機、iPad 與 CLI 五種 client。Agent 透過 CLI 使用與圖形端相同的公開 API。
+目前 Web 與 agent CLI 可建立物件、自訂欄位、設定引用、管理多個集合，並儲存與重新執行檢視。Web 使用 React、TypeScript 與 Bun，公開 API 使用 Go 與 PostgreSQL。第 3 階段加入 Lexical 與 Yjs 正文編輯並在 iPad 上試用，第 4 階段加入檔案與搜尋，第 5 階段整合 Electron 桌面及 Capacitor 手機與 iPad。Agent 透過 CLI 使用與圖形端相同的公開 API。
 
 - [系統架構](ARCHITECTURE.md) 說明資料模型、同步、搜尋、檔案與擴充方式。
+- [介面設計](DESIGN.md) 記錄 Web 與原生客戶端共用的極簡設計方向。
 - [實作步驟](IMPLEMENTATION.md) 列出開發順序和各階段的驗收情境。
 
 ## Monorepo

@@ -1,0 +1,19 @@
+.command-trigger { display: inline-flex; align-items: center; gap: 10px; }
+.command-trigger kbd { font: inherit; font-size: .75rem; padding: 0 5px; border: 1px solid var(--rule); border-radius: 3px; }
+.command-dialog { color: var(--ink); background: #fff; width: min(430px, calc(100vw - 32px)); max-height: 78dvh; padding: 14px; border: 1px solid var(--rule); border-radius: 9px; box-shadow: 0 12px 48px #172d2524; }
+.command-dialog::backdrop { background: #172b223d; }
+.command-search { display: flex; align-items: center; gap: 8px; }
+.command-search button { flex: none; }
+.command-results { list-style: none; margin: 10px 0 0; padding: 0; overflow-y: auto; max-height: 48dvh; }
+.command-results li { cursor: pointer; padding: 9px 12px; border-radius: 5px; }
+.command-results li[aria-selected=true] { background: var(--selected); }
+.command-empty { padding: 10px; }
+.command-search input { flex: 1; }
+.command-results li { transition: background-color 120ms ease-out; }
+@keyframes klac-command-open {
+  from { opacity: 0; transform: translateY(5px) scale(.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .command-dialog[open] { animation: klac-command-open 150ms ease-out; }
+}

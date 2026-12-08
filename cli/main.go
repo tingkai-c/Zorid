@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,14 +15,22 @@ import (
 	"time"
 )
 
-const usage = `klac object create --title TITLE --key OPERATION_ID
-klac object get --id OBJECT_ID
-klac object update --id OBJECT_ID --title TITLE --version VERSION --key OPERATION_ID
+const usage = `klac object create --title TITLE [--kind document|collection] --key KEY
+klac object get --id ID
+klac object update --id ID --version N --key KEY [--title TITLE] [--properties JSON] [--collections JSON] [--columns JSON]
+klac property list
+klac property create --name NAME --type text|number|date|boolean|reference [--multiple] --key KEY
+klac property rename --id ID --name NAME --version N --key KEY
+klac query run --json QUERY [--limit N] [--offset N]
+klac view create --title TITLE --query QUERY [--layout list|table] [--columns JSON] --key KEY
+klac view get --id ID
+klac view update --id ID --title TITLE --query QUERY [--layout list|table] [--columns JSON] --version N --key KEY
+klac view run --id ID [--limit N] [--offset N]
 
 Set KLAC_API_URL to the API base URL, KLAC_WORKSPACE to the workspace ID,
 and KLAC_TOKEN to the actor's bearer token. --workspace overrides KLAC_WORKSPACE.
 Reuse the same --key for retries of the same write. Use a fresh key for a new write.
-Success returns an object as JSON on stdout. Errors return JSON on stderr.
+Success returns JSON on stdout. Errors return JSON on stderr.
 `
 
 type problem struct {
@@ -50,59 +57,13 @@ func run(ctx context.Context, args []string, getenv func(string) string, client 
 		return 0
 	}
 	invalid := func(message string) int { return fail(errOut, 2, "invalid_arguments", message) }
-	if len(args) < 2 || args[0] != "object" {
-		return invalid("expected klac object create|get|update; use --help")
-	}
-	fs := flag.NewFlagSet(args[1], flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	workspace := fs.String("workspace", getenv("KLAC_WORKSPACE"), "workspace ID")
-	var id, title, key string
-	var version int64
-	var method string
-	switch args[1] {
-	case "create":
-		method = http.MethodPost
-	case "get":
-		method = http.MethodGet
-	case "update":
-		method = http.MethodPatch
-	default:
-		return invalid("unknown object command; use --help")
-	}
-	if method != http.MethodPost {
-		fs.StringVar(&id, "id", "", "object ID")
-	}
-	if method != http.MethodGet {
-		fs.StringVar(&title, "title", "", "object title")
-		fs.StringVar(&key, "key", "", "idempotency key")
-	}
-	if method == http.MethodPatch {
-		fs.Int64Var(&version, "version", 0, "expected object version")
-	}
-	if err := fs.Parse(args[2:]); err == flag.ErrHelp {
+	cmd, help, err := parseCommand(args, getenv("KLAC_WORKSPACE"))
+	if help {
 		fmt.Fprint(out, usage)
 		return 0
-	} else if err != nil || fs.NArg() != 0 {
-		return invalid("invalid command flags; use --help")
 	}
-	if !validSegment(*workspace) || (method != http.MethodPost && !validSegment(id)) {
-		return invalid("provide a valid workspace and object ID for this command")
-	}
-	if method == http.MethodPatch && version < 1 {
-		return invalid("--version must be a positive integer")
-	}
-	var body bytes.Buffer
-	if method != http.MethodGet {
-		if strings.TrimSpace(title) == "" || strings.TrimSpace(key) == "" || strings.ContainsAny(key, "\r\n") {
-			return invalid("write commands require --title and --key")
-		}
-		payload := struct {
-			Title   string `json:"title"`
-			Version int64  `json:"version,omitempty"`
-		}{title, version}
-		if err := json.NewEncoder(&body).Encode(payload); err != nil {
-			return fail(errOut, 1, "encoding_error", "could not encode the request")
-		}
+	if err != nil {
+		return invalid(err.Error())
 	}
 	token := getenv("KLAC_TOKEN")
 	if token == "" {
@@ -112,19 +73,25 @@ func run(ctx context.Context, args []string, getenv func(string) string, client 
 	if err != nil || (base.Scheme != "https" && base.Scheme != "http") || base.Host == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" {
 		return invalid("set KLAC_API_URL to an HTTP(S) base URL")
 	}
-	endpoint := base.JoinPath("v1", "workspaces", *workspace, "objects")
-	if id != "" {
-		endpoint = endpoint.JoinPath(id)
+	endpoint := base.JoinPath("v1", "workspaces", cmd.workspace)
+	endpoint = endpoint.JoinPath(cmd.path...)
+	var body bytes.Buffer
+	if cmd.data != nil {
+		if err := json.NewEncoder(&body).Encode(cmd.data); err != nil {
+			return fail(errOut, 1, "encoding_error", "could not encode the request")
+		}
 	}
-	req, err := http.NewRequestWithContext(ctx, method, endpoint.String(), &body)
+	req, err := http.NewRequestWithContext(ctx, cmd.method, endpoint.String(), &body)
 	if err != nil {
 		return invalid("could not construct the request")
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/json")
-	if method != http.MethodGet {
+	if cmd.data != nil {
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Idempotency-Key", key)
+	}
+	if cmd.key != "" {
+		req.Header.Set("Idempotency-Key", cmd.key)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -139,8 +106,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, client 
 		return fail(errOut, 1, strings.ReplaceAll(api.Error.Code, token, "[redacted]"), strings.ReplaceAll(api.Error.Message, token, "[redacted]"))
 	}
 	var object map[string]json.RawMessage
-	if json.NewDecoder(resp.Body).Decode(&object) != nil || object["id"] == nil {
-		return fail(errOut, 1, "invalid_response", "API response is missing an object")
+	if json.NewDecoder(resp.Body).Decode(&object) != nil || object[cmd.resultKey] == nil {
+		return fail(errOut, 1, "invalid_response", "API response is missing "+cmd.resultKey)
 	}
 	if err := json.NewEncoder(out).Encode(object); err != nil {
 		return fail(errOut, 1, "output_error", "could not write the response")
