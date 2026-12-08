@@ -23,6 +23,7 @@ docker compose up -d --build web
 在同一份 `.env` 設定用戶端憑證。有需要時，填入可建立第一個帳號的 Gmail 或 Google Workspace 電子郵件。
 
 ```dotenv
+GOOGLE_REDIRECT_URI=<選填，Google 登記的完整回呼網址，包含結尾斜線（如有）>
 GOOGLE_CLIENT_ID=<OAuth 用戶端 ID>
 GOOGLE_CLIENT_SECRET=<OAuth 用戶端密鑰>
 ZORID_GOOGLE_OWNER_EMAIL=<選填，僅用於首次註冊>

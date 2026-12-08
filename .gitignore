@@ -10,3 +10,5 @@ dist/
 
 /backend/zorid-server
 /cli/zorid
+
+client_secret_*.json

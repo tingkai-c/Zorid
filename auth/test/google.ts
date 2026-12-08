@@ -38,6 +38,7 @@ async function withAuth(
       AUTH_DATABASE_URL: url.href,
       BETTER_AUTH_SECRET: randomUUID(),
       AUTH_BOOTSTRAP_CODE: options.bootstrapCode ?? "",
+      GOOGLE_REDIRECT_URI: origin + "/api/auth/callback/google/",
       GOOGLE_CLIENT_ID: options.google ? "fixture-client" : "",
       GOOGLE_CLIENT_SECRET: options.google ? "fixture-secret" : "",
       AUTH_GOOGLE_OWNER_EMAIL: options.ownerEmail ?? "",
@@ -99,10 +100,10 @@ async function authorize(
   const authorization = new URL((await start.json()).url);
   assert.equal(authorization.origin, "https://accounts.google.com");
   assert.equal(authorization.searchParams.get("code_challenge_method"), "S256");
-  assert.equal(authorization.searchParams.get("redirect_uri"), origin + "/api/auth/callback/google");
+  assert.equal(authorization.searchParams.get("redirect_uri"), origin + "/api/auth/callback/google/");
   const state = authorization.searchParams.get("state");
   assert.ok(state);
-  const response = await request("/callback/google?" + new URLSearchParams({ code, state }), undefined, {
+  const response = await request("/callback/google/?" + new URLSearchParams({ code, state }), undefined, {
     ...forwardedIP,
     cookie: cookies(start),
   });

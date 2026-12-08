@@ -30,7 +30,13 @@ const googleOwnerEmail = process.env.AUTH_GOOGLE_OWNER_EMAIL?.trim().toLowerCase
 if (Boolean(googleClientId) !== Boolean(googleClientSecret)) {
   throw new Error("Set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to enable Google login.");
 }
+const googleCallbackPath = "/api/auth/callback/google";
+const googleRedirectURI = process.env.GOOGLE_REDIRECT_URI?.trim() || origin + googleCallbackPath;
+if (![origin + googleCallbackPath, origin + googleCallbackPath + "/"].includes(googleRedirectURI)) {
+  throw new Error("GOOGLE_REDIRECT_URI must match the Google callback on AUTH_PUBLIC_URL.");
+}
 const google = googleClientId && googleClientSecret ? {
+  redirectURI: googleRedirectURI,
   clientId: googleClientId,
   clientSecret: googleClientSecret,
   disableIdTokenSignIn: true,
@@ -266,6 +272,11 @@ const server = Bun.serve({
     const path = new URL(request.url).pathname;
     if (request.method === "GET" && path === "/health") return new Response("ok");
     if (!path.startsWith("/api/auth/")) return new Response(null, { status: 404 });
+    if (request.method === "GET" && path === googleCallbackPath + "/") {
+      const url = new URL(request.url);
+      url.pathname = googleCallbackPath;
+      request = new Request(url, request);
+    }
     const response = await auth.handler(request);
     response.headers.set("Cache-Control", "no-store");
     return response;
