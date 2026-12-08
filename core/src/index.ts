@@ -8,8 +8,9 @@ export interface WorkspaceObject {
   title: string;
   version: number;
   workspaceId: string;
-  kind?: "document" | "collection" | "view";
+  kind?: "document" | "collection" | "view" | "file";
   properties?: Record<string, PropertyValue>;
+  propertyVersions?: Record<string, number>;
   collections?: string[];
   columns?: string[];
 }
@@ -24,6 +25,7 @@ export interface PropertyDefinition {
   version: number;
 }
 export interface Query {
+  titleContains?: string;
   collectionId?: string;
   kind?: WorkspaceObject["kind"];
   filters?: { propertyId: string; op: "eq" | "contains" | "gte" | "lte"; value: Scalar }[];
@@ -103,8 +105,8 @@ export function objectApi(session: Session, transport: typeof fetch = fetch) {
         { name, version: field.version },
         key,
       ),
-    patch: (id: string, patch: ObjectPatch, key: string) =>
-      request("/objects/" + encodeURIComponent(id), "PATCH", patch, key),
+    patch: (id: string, patch: ObjectPatch, key: string, signal?: AbortSignal) =>
+      request("/objects/" + encodeURIComponent(id), "PATCH", patch, key, signal),
     createCollection: (title: string, key: string) =>
       request("/objects", "POST", { title, kind: "collection" }, key),
     query: (query: Query, limit = 25, offset = 0, signal?: AbortSignal) =>
@@ -128,11 +130,11 @@ export function objectApi(session: Session, transport: typeof fetch = fetch) {
         { title, query, layout, columns, version },
         key,
       ),
-    runView: (id: string, limit = 25, offset = 0, signal?: AbortSignal) =>
+    runView: (id: string, limit = 25, offset = 0, signal?: AbortSignal, titleFilter?:string) =>
       request<ObjectPage>(
         "/views/" + encodeURIComponent(id) + "/run",
         "POST",
-        { limit, offset },
+        { limit, offset, ...(titleFilter && { titleFilter }) },
         undefined,
         signal,
       ),

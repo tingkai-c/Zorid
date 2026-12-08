@@ -52,3 +52,16 @@ klac view update --id VIEW_ID --title '小林的任務列表' --query "$query" -
 ```
 
 Use `eq` for a single field value, `contains` for an item in a multi-value field or a substring of single text, and `gte`/`lte` for single dates and numbers. Re-run a saved View to see current matches.
+
+## Document blocks
+
+List the Object's blocks in document order to find their stable IDs, or use **複製區塊 ID** in the editor. Each list item includes an ID, type, plain text and nesting depth. Depth starts at zero for top-level blocks.
+
+```sh
+klac block list --object OBJECT_ID
+klac block get --id OBJECT_ID --block BLOCK_ID
+klac block edit --id OBJECT_ID --block BLOCK_ID --operation insertAfter --text '會議摘要' --key insert-summary
+klac block edit --id OBJECT_ID --block BLOCK_ID --operation replace --expected-text '原文' --text '修訂文字' --key revise-paragraph
+```
+
+`insertAfter` returns the newly created sibling. `append` adds text to the selected text block. `replace` requires the exact text from your read, including whitespace and newlines. When the API returns `block_conflict`, read the block again and submit the revised operation with a new key.

@@ -22,14 +22,16 @@ type querySort struct {
 	Direction  string `json:"direction"`
 }
 type objectQuery struct {
-	CollectionID string        `json:"collectionId,omitempty"`
-	Kind         string        `json:"kind,omitempty"`
-	Filters      []queryFilter `json:"filters,omitempty"`
-	Sort         []querySort   `json:"sort,omitempty"`
+	TitleContains string        `json:"titleContains,omitempty"`
+	CollectionID  string        `json:"collectionId,omitempty"`
+	Kind          string        `json:"kind,omitempty"`
+	Filters       []queryFilter `json:"filters,omitempty"`
+	Sort          []querySort   `json:"sort,omitempty"`
 }
 type pageOptions struct {
-	Limit  *int `json:"limit,omitempty"`
-	Offset int  `json:"offset,omitempty"`
+	TitleFilter string `json:"titleFilter,omitempty"`
+	Limit       *int   `json:"limit,omitempty"`
+	Offset      int    `json:"offset,omitempty"`
 }
 type queryRequest struct {
 	Query *objectQuery `json:"query"`
@@ -102,6 +104,9 @@ func compileQuery(ctx context.Context, tx *sql.Tx, workspace string, q *objectQu
 	p := queryPlan{args: []any{workspace}, where: []string{"o.workspace_id=$1"}}
 	if q == nil || len(q.Filters) > 32 || len(q.Sort) > 8 || len(columns) > 128 {
 		return p, invalidQuery("Provide a query with at most 32 filters, 8 sorts and 128 columns")
+	}
+	if q.TitleContains != "" {
+		p.where = append(p.where, "strpos(lower(o.title), lower("+p.bind(q.TitleContains)+"::text)) > 0")
 	}
 	if q.Kind != "" {
 		switch q.Kind {
@@ -227,6 +232,9 @@ func runObjectQuery(ctx context.Context, tx *sql.Tx, workspace string, q *object
 	p, err := compileQuery(ctx, tx, workspace, q, nil)
 	if err != nil {
 		return out, err
+	}
+	if page.TitleFilter != "" {
+		p.where = append(p.where, "strpos(lower(o.title), lower("+p.bind(page.TitleFilter)+"::text)) > 0")
 	}
 	// Select and order only IDs before expanding reference values for this page.
 	pageIDs := "SELECT o.id FROM objects o WHERE " + strings.Join(p.where, " AND ") + " ORDER BY " + strings.Join(p.order, ",") + " LIMIT " + p.bind(n+1) + " OFFSET " + p.bind(page.Offset)

@@ -2,7 +2,7 @@
 
 Klac 是供個人和 AI agent 共用的知識庫。使用者可以直接存下一份 PDF、一頁筆記或一筆聯絡人資料，之後再加上屬性、集合、引用與檢視。每個 Object 都能附上可離線編輯的正文。
 
-目前 Web 與 agent CLI 可建立物件、自訂欄位、設定引用、管理多個集合，並儲存與重新執行檢視。Web 使用 React、TypeScript 與 Bun，公開 API 使用 Go 與 PostgreSQL。第 3 階段加入 Lexical 與 Yjs 正文編輯並在 iPad 上試用，第 4 階段加入檔案與搜尋，第 5 階段整合 Electron 桌面及 Capacitor 手機與 iPad。Agent 透過 CLI 使用與圖形端相同的公開 API。
+目前 Web 與 agent CLI 可建立物件、自訂欄位、設定引用、管理多個集合，並儲存與重新執行檢視。Web 使用 React、TypeScript 與 Bun，公開 API 使用 Go 與 PostgreSQL。正文採用 Lexical 和 Yjs，支援巢狀 block、表格、內嵌檢視以及離線合併。第 4 階段加入檔案與搜尋，第 5 階段整合 Electron 桌面及 Capacitor 手機與 iPad。Agent 透過 CLI 使用與圖形端相同的公開 API。
 
 - [系統架構](ARCHITECTURE.md) 說明資料模型、同步、搜尋、檔案與擴充方式。
 - [介面設計](DESIGN.md) 記錄 Web 與原生客戶端共用的極簡設計方向。
@@ -31,10 +31,10 @@ export KLAC_DATABASE_URL="postgres://klac:${KLAC_POSTGRES_PASSWORD}@127.0.0.1:54
 go run ./backend migrate
 go run ./backend provision -workspace demo -actor me -kind user -role writer
 go run ./backend provision -workspace demo -actor assistant -kind agent -role writer
-go run ./backend serve
+KLAC_DOCUMENT_HELPER="$PWD/cli/document.ts" go run ./backend serve
 ```
 
-兩次 provision 分別輸出使用者和 agent 的憑證。API 預設在 `127.0.0.1:8080` 監聽。在另一個終端從 repo 根目錄啟動 Web，使用 `demo` 和使用者 token 連線。CLI 使用 agent token，操作方式見 [CLI 說明](cli/README.md)。
+共編 API 會呼叫 Bun 的 Yjs helper，先在 repo 根目錄執行 `bun install --frozen-lockfile`。兩次 provision 分別輸出使用者和 agent 的憑證。API 預設在 `127.0.0.1:8080` 監聽。在另一個終端從 repo 根目錄啟動 Web，使用 `demo` 和使用者 token 連線。CLI 使用 agent token，操作方式見 [CLI 說明](cli/README.md)。
 
 ```sh
 bun install --frozen-lockfile

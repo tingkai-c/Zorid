@@ -1,4 +1,4 @@
-import type { Browser } from "playwright";
+import type { Browser, BrowserContextOptions, Page } from "playwright";
 
 function requireEnv(name: string) {
   const value = process.env[name];
@@ -33,11 +33,14 @@ export function cli<T = TestObject>(...args: string[]): T {
   return JSON.parse(proc.stdout.toString());
 }
 
-export async function openObject(browser: Browser, object: TestObject) {
+export async function openObject(browser: Browser, object: TestObject, options?: BrowserContextOptions) {
+  return openObjectInPage(await browser.newPage(options), object);
+}
+
+export async function openObjectInPage(page: Page, object: TestObject) {
   const url = new URL(baseUrl);
   url.searchParams.set("workspace", workspace);
   url.searchParams.set("object", object.id);
-  const page = await browser.newPage();
   page.setDefaultTimeout(10_000);
   await page.goto(url.toString());
   await page.getByLabel("存取權杖").fill(userToken);

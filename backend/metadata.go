@@ -13,17 +13,18 @@ import (
 
 type detailedObject struct {
 	object
-	Kind        string          `json:"kind"`
-	Properties  json.RawMessage `json:"properties"`
-	Columns     []string        `json:"columns"`
-	Collections []string        `json:"collections"`
+	Kind             string          `json:"kind"`
+	Properties       json.RawMessage `json:"properties"`
+	Columns          []string        `json:"columns"`
+	Collections      []string        `json:"collections"`
+	PropertyVersions json.RawMessage `json:"propertyVersions"`
 }
 
-const detailFields = "o.id, o.workspace_id, o.title, o.version, o.kind, o.properties, o.columns, o.collections"
+const detailFields = "o.id, o.workspace_id, o.title, o.version, o.kind, o.properties, o.columns, o.collections, o.property_versions"
 
 func scanDetailed(row scanner) (detailedObject, error) {
 	var o detailedObject
-	err := row.Scan(&o.ID, &o.WorkspaceID, &o.Title, &o.Version, &o.Kind, &o.Properties, pq.Array(&o.Columns), pq.Array(&o.Collections))
+	err := row.Scan(&o.ID, &o.WorkspaceID, &o.Title, &o.Version, &o.Kind, &o.Properties, pq.Array(&o.Columns), pq.Array(&o.Collections), &o.PropertyVersions)
 	return o, err
 }
 
@@ -57,8 +58,8 @@ func createObject(r *http.Request, tx *sql.Tx, actor string, raw json.RawMessage
 	if in.Kind == "" {
 		in.Kind = "document"
 	}
-	if in.Kind != "document" && in.Kind != "collection" {
-		return nil, fail(400, "invalid_kind", "Expected document or collection")
+	if in.Kind != "document" && in.Kind != "collection" && in.Kind != "file" {
+		return nil, fail(400, "invalid_kind", "Expected document, file or collection")
 	}
 	ws := r.PathValue("workspace")
 	var id string
@@ -132,18 +133,22 @@ func patchObject(r *http.Request, tx *sql.Tx, actor string, raw json.RawMessage)
 			return nil, err
 		}
 	}
-	seenFields := make(map[string]bool, len(in.Properties))
+	fieldVersions := make(map[string]int64, len(in.Properties))
 	for field, val := range in.Properties {
 		field = strings.ToLower(field)
-		if seenFields[field] {
+		if _, seen := fieldVersions[field]; seen {
 			return nil, invalidField(field, "duplicate property ID")
 		}
-		seenFields[field] = true
+		fieldVersions[field] = version + 1
 		if err := writeValue(ctx, tx, ws, id, field, val); err != nil {
 			return nil, err
 		}
 	}
-	if _, err = tx.ExecContext(ctx, "UPDATE objects SET title=coalesce($3,title),version=version+1 WHERE workspace_id=$1 AND id=$2", ws, id, in.Title); err != nil {
+	revisions, err := json.Marshal(fieldVersions)
+	if err != nil {
+		return nil, err
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE objects SET title=coalesce($3,title),version=version+1,property_versions=property_versions || $4::jsonb WHERE workspace_id=$1 AND id=$2", ws, id, in.Title, string(revisions)); err != nil {
 		return nil, err
 	}
 	return readDetailed(ctx, tx, ws, id)

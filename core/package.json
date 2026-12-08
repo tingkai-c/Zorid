@@ -3,6 +3,20 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "exports": "./src/index.ts",
-  "scripts": { "test": "bun test" }
+  "exports": {
+    ".": "./src/index.ts",
+    "./body": "./src/body.ts",
+    "./inline-view": "./src/inline-view.ts"
+  },
+  "scripts": {
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@lexical/list": "0.54.0",
+    "@lexical/rich-text": "0.54.0",
+    "lexical": "0.54.0",
+    "@lexical/code": "0.54.0",
+    "@lexical/table": "0.54.0",
+    "@lexical/extension": "0.54.0"
+  }
 }

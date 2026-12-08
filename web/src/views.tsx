@@ -79,6 +79,7 @@ export function QueryEditor({
             <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
               <option value="">全部</option>
               <option value="document">文件</option>
+              <option value="file">檔案</option>
               <option value="collection">集合</option>
               <option value="view">檢視</option>
             </select>

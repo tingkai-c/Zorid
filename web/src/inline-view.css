@@ -1,0 +1,115 @@
+.inline-view-block {
+  margin: 24px 0;
+  white-space: normal;
+}
+.inline-database {
+  font-size: 0.9rem;
+  color: #363632;
+}
+.inline-view-tools,
+.inline-view-tools [role="tablist"],
+.inline-view-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.inline-view-tools {
+  padding-bottom: 7px;
+  border-bottom: 1px solid #e8e8e5;
+}
+.inline-view-actions {
+  margin-left: auto;
+}
+.inline-database button {
+  min-height: 30px;
+  background: transparent;
+  border: 0;
+  color: #6c6b64;
+  border-radius: 5px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.inline-database button:hover:enabled,
+.inline-view-tools button[aria-selected="true"] {
+  background: #f1f1ee;
+  color: #272722;
+}
+.inline-database table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+}
+.inline-database th,
+.inline-database td {
+  border: 1px solid #ededeb;
+  border-left: 0;
+  padding: 7px 10px;
+}
+.inline-database th {
+  color: #77766f;
+  background: white;
+}
+.inline-database .result-tools {
+  display: none;
+}
+.inline-database .table-wrap {
+  margin: 0;
+}
+.inline-view-picker {
+  padding: 10px;
+  border: 1px solid #e2e2de;
+  margin: 8px 0;
+  border-radius: 6px;
+}
+.inline-view-picker label {
+  max-width: 360px;
+  margin-bottom: 6px;
+}
+.inline-database {
+  font-family: var(--ui-font, system-ui, sans-serif);
+}
+.inline-database .inline-group th {
+  border: 0;
+  padding: 10px 4px 5px;
+}
+.inline-group span {
+  display: inline-block;
+  background: #e9eee7;
+  color: #46604c;
+  border-radius: 4px;
+  font-weight: 550;
+  padding: 1px 6px;
+}
+.inline-database > label {
+  max-width: 320px;
+  margin: 8px 0;
+}
+.inline-database {
+  position: relative;
+}
+.inline-settings {
+  position: absolute;
+  right: 0;
+  top: 36px;
+  z-index: 6;
+  width: min(310px, 100%);
+  background: white;
+  border: 1px solid #dfdfdc;
+  border-radius: 9px;
+  box-shadow: 0 8px 32px #2525201a;
+  padding: 12px;
+}
+.inline-settings .pager {
+  margin: 0 0 8px;
+  justify-content: flex-start;
+}
+.inline-settings .pager label {
+  margin: 0;
+}
+.inline-settings .pager input {
+  width: 4rem;
+}
+.inline-settings [data-inline-actions-for] {
+  border-top: 1px solid #eeefec;
+}

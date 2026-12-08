@@ -47,3 +47,21 @@ Paths below are relative to `/v1/workspaces/{workspace}`. All writes require an 
 | PATCH /objects/{collection ID} | `{"version":1,"columns":["<field UUID>"]}` | Updated ordered columns |
 
 Text, number, boolean, ISO calendar date (`YYYY-MM-DD`), and reference fields accept a single typed value or an array according to `multiple`. Null clears a field. Reference values contain Object IDs in the same workspace. Patches merge the provided property keys and replace any supplied columns or collections array. The server validates and applies the entire patch atomically, advancing the Object version once.
+
+## Object body synchronization
+
+Run `bun install` at the repository root before serving body routes. The Go process runs the workspace's Bun helper to validate Yjs updates, create checkpoints and apply block operations to the same body format as the browser. By default it resolves `cli/document.ts` from the repository root or `backend/`. Set `KLAC_DOCUMENT_HELPER` to the helper's absolute path when running from another directory. Set `KLAC_BUN_BINARY` to select a Bun executable outside the process's PATH.
+
+These paths are relative to `/v1/workspaces/{workspace}/objects/{id}/document`. Readers can fetch document bodies and blocks. Writers can also submit updates and block edits.
+
+| Operation | Request | Response |
+| --- | --- | --- |
+| GET / | Optional query parameter `after`, default 0 | `{id, through, checkpoint?, updates: [{sequence, update}]}` |
+| POST /updates | `{update}` | `{id, sequence}` |
+| GET /blocks | | `{id, sequence, items: [{id, type, text, depth}]}` in document order |
+| GET /blocks/{block} | | `{id, sequence, block: {id, type, text}}` |
+| POST /blocks/{block} | `{operation, text, expectedText?}` | `{id, sequence, block: {id, type, text}}` |
+
+Use the document URL without a trailing slash. Each `update` is a standard base64-encoded Yjs V1 binary payload. Apply a checkpoint first when present, followed by the returned updates. Commit `through` locally only after persisting those bytes. A fresh document starts at 0. Updates, checkpoints and receipts commit atomically in PostgreSQL. Clients can retry the same request with its original idempotency key. Sending identical update bytes for the same document also reuses the previous sequence. Every 32 committed updates, the service checkpoints the encoded updates, including any waiting on dependencies. The log retains the prior updates for deduplication and history.
+
+Block operations support `append`, `replace` and `insertAfter`. The service compares provided `expectedText` with the latest block text under the document lock. `replace` always requires this condition, and a mismatch returns `409 block_conflict`. For `insertAfter` the response describes the new sibling. The operation receipt records the authenticated actor, document and resulting sequence.

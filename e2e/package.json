@@ -3,12 +3,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "bun run object-roundtrip.ts && bun run knowledge-roundtrip.ts && bun run interaction-audit.ts && bun run view-editor.ts && bun run metadata-editor.ts",
+    "test": "bun run object-roundtrip.ts && bun run knowledge-roundtrip.ts && bun run interaction-audit.ts && bun run view-editor.ts && bun run metadata-editor.ts && bun run block-editor.ts && bun run collaboration.ts && bun run workspace-layout.ts && bun run offline-properties.ts && bun run inline-view.ts",
     "test:objects": "bun run object-roundtrip.ts",
     "test:knowledge": "bun run knowledge-roundtrip.ts",
     "test:interactions": "bun run interaction-audit.ts",
     "test:view-editor": "bun run view-editor.ts",
-    "test:metadata-editor": "bun run metadata-editor.ts"
+    "test:metadata-editor": "bun run metadata-editor.ts",
+    "test:block-editor": "bun run block-editor.ts",
+    "test:collaboration": "bun run collaboration.ts",
+    "test:workspace-layout": "bun run workspace-layout.ts",
+    "test:offline-properties": "bun run offline-properties.ts",
+    "test:inline-view": "bun run inline-view.ts"
   },
   "devDependencies": {
     "playwright": "1.58.2"

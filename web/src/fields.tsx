@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   operationKey,
   type PropertyDefinition,
+  type Session,
   type ValueType,
   type WorkspaceApi,
   type WorkspaceObject,
@@ -9,6 +10,7 @@ import {
 
 import { ObjectPicker } from "./results";
 import { ValueText } from "./value-text";
+import { queuePropertyEdit, resolvePropertyEdit, watchPropertyQueue, type PropertyEdit } from "./sync/property-queue";
 
 export const types: Record<ValueType, string> = {
   text: "文字",
@@ -206,14 +208,16 @@ export function scalar(text: string, type: ValueType) {
 }
 function FieldEditor({
   api,
+  session,
   field,
   item,
-  update,
+  pending,
 }: {
   api: WorkspaceApi;
+  session: Session;
   field: PropertyDefinition;
   item: WorkspaceObject;
-  update: (item: WorkspaceObject) => void;
+  pending?: PropertyEdit;
 }) {
   const op = useAction();
   const value = item.properties?.[field.id];
@@ -229,14 +233,45 @@ function FieldEditor({
             .filter(Boolean)
             .map((t) => scalar(t, field.valueType))
         : scalar(draft, field.valueType);
-    const patch = { version: item.version, properties: { [field.id]: v } };
-    update(await api.patch(item.id, patch, op.key(["field", item.id, patch])));
+    await queuePropertyEdit(session, item, field.id, v);
+  }
+  if (pending) {
+    const pendingValue = (value: PropertyEdit["value"]) =>
+      value == null ? "（清除值）" : <ValueText api={api} field={field} value={value} />;
+    return (
+      <div className="subform">
+        {pending.conflict ? (
+          <>
+            <p role="alert" className="error">此欄位已在其他裝置修改。</p>
+            <dl>
+              <div><dt>本機值</dt><dd>{pendingValue(pending.value)}</dd></div>
+              <div><dt>伺服器值</dt><dd>{pendingValue(pending.conflict.value)}</dd></div>
+            </dl>
+          </>
+        ) : pending.error ? (
+          <p role="alert" className="error">{pending.error}</p>
+        ) : (
+          <p role="status">欄位修改已保留，等待同步。 <span>{pendingValue(pending.value)}</span></p>
+        )}
+        {(pending.conflict || pending.error) && (
+          <div className="actions">
+            <button disabled={op.busy} onClick={() => void op.run(
+              () => resolvePropertyEdit(session, item.id, pending.id, true),
+            )}>{pending.conflict ? "保留本機值並同步" : "重試同步"}</button>
+            <button className="secondary" disabled={op.busy} onClick={() => void op.run(
+              () => resolvePropertyEdit(session, item.id, pending.id, false),
+            )}>{pending.conflict ? "採用伺服器值" : "捨棄本機修改"}</button>
+          </div>
+        )}
+        {op.feedback}
+      </div>
+    );
   }
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        void op.run(() => save(false), "已儲存欄位值。");
+        void op.run(() => save(false));
       }}
     >
       {field.valueType === "reference" ? (
@@ -305,6 +340,7 @@ function FieldEditor({
 }
 export function ObjectFields({
   api,
+  session,
   fields,
   item,
   update,
@@ -312,6 +348,7 @@ export function ObjectFields({
   open,
 }: {
   api: WorkspaceApi;
+  session: Session;
   fields: PropertyDefinition[];
   item: WorkspaceObject;
   update: (o: WorkspaceObject) => void;
@@ -319,10 +356,45 @@ export function ObjectFields({
   open: (o: WorkspaceObject) => void;
 }) {
   const [selected, setSelected] = useState("");
+  const [edits, setEdits] = useState<PropertyEdit[]>([]);
+  const [queueError, setQueueError] = useState("");
+  const updateItem = useRef(update);
+  updateItem.current = update;
+  useEffect(() => {
+    let active = true;
+    let stop: (() => void) | undefined;
+    void watchPropertyQueue(session, item.id, ({ edits, item }) => {
+      if (!active) return;
+      setEdits(edits);
+      if (item) updateItem.current(item);
+    }).then((unsubscribe) => {
+      if (active) stop = unsubscribe;
+      else unsubscribe();
+    }).catch((error) => {
+      if (active) setQueueError(error instanceof Error ? error.message : "無法取得本機欄位修改。");
+    });
+    return () => {
+      active = false;
+      stop?.();
+    };
+  }, [session, item.id]);
   const field = fields.find((f) => f.id === selected);
   return (
     <section className="panel" aria-label="物件屬性">
       <h2>屬性</h2>
+      {queueError && <p role="alert" className="error">{queueError}</p>}
+      {edits.length > 0 && (
+        <ul className="property-queue" aria-label="待同步的欄位">
+          {edits.map((edit) => (
+            <li key={edit.id}>
+              <button type="button" className="secondary" onClick={() => setSelected(edit.fieldId)}>
+                {fields.find((field) => field.id === edit.fieldId)?.name ?? edit.fieldId}
+                {" · "}{edit.conflict ? "有衝突" : edit.error ? "同步失敗" : "待同步"}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <dl>
         {fields
           .filter((f) => item.properties?.[f.id] != null)
@@ -354,8 +426,9 @@ export function ObjectFields({
       </details>
       {field && (
         <FieldEditor
-          key={JSON.stringify([item.id, field.id, item.properties?.[field.id]])}
-          {...{ api, field, item, update }}
+          key={JSON.stringify([item.id, field.id, item.propertyVersions?.[field.id]])}
+          {...{ api, session, field, item }}
+          pending={edits.find((edit) => edit.fieldId === field.id)}
         />
       )}
     </section>

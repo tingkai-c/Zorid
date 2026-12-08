@@ -23,6 +23,7 @@ try {
   const otherClass = field("班級", "text");
   let lin = object("小林");
   const person = await openObject(browser, lin);
+  await person.getByText("物件屬性", { exact: true }).click();
   await person.getByText("建立新欄位", { exact: true }).click();
   await person.getByLabel("欄位名稱", { exact: true }).fill("班級");
   const [defined] = await Promise.all([
@@ -107,6 +108,7 @@ try {
   await viewPage.setViewportSize({ width: 390, height: 844 });
   assert.ok(await viewPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     "The saved View overflows the mobile viewport");
+  await viewPage.getByRole("button", { name: "展開物件側欄", exact: true }).click();
   const mobileNav = await viewPage.getByRole("navigation", { name: "工作空間導覽" }).getByRole("button").evaluateAll(buttons =>
     buttons.map(button => {
       const rect = button.getBoundingClientRect();
@@ -115,6 +117,7 @@ try {
   );
   assert.equal(mobileNav.length, 6);
   for (const button of mobileNav) assert.ok(button.visible, `Mobile navigation clips ${button.title}`);
+  await viewPage.getByRole("button", { name: "收合物件側欄", exact: true }).click();
   if (process.env.KLAC_MOBILE_SCREENSHOT) {
     await viewPage.screenshot({ path: process.env.KLAC_MOBILE_SCREENSHOT });
   }

@@ -1,0 +1,137 @@
+import { $createCodeNode } from "@lexical/code";
+import { $createHorizontalRuleNode } from "@lexical/extension";
+import { $createListItemNode, $createListNode } from "@lexical/list";
+import { $createInlineViewNode } from "@klac/core/inline-view";
+import { $createHeadingNode, $createQuoteNode } from "@lexical/rich-text";
+import { $createTableNodeWithDimensions, $isTableCellNode } from "@lexical/table";
+import {
+  LexicalTypeaheadMenuPlugin,
+  MenuOption,
+  type TriggerFn,
+} from "@lexical/react/LexicalTypeaheadMenuPlugin";
+import { $createBodyParagraph, $getBlockId, $preserveAdjacentListBlocks, $setBlockId } from "@klac/core/body";
+import {
+  $addUpdateTag,
+  $getSelection,
+  $isElementNode,
+  $isParagraphNode,
+  $isRangeSelection,
+  HISTORY_PUSH_TAG,
+  type LexicalNode,
+} from "lexical";
+import { createPortal } from "react-dom";
+import { useState } from "react";
+
+function createList(type: "bullet" | "number" | "check") {
+  return $createListNode(type).append($createListItemNode(type === "check" ? false : undefined));
+}
+
+class BlockOption extends MenuOption {
+  constructor(
+    readonly label: string,
+    readonly glyph: string,
+    readonly keywords: string,
+    readonly create: () => LexicalNode,
+    readonly topLevelOnly = false,
+  ) {
+    super(label);
+  }
+}
+
+const blocks = [
+  new BlockOption("段落", "¶", "p paragraph text", $createBodyParagraph),
+  new BlockOption("大標題", "H1", "h1 heading heading1", () => $createHeadingNode("h1")),
+  new BlockOption("中標題", "H2", "h2 heading heading2", () => $createHeadingNode("h2")),
+  new BlockOption("小標題", "H3", "h3 heading heading3", () => $createHeadingNode("h3")),
+  new BlockOption("項目清單", "•", "unordered bullet list", () => createList("bullet")),
+  new BlockOption("編號清單", "1.", "ordered numbered list", () => createList("number")),
+  new BlockOption("待辦清單", "☑", "check checklist todo list", () => createList("check")),
+  new BlockOption("引用", "❝", "blockquote quote", $createQuoteNode),
+  new BlockOption("程式碼", "</>", "code", $createCodeNode),
+  new BlockOption("分隔線", "―", "hr rule divider", $createHorizontalRuleNode),
+  new BlockOption("表格", "▦", "table grid", () => $createTableNodeWithDimensions(2, 2, { rows: true, columns: false }), true),
+  new BlockOption("內嵌檢視", "▤", "view database inline", $createInlineViewNode, true),
+];
+
+function $currentParagraph() {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection) || !selection.isCollapsed()) return null;
+  const node = selection.anchor.getNode();
+  const paragraph = $isParagraphNode(node) ? node : node.getParent();
+  return $isParagraphNode(paragraph) ? paragraph : null;
+}
+
+const matchSlash: TriggerFn = (text, editor) => {
+  if (editor.isComposing() || !/^\/[\p{L}\p{N} -]*$/u.test(text)) return null;
+  if ($currentParagraph()?.getTextContent() !== text) return null;
+  return { leadOffset: 0, matchingString: text.slice(1), replaceableString: text };
+};
+
+export function BodySlashMenu() {
+  const [query, setQuery] = useState<string | null>(null);
+  const options = query === null ? [] : blocks.filter(option =>
+    (option.label + " " + option.keywords).toLowerCase().includes(query.toLowerCase()),
+  );
+
+  return (
+    <LexicalTypeaheadMenuPlugin
+      anchorClassName="body-slash-anchor"
+      triggerFn={matchSlash}
+      options={options}
+      onQueryChange={setQuery}
+      onSelectOption={(option, queryNode, closeMenu) => {
+        const paragraph = queryNode?.getParent() ?? $currentParagraph();
+        if (!$isParagraphNode(paragraph)) {
+          closeMenu();
+          return;
+        }
+        if (option.topLevelOnly && $isTableCellNode(paragraph.getParent())) {
+          closeMenu();
+          return;
+        }
+
+        $addUpdateTag(HISTORY_PUSH_TAG);
+        const block = option.create();
+        const id = $getBlockId(paragraph);
+        if (id) $setBlockId(block, id);
+        paragraph.replace(block);
+        $preserveAdjacentListBlocks(block);
+        if (option.topLevelOnly || !$isElementNode(block)) {
+          const next = $createBodyParagraph();
+          block.insertAfter(next);
+          if (option.glyph === "▦" && $isElementNode(block)) {
+            block.selectStart();
+          } else {
+            next.selectStart();
+          }
+        } else {
+          block.selectStart();
+        }
+        closeMenu();
+      }}
+      menuRenderFn={(anchor, { selectedIndex, selectOptionAndCleanUp, setHighlightedIndex }) => {
+        if (!anchor.current || options.length === 0) return null;
+        return createPortal(
+          <ul className="body-slash-menu" role="listbox" aria-label="插入區塊">
+            {options.map((option, index) => (
+              <li
+                aria-selected={selectedIndex === index}
+                id={`typeahead-item-${index}`}
+                key={option.key}
+                ref={option.setRefElement}
+                role="option"
+                onMouseDown={event => event.preventDefault()}
+                onMouseEnter={() => setHighlightedIndex(index)}
+                onClick={() => selectOptionAndCleanUp(option)}
+              >
+                <span className="body-slash-glyph" aria-hidden="true">{option.glyph}</span>
+                {option.label}
+              </li>
+            ))}
+          </ul>,
+          anchor.current,
+        );
+      }}
+    />
+  );
+}

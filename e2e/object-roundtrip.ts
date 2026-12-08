@@ -15,7 +15,7 @@ try {
 
   const webTitle = "小林 · Web 存檔";
   await page.getByLabel("標題").fill(webTitle);
-  await page.getByRole("button", { name: "儲存標題" }).click();
+  await page.getByLabel("標題").press("Enter");
   await page.getByText("已儲存。", { exact: true }).waitFor();
   const observed = cli("object", "get", "--id", created.id);
   assert.equal(observed.id, created.id);
@@ -26,9 +26,9 @@ try {
   const updated = cli("object", "update", "--id", created.id, "--title", agentTitle,
     "--version", String(observed.version), "--key", crypto.randomUUID());
   assert.equal(updated.version, observed.version + 1);
-  await page.getByRole("button", { name: "載入最新版本" }).click();
+  await page.reload();
   await page.getByRole("heading", { name: agentTitle, exact: true }).waitFor();
-  assert.equal(await page.getByLabel("標題").inputValue(), agentTitle);
+  assert.equal(await page.getByLabel("標題").innerText(), agentTitle);
   assert.equal(new URL(page.url()).searchParams.get("object"), created.id);
   console.log(`PASS: agent CLI → Web → CLI → Web · object=${created.id} version=${updated.version}`);
 } finally {

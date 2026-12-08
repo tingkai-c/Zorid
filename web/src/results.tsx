@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ObjectPage, PropertyDefinition, Query, WorkspaceApi, WorkspaceObject } from "@klac/core";
+import { createPortal } from "react-dom";
 import { ValueText } from "./value-text";
 
 export function ObjectPicker({
@@ -84,6 +85,10 @@ export function Results({
   open,
   remove,
   layout = "table",
+  compact = false,
+  pagerHost,
+  groupBy = "",
+  titleFilter = "",
 }: {
   api: WorkspaceApi;
   criteria: Query;
@@ -95,6 +100,10 @@ export function Results({
   open: (o: WorkspaceObject) => void;
   remove?: (o: WorkspaceObject) => void;
   layout?: "table" | "list";
+  compact?: boolean;
+  pagerHost?: HTMLElement | null;
+  groupBy?: string;
+  titleFilter?: string;
 }) {
   const [limit, setLimit] = useState(25);
   const [offset, setOffset] = useState(0);
@@ -107,7 +116,7 @@ export function Results({
     setError("");
     setPage(undefined);
     const request = viewId
-      ? api.runView(viewId, limit, offset, ac.signal)
+      ? api.runView(viewId, limit, offset, ac.signal, titleFilter)
       : api.query(JSON.parse(encoded), limit, offset, ac.signal);
     request
       .then((p) => {
@@ -117,7 +126,13 @@ export function Results({
         if (!ac.signal.aborted) setError(e.message);
       });
     return () => ac.abort();
-  }, [api, viewId, encoded, limit, offset, refresh, cycle]);
+  }, [api, viewId, encoded, limit, offset, refresh, cycle, titleFilter]);
+  const groups = new Map<string, WorkspaceObject[]>();
+  for (const item of page?.items ?? []) {
+    const label = groupBy ? String(item.properties?.[groupBy] ?? "未設定") : "";
+    if (!groups.has(label)) groups.set(label, []);
+    groups.get(label)!.push(item);
+  }
   function link(o: WorkspaceObject) {
     return (
       <a
@@ -133,6 +148,42 @@ export function Results({
       </a>
     );
   }
+  const pager = (
+    <div className="pager">
+      <label>
+        每頁筆數
+        <input
+          type="number"
+          min="1"
+          max="100"
+          value={limit}
+          onChange={(e) => {
+            const n = Number(e.target.value);
+            if (Number.isInteger(n) && n >= 1 && n <= 100) {
+              setOffset(0);
+              setLimit(n);
+            }
+          }}
+        />
+      </label>
+      <button
+        type="button"
+        className="secondary"
+        disabled={!offset}
+        onClick={() => setOffset(Math.max(0, offset - limit))}
+      >
+        上一頁
+      </button>
+      <button
+        type="button"
+        className="secondary"
+        disabled={page?.nextOffset == null}
+        onClick={() => setOffset(page!.nextOffset!)}
+      >
+        下一頁
+      </button>
+    </div>
+  );
   return (
     <div className="results">
       <div className="result-tools">
@@ -182,35 +233,44 @@ export function Results({
                     {remove && <th scope="col">成員操作</th>}
                   </tr>
                 </thead>
-                <tbody>
-                  {page.items.map((o) => (
-                    <tr key={o.id} data-object-id={o.id}>
-                      <td>{link(o)}</td>
-                      {columns.map((id) => (
-                        <td key={id}>
-                          <ValueText
-                            open={open}
-                            api={api}
-                            field={fields.find((f) => f.id === id)}
-                            value={o.properties?.[id]}
-                          />
-                        </td>
-                      ))}
-                      {remove && (
-                        <td>
-                          <button
-                            type="button"
-                            className="secondary"
-                            aria-label={"移除 " + o.title}
-                            onClick={() => remove(o)}
-                          >
-                            移除
-                          </button>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
+                {[...groups].map(([group, items]) => (
+                  <tbody key={group}>
+                    {groupBy && (
+                      <tr className="inline-group">
+                        <th scope="rowgroup" colSpan={1 + columns.length}>
+                          <span>{group}</span>
+                        </th>
+                      </tr>
+                    )}
+                    {items.map((o) => (
+                      <tr key={o.id} data-object-id={o.id}>
+                        <td>{link(o)}</td>
+                        {columns.map((id) => (
+                          <td key={id}>
+                            <ValueText
+                              open={open}
+                              api={api}
+                              field={fields.find((f) => f.id === id)}
+                              value={o.properties?.[id]}
+                            />
+                          </td>
+                        ))}
+                        {remove && (
+                          <td>
+                            <button
+                              type="button"
+                              className="secondary"
+                              aria-label={"移除 " + o.title}
+                              onClick={() => remove(o)}
+                            >
+                              移除
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                ))}
               </table>
             </div>
           )}
@@ -219,40 +279,7 @@ export function Results({
           )}
         </>
       )}
-      <div className="pager">
-        <label>
-          每頁筆數
-          <input
-            type="number"
-            min="1"
-            max="100"
-            value={limit}
-            onChange={(e) => {
-              const n = Number(e.target.value);
-              if (Number.isInteger(n) && n >= 1 && n <= 100) {
-                setOffset(0);
-                setLimit(n);
-              }
-            }}
-          />
-        </label>
-        <button
-          type="button"
-          className="secondary"
-          disabled={!offset}
-          onClick={() => setOffset(Math.max(0, offset - limit))}
-        >
-          上一頁
-        </button>
-        <button
-          type="button"
-          className="secondary"
-          disabled={page?.nextOffset == null}
-          onClick={() => setOffset(page!.nextOffset!)}
-        >
-          下一頁
-        </button>
-      </div>
+      {compact ? pagerHost && createPortal(pager, pagerHost) : pager}
     </div>
   );
 }

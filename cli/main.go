@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const usage = `klac object create --title TITLE [--kind document|collection] --key KEY
+const usage = `klac object create --title TITLE [--kind document|file|collection] --key KEY
 klac object get --id ID
 klac object update --id ID --version N --key KEY [--title TITLE] [--properties JSON] [--collections JSON] [--columns JSON]
 klac property list
@@ -26,6 +26,9 @@ klac view create --title TITLE --query QUERY [--layout list|table] [--columns JS
 klac view get --id ID
 klac view update --id ID --title TITLE --query QUERY [--layout list|table] [--columns JSON] --version N --key KEY
 klac view run --id ID [--limit N] [--offset N]
+klac block list --object OBJECT_ID
+klac block get --id OBJECT_ID --block BLOCK_ID
+klac block edit --id OBJECT_ID --block BLOCK_ID --operation replace|append|insertAfter --text TEXT [--expected-text OLD_TEXT] --key KEY
 
 Set KLAC_API_URL to the API base URL, KLAC_WORKSPACE to the workspace ID,
 and KLAC_TOKEN to the actor's bearer token. --workspace overrides KLAC_WORKSPACE.

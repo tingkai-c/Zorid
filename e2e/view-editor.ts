@@ -26,7 +26,8 @@ const browser = await chromium.launch();
 try {
   const page = await openObject(browser, samples[0]);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await button("查詢與檢視").click();
+  const destination = (name: string) => page.getByRole("navigation", { name: "工作空間導覽" }).getByRole("button", { name, exact: true });
+  await destination("查詢與檢視").click();
   const editor = page.getByRole("region", { name: "查詢設定" });
   const editButton = (name: string) => editor.getByRole("button", { name, exact: true });
 
@@ -66,7 +67,7 @@ try {
   const table = page.getByRole("table", { name: "查詢結果" });
   await verifyRows(table, [samples[2], samples[1]]);
   async function reopen() {
-    await button("依 ID 開啟").click();
+    await destination("依 ID 開啟").click();
     await page.getByLabel("Object ID", { exact: true }).fill(viewId!);
     await button("開啟").click();
     await page.getByRole("heading", { name: title, exact: true }).waitFor();

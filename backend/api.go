@@ -49,6 +49,7 @@ func newAPI(db *sql.DB) http.Handler {
 	registerEndpoint(mux, db, "POST "+base+"/properties", true, 201, createProperty)
 	registerEndpoint(mux, db, "PATCH "+base+"/properties/{property}", true, 200, renameProperty)
 	registerQueryRoutes(mux, db)
+	registerDocumentRoutes(mux, db, base)
 	return mux
 }
 
@@ -65,10 +66,14 @@ func decodeInput(raw json.RawMessage, dst any) error {
 }
 
 func registerEndpoint(mux *http.ServeMux, db *sql.DB, pattern string, write bool, status int, fn endpointFunc) {
+	registerEndpointWithLimit(mux, db, pattern, write, status, 64<<10, fn)
+}
+
+func registerEndpointWithLimit(mux *http.ServeMux, db *sql.DB, pattern string, write bool, status int, bodyLimit int64, fn endpointFunc) {
 	mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+		r.Body = http.MaxBytesReader(w, r.Body, bodyLimit)
 		response, err := runEndpoint(r, db, write, fn)
 		if err != nil {
 			var p *problem
@@ -159,11 +164,15 @@ func runEndpoint(r *http.Request, db *sql.DB, write bool, fn endpointFunc) ([]by
 			if uuidPattern.MatchString(info.ID) {
 				target = info.ID
 			}
-			if strings.Contains(r.Pattern, "/objects") {
+			switch r.Pattern {
+			case "PATCH /v1/workspaces/{workspace}/objects/{id}":
 				action = "update"
-				if r.Method == "POST" {
-					action = "create"
-				}
+			case "POST /v1/workspaces/{workspace}/objects":
+				action = "create"
+			case "POST /v1/workspaces/{workspace}/objects/{id}/document/updates":
+				action = "document_update"
+			case "POST /v1/workspaces/{workspace}/objects/{id}/document/blocks/{block}":
+				action = "block_edit"
 			}
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO object_operations(workspace_id,actor_id,operation_key,request_hash,action,object_id,response) VALUES ($1,$2,$3,$4,$5,$6,$7)`, workspace, actor, key, hash[:], action, target, string(response))

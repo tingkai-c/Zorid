@@ -34,16 +34,15 @@ try {
   await title.focus();
   await page.keyboard.press("End");
   await page.keyboard.type("/");
-  assert.equal(await title.inputValue(), fixture.title + "/");
+  assert.equal(await title.innerText(), fixture.title + "/");
   assert.equal(await menu.count(), 0);
   const initialEntries = await page.evaluate(() => history.length);
   fixture.title += " · 修訂";
   await title.fill(fixture.title);
-  await buttons("儲存標題").click();
+  await title.press("Enter");
   await heading(fixture.title).waitFor();
-  await buttons("載入最新版本").click();
-  await page.getByText("已載入最新版本。", { exact: true }).waitFor();
-  assert.equal(await page.evaluate(() => history.length), initialEntries, "saving and reloading preserve navigation history");
+  await page.getByText("已儲存。", { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => history.length), initialEntries, "saving preserves navigation history");
 
   const browse = destination("所有物件");
   const create = destination("新增物件");
@@ -85,8 +84,10 @@ try {
   await search.fill("zz-no-match");
   await menu.getByRole("status").waitFor();
   await search.fill("");
+  await menu.getByRole("button", { name: "指令", exact: true }).click();
+  await search.focus();
   await page.keyboard.press("ArrowDown");
-  assert.equal(await menu.getByRole("option", { selected: true }).innerText(), "新增物件");
+  assert.match(await menu.getByRole("option", { selected: true }).innerText(), /新增物件/);
   await capture("commands");
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "hidden" });
@@ -119,6 +120,7 @@ try {
   await buttons("開啟").click();
   await heading(fixture.title).waitFor();
   assert.equal(await page.getByRole("alert").count(), 0);
+  await page.getByText("物件屬性", { exact: true }).click();
   await page.getByText("物件資訊", { exact: true }).click();
   await page.getByText(fixture.id, { exact: true }).waitFor();
 
@@ -166,15 +168,19 @@ try {
   await fits();
 
   await page.setViewportSize({ width: 375, height: 812 });
+  await buttons("展開物件側欄").click();
+  const mobileToggle = page.getByRole("button", { name: /^(展開|收合)物件側欄$/ });
   await browse.click();
   await table.waitFor();
   await fits();
   await capture("mobile");
-  await buttons("工作空間指令").click();
+  await page.keyboard.press("Control+k");
   await menu.waitFor();
   await fits();
+  await search.fill("新增集合");
   await menu.getByRole("option", { name: "新增集合" }).click();
   await heading("新增集合").waitFor();
+  if (await mobileToggle.getAttribute("aria-expanded") === "false") await mobileToggle.click();
   await buttons("離開").click();
   await page.getByLabel("存取權杖").waitFor();
   assert.equal(await nav.count(), 0);

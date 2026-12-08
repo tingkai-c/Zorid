@@ -1,0 +1,288 @@
+.workspace-shell {
+  --sidebar-surface: #f8f8f6;
+  --sidebar-hover: #ebeee8;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+.workspace-shell[data-sidebar-open="true"] {
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+}
+
+.sidebar:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  min-width: 0;
+  height: 100dvh;
+  border-inline-end: 1px solid var(--rule);
+  background: var(--sidebar-surface);
+}
+
+.sidebar-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 12px;
+}
+
+.workspace-shell .shell-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 34px;
+  min-height: 34px;
+  border: 0;
+  padding: 0;
+  color: #58615a;
+  background: transparent;
+  border-radius: 7px;
+}
+
+.workspace-shell .shell-icon:hover:enabled,
+.workspace-shell .shell-icon[aria-current="page"] {
+  background: #e5e9e2;
+  color: var(--ink);
+}
+
+.workspace-shell .sidebar-opener {
+  position: fixed;
+  z-index: 3;
+  top: 10px;
+  inset-inline-start: 10px;
+}
+
+.sidebar-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 2px 9px 18px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.sidebar-scroll > .command-trigger {
+  display: flex;
+  width: 100%;
+  min-height: 34px;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  background: transparent;
+  padding-inline: 8px;
+  margin-bottom: 12px;
+}
+
+.sidebar nav {
+  display: grid;
+  gap: 2px;
+  padding-bottom: 13px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.sidebar nav button, .sidebar-group a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  text-align: start;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: .86rem;
+  text-decoration: none;
+}
+
+.sidebar nav button:hover:enabled,
+.sidebar nav button[aria-current="page"],
+.sidebar-group a:hover,
+.sidebar-group a[aria-current="page"] {
+  background: var(--sidebar-hover);
+  color: var(--ink);
+}
+
+.sidebar svg { flex-shrink: 0; }
+
+.sidebar-group { margin-top: 19px; }
+.sidebar-group h2 {
+  margin: 0 0 4px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: .77rem;
+  font-weight: 600;
+}
+
+.sidebar-group ul { list-style: none; margin: 0; padding: 0; }
+.sidebar-group a span, .sidebar-footer span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-group .sidebar-empty {
+  padding: 3px 8px;
+  color: var(--muted);
+  font-size: .79rem;
+}
+
+.sidebar-footer {
+  min-height: 48px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 13px 8px;
+  color: var(--muted);
+  border-top: 1px solid var(--rule);
+  font-size: .8rem;
+}
+
+.panel-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-end: -6px;
+  z-index: 3;
+  width: 11px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.panel-resizer::after {
+  content: "";
+  position: absolute;
+  inset: 0 4px;
+}
+
+.panel-resizer:hover::after,
+.panel-resizer:focus-visible::after,
+.panel-resizer:active::after {
+  background: #92ad99;
+}
+
+.sidebar-scrim { display: none; }
+.workspace-content { min-width: 0; }
+.workspace-content .document-sheet {
+  width: min(100%, 940px);
+  padding-top: clamp(76px, 13vh, 144px);
+}
+
+.document-sheet .page-heading h1 {
+  font-size: clamp(1.85rem, 4.1vw, 2.85rem);
+  margin-bottom: 23px;
+}
+
+.page-heading h1 { width: 100%; }
+.inline-title {
+  display: block;
+  min-width: 1ch;
+  min-height: 1.2em;
+  cursor: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-wrap: wrap;
+  outline: none;
+  border-radius: 4px;
+}
+
+.inline-title:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 5px;
+}
+.inline-title[aria-readonly="true"] { cursor: default; }
+.object-metadata { margin-top: 30px; border-top: 1px solid var(--rule); padding-top: 8px; }
+.object-metadata > summary { color: var(--muted); }
+.title-error { margin-bottom: 12px; }
+.title-recovery { margin-bottom: 20px; }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .workspace-shell,
+  .workspace-shell[data-sidebar-open="true"] { grid-template-columns: minmax(0, 1fr); }
+  .sidebar:not([hidden]) {
+    position: fixed;
+    z-index: 3;
+    inset-inline-start: 0;
+    width: min(var(--sidebar-width), calc(100vw - 28px));
+  }
+  .workspace-content .sheet { padding-top: 62px; }
+  .sidebar-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 2;
+    border: 0;
+    border-radius: 0;
+    background: #25382e1c;
+  }
+  .sidebar-scrim:hover:enabled { background: #25382e20; }
+  .sidebar nav button,
+  .sidebar-group a,
+  .workspace-shell .shell-icon { min-height: 42px; }
+  .panel-resizer { inset-inline-end: -8px; width: 15px; }
+}
+
+.sidebar-group li {
+  display: flex;
+  min-width: 0;
+  position: relative;
+}
+
+.sidebar-group li > a { min-width: 0; }
+
+.sidebar-group li[data-drop-position]::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset-inline: 4px 2px;
+  height: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.sidebar-group li[data-drop-position="before"]::after { top: -1px; }
+.sidebar-group li[data-drop-position="after"]::after { bottom: -1px; }
+
+.sidebar-group .object-order-handle {
+  display: grid;
+  place-items: center;
+  flex: 0 0 25px;
+  align-self: stretch;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+}
+
+.sidebar-group .object-order-handle:hover:enabled {
+  background: var(--sidebar-hover);
+  color: var(--ink);
+}
+
+.sidebar-group .object-order-handle:active:enabled { cursor: grabbing; transform: none; }
+
+@media (hover: hover) and (pointer: fine) {
+  .sidebar-group .object-order-handle { opacity: 0; }
+  .sidebar-group li:hover .object-order-handle,
+  .sidebar-group .object-order-handle:focus-visible { opacity: 1; }
+}

@@ -10,23 +10,21 @@ flowchart TD
   A["Agent"] --> CLI["klac CLI"]
   EXT["Automation / miniapp"]
   API["Go · Object、Query、檔案與正文操作 API"]
-  SY["共編服務 · Yjs"]
+  SY["Bun · Yjs 更新校驗、快照與 block 操作"]
   PG["PostgreSQL"]
   F["原檔儲存"]
   W["背景 worker"]
   UI --> API
   CLI --> API
   EXT --> API
-  UI <-->|授權 WebSocket| SY
-  API -->|依 blockId 編輯| SY
+  API <-->|校驗、合併或依 blockId 編輯| SY
   API --> PG
   API --> F
-  SY -->|正文更新| PG
   W --> PG
   W --> F
 ```
 
-Go 是 workspace 存取規則與資料操作的入口。共編服務預設在 Bun 上執行 TypeScript，承接 Lexical/Yjs 共編，與前端共用節點格式。專案以 Bun 管理套件、執行建置及測試腳本。Electron 主程序使用 Electron 隨附的 Node.js runtime。共編傳輸套件需在 Bun 上通過 WebSocket 重連與狀態還原測試。技術選型已定為 Lexical、Go、PostgreSQL、Yjs；共編傳輸套件、檔案儲存供應商與部署位置留到實作驗證。
+Go 驗證所有 client 的 workspace 權限，將正文增量和操作收據寫入 PostgreSQL。瀏覽器的 Lexical 編輯器直接綁定 Y.Doc，透過已授權的 HTTP API 提交增量，依序號輪詢其他端的更新。Bun 執行與瀏覽器共用節點定義的 Yjs helper，處理內容驗證、快照及 agent 的 block 操作。IndexedDB 保存已載入的正文與待送更新，正式版的 service worker 快取離線啟動所需的程式檔。
 
 ## 五種 client
 

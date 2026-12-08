@@ -47,6 +47,7 @@ try {
   const one = field("負責人", "reference");
   const many = field("夥伴", "reference", true);
   const personPage = await openObject(browser, lin);
+  await personPage.getByText("物件屬性", { exact: true }).click();
   const selectField = (id: string) => personPage.getByRole("combobox", { name: /^物件欄位/ }).selectOption(id);
   const saveValue = () => patch(personPage, lin.id, () =>
     personPage.getByRole("button", { name: "儲存欄位值", exact: true }).click());

@@ -42,10 +42,24 @@ var commands = map[string]commandSpec{
 	"view get":        {"GET", "views/{id}", "id", []string{"id"}, nil},
 	"view update":     {"PATCH", "views/{id}", "id", []string{"id", "title", "query", "version", "key"}, []string{"layout", "columns"}},
 	"view run":        {"POST", "views/{id}/run", "items", []string{"id"}, []string{"limit", "offset"}},
+	"block list":      {"GET", "objects/{object}/document/blocks", "items", []string{"object"}, nil},
+	"block get":       {"GET", "objects/{id}/document/blocks/{block}", "block", []string{"id", "block"}, nil},
+	"block edit":      {"POST", "objects/{id}/document/blocks/{block}", "block", []string{"id", "block", "operation", "text", "key"}, []string{"expected-text"}},
 }
 
 func payloadValue(name, value string) (string, any, error) {
 	switch name {
+	case "text":
+		return name, value, nil
+	case "expected-text":
+		return "expectedText", value, nil
+	case "operation":
+		switch value {
+		case "replace", "append", "insertAfter":
+			return name, value, nil
+		default:
+			return "", nil, errors.New("--operation expects replace, append or insertAfter")
+		}
 	case "json", "query", "properties":
 		raw := strings.TrimSpace(value)
 		if !strings.HasPrefix(raw, "{") || !json.Valid([]byte(raw)) {
@@ -123,12 +137,12 @@ func parseCommand(args []string, defaultWorkspace string) (command, bool, error)
 		switch name {
 		case "workspace":
 			continue
-		case "id":
+		case "id", "object", "block":
 			if !validSegment(value) {
-				return cmd, false, errors.New("provide a valid --id")
+				return cmd, false, fmt.Errorf("provide a valid --%s", name)
 			}
 			for index, segment := range cmd.path {
-				if segment == "{id}" {
+				if segment == "{"+name+"}" {
 					cmd.path[index] = value
 				}
 			}
@@ -149,6 +163,9 @@ func parseCommand(args []string, defaultWorkspace string) (command, bool, error)
 	}
 	if op == "object update" && len(cmd.data) == 1 { // Only the version was supplied.
 		return cmd, false, errors.New("specify fields to update")
+	}
+	if cmd.data["operation"] == "replace" && cmd.data["expectedText"] == nil {
+		return cmd, false, errors.New("provide --expected-text for a replace operation")
 	}
 	return cmd, false, nil
 }
