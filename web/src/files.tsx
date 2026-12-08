@@ -4,10 +4,15 @@ import { sourceHref, type SourceRef } from "@klac/core/source";
 import { Download, Link, Upload } from "lucide-react";
 import { hasFiles, useFileUpload } from "./file-upload";
 import { ObjectIcon } from "./object-links";
+import PDFPage from "./pdf-page";
 import { Button } from "./ui/button";
 import "./files.css";
 
 const pageSize = 25;
+
+function needsAndroidPDFRenderer() {
+  return /Android/.test(navigator.userAgent) && !navigator.pdfViewerEnabled;
+}
 
 function failure(reason: unknown, fallback: string) {
   return reason instanceof ApiError ? reason.message : fallback;
@@ -156,6 +161,7 @@ function FileContent({ api, item, version, initialPage }: {
     if (!pdf) return;
     const controller = new AbortController();
     let url = "";
+    setPreview("");
     setPreviewError("");
     void api.downloadFile(objectId, versionId, controller.signal).then(blob => {
       if (controller.signal.aborted) return;
@@ -226,6 +232,7 @@ function FileContent({ api, item, version, initialPage }: {
       const next = Number(pageInput);
       if (!Number.isSafeInteger(next) || next < 1) return;
       setPage(next);
+      setPreviewError("");
       setPageInput(String(next));
       setCopyStatus(undefined);
     }}>
@@ -239,7 +246,9 @@ function FileContent({ api, item, version, initialPage }: {
       previewError ? <div className="actions">
         <p role="alert">{previewError}</p>
         <Button onClick={() => setPreviewAttempt(current => current + 1)}>重試預覽</Button>
-      </div> : preview ? <iframe key={page} className="file-pdf"
+      </div> : preview ? needsAndroidPDFRenderer() ? (
+        <PDFPage key={preview} url={preview} page={page} failed={setPreviewError} />
+      ) : <iframe key={page} className="file-pdf"
         src={`${preview}#page=${page}&toolbar=0&navpanes=0&view=FitH`} title="PDF 預覽" />
         : <p role="status">載入 PDF 預覽中…</p>
     ) : <p className="hint">此格式可下載原檔查看。</p>}

@@ -121,3 +121,10 @@
   .workspace-content .workspace-import + .sheet { padding-top: 28px; }
   .workspace-import button.ui-button { min-height: 44px; }
 }
+
+.file-pdf-page {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+}
