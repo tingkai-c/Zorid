@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, type Locator, type Page } from "playwright";
+import { chromium, type Browser, type Locator, type Page } from "playwright";
 
 function requireEnv(name: string) {
   const value = process.env[name];
@@ -15,7 +15,7 @@ const webURL = new URL(requireEnv("ZORID_WEB_URL"));
 const apiURL = process.env.ZORID_API_URL ?? webURL.origin;
 const authURL = process.env.ZORID_AUTH_URL ?? webURL.origin;
 const cli = requireEnv("ZORID_CLI");
-const bootstrapCode = requireEnv("ZORID_BOOTSTRAP_CODE");
+const bootstrapCode = process.env.ZORID_BOOTSTRAP_CODE;
 const screenshots = process.env.ZORID_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SCRATCH_DIR;
 
 function runCLI(configHome: string, ...args: string[]) {
@@ -116,12 +116,23 @@ async function withDeviceLogin(page: Page, configHome: string, approve: boolean)
   }
 }
 
-const fixture = await mkdtemp(join(tmpdir(), "zorid-auth-e2e-"));
-const approvedConfig = join(fixture, "approved");
-const deniedConfig = join(fixture, "denied");
-const browser = await chromium.launch();
-try {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+type Profile = { workspaceId: string; actorId: string };
+
+async function profile(page: Page) {
+  const response = await page.request.get(new URL("/api/auth/token", webURL).href);
+  assert.equal(response.status(), 200, "Browser session did not receive an API token");
+  const { token } = await response.json() as { token: string };
+  const headers = { Authorization: `Bearer ${token}` };
+  const me = await page.request.get(new URL("/v1/me", webURL).href, { headers });
+  assert.equal(me.status(), 200, "API did not recognize the signed-in account");
+  const identity = await me.json() as Profile;
+  assert.ok(identity.actorId);
+  assert.equal(new URL(page.url()).searchParams.get("workspace"), identity.workspaceId);
+  return { identity, headers };
+}
+
+async function createAccount(browser: Browser, name: string, viewport: { width: number; height: number }) {
+  const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
   const cdp = await context.newCDPSession(page);
@@ -140,31 +151,45 @@ try {
   await page.goto(webURL.toString());
   const signIn = page.getByRole("button", { name: "使用通行金鑰登入", exact: true });
   await signIn.waitFor();
-  await capture(page, "signin");
-  await page.getByRole("button", { name: "建立工作空間", exact: true }).click();
-  const setupCode = page.getByLabel("初始設定碼");
-  const createPasskey = page.getByRole("button", { name: "建立通行金鑰", exact: true });
-  await setupCode.fill(bootstrapCode + "-invalid");
-  await createPasskey.click();
-  await page.getByRole("alert").filter({ hasText: "無法驗證初始設定碼" }).waitFor();
-  await setupCode.fill(bootstrapCode);
-  await createPasskey.click();
+  await capture(page, `signin-${name}`);
+  if (bootstrapCode) {
+    await page.getByRole("button", { name: "建立工作空間", exact: true }).click();
+    const setupCode = page.getByLabel("初始設定碼");
+    const createPasskey = page.getByRole("button", { name: "建立通行金鑰", exact: true });
+    await setupCode.fill(bootstrapCode + "-invalid");
+    await createPasskey.click();
+    await page.getByRole("alert").filter({ hasText: "無法驗證初始設定碼" }).waitFor();
+    await setupCode.fill(bootstrapCode);
+  }
+  await page.getByRole("button", { name: "建立通行金鑰", exact: true }).click();
   await page.getByRole("heading", { name: "所有物件", exact: true }).waitFor();
-  const workspaceId = new URL(page.url()).searchParams.get("workspace");
-  assert.ok(workspaceId, "Passkey signup did not enter a workspace");
+  const { identity } = await profile(page);
   const { credentials } = await cdp.send("WebAuthn.getCredentials", { authenticatorId });
   assert.equal(credentials.length, 1, "No passkey was registered on the virtual authenticator");
 
+  const openSidebar = page.getByRole("button", { name: "展開物件側欄", exact: true });
+  if (await openSidebar.isVisible()) await openSidebar.click();
   await page.getByRole("button", { name: "登出", exact: true }).click();
   await signIn.waitFor();
   await page.reload();
   await signIn.click();
   await page.getByRole("heading", { name: "所有物件", exact: true }).waitFor();
-  assert.equal(new URL(page.url()).searchParams.get("workspace"), workspaceId);
+  const reauthenticated = await profile(page);
+  assert.deepEqual(reauthenticated.identity, identity, "Passkey re-login changed the account's workspace or actor");
+  return { page, ...reauthenticated };
+}
+
+const fixture = await mkdtemp(join(tmpdir(), "zorid-auth-e2e-"));
+const approvedConfig = join(fixture, "approved");
+const deniedConfig = join(fixture, "denied");
+const browser = await chromium.launch();
+try {
+  const { page, identity } = await createAccount(browser, "desktop", { width: 1440, height: 900 });
+  const { workspaceId } = identity;
 
   const session = await withDeviceLogin(page, approvedConfig, true);
   assert.equal(session?.workspaceId, workspaceId);
-  assert.ok(session?.actorId);
+  assert.equal(session?.actorId, identity.actorId);
 
   const title = `CLI 登入測試 ${crypto.randomUUID()}`;
   const created = await cliJSON<{ id: string; workspaceId: string }>(
@@ -184,6 +209,7 @@ try {
   const observed = await cliJSON<{ id: string; title: string }>(approvedConfig, "object", "get", "--id", created.id);
   assert.equal(observed.id, created.id);
   assert.equal(observed.title, webTitle);
+  if (!bootstrapCode) await verifyIsolation(browser, page, workspaceId, created.id);
   await capture(page, "shared-workspace");
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -194,8 +220,62 @@ try {
   assert.notEqual(deniedRead.status, null, "CLI read timed out after denial");
   assert.notEqual(deniedRead.status, 0, "Denied CLI profile could read the workspace");
   assert.equal(deniedRead.stdout.trim(), "");
-  console.log("PASS: passkey signup and sign-in, CLI device approval, shared workspace write and read, device denial");
+  console.log(bootstrapCode
+    ? "PASS: private passkey signup and re-login, shared workspace write and read, CLI device approval and denial"
+    : "PASS: two public passkey registrations and re-logins, workspace and body isolation, CLI device approval and denial");
 } finally {
   await browser.close();
   await rm(fixture, { recursive: true, force: true });
+}
+
+async function verifyIsolation(browser: Browser, page: Page, workspaceId: string, objectId: string) {
+  const first = await profile(page);
+  const second = await createAccount(browser, "narrow", { width: 390, height: 844 });
+  assert.notEqual(first.identity.actorId, second.identity.actorId, "Two public registrations shared an actor");
+  assert.notEqual(workspaceId, second.identity.workspaceId, "Two public registrations shared a workspace");
+  const bodyText = `Private document body ${crypto.randomUUID()}`;
+  await page.getByRole("textbox", { name: "正文", exact: true }).click();
+  const savingBody = page.waitForResponse(response =>
+    new URL(response.url()).pathname === `/v1/workspaces/${workspaceId}/objects/${objectId}/document/updates`
+    && response.request().method() === "POST" && response.ok());
+  await page.keyboard.insertText(bodyText);
+  const savedBody = await savingBody;
+  const blocks = await cliJSON<{ items: { id: string; text: string }[] }>(approvedConfig, "block", "list", "--object", objectId);
+  const privateBlock = blocks.items.find(block => block.text === bodyText);
+  assert.ok(privateBlock, "The owner could not read the persisted block");
+
+  const foreignWorkspace = `/v1/workspaces/${workspaceId}`;
+  const secondWorkspace = `/v1/workspaces/${second.identity.workspaceId}`;
+  const foreignObject = `/objects/${objectId}`;
+  const secondCreate = await second.page.request.post(new URL(secondWorkspace + "/objects", webURL).href, {
+    headers: { ...second.headers, "Idempotency-Key": crypto.randomUUID() },
+    data: { title: "Second account's own object" },
+  });
+  assert.equal(secondCreate.status(), 201, "Second account could not write to its own workspace");
+  for (const suffix of ["", "/document", "/document/blocks", `/document/blocks/${privateBlock.id}`]) {
+    const foreign = await second.page.request.get(new URL(foreignWorkspace + foreignObject + suffix, webURL).href, { headers: second.headers });
+    assert.equal(foreign.status(), 403, `Second account accessed the first workspace at ${foreignObject + suffix}`);
+    const own = await second.page.request.get(new URL(secondWorkspace + foreignObject + suffix, webURL).href, { headers: second.headers });
+    assert.equal(own.status(), 404, `Foreign object ID resolved inside the second workspace at ${foreignObject + suffix}`);
+  }
+  const deniedWrite = await second.page.request.post(new URL(foreignWorkspace + "/objects", webURL).href, {
+    headers: { ...second.headers, "Idempotency-Key": crypto.randomUUID() },
+    data: { title: "Cross-workspace write" },
+  });
+  assert.equal(deniedWrite.status(), 403, "Second account wrote to the first workspace");
+  const deniedBodyWrite = await second.page.request.post(new URL(foreignWorkspace + foreignObject + "/document/updates", webURL).href, {
+    headers: { ...second.headers, "Idempotency-Key": crypto.randomUUID() },
+    data: savedBody.request().postDataJSON(),
+  });
+  assert.equal(deniedBodyWrite.status(), 403, "Second account could update the first workspace's body");
+
+  const copiedLink = new URL(webURL);
+  copiedLink.searchParams.set("workspace", workspaceId);
+  copiedLink.searchParams.set("object", objectId);
+  await second.page.goto(copiedLink.href);
+  await second.page.getByRole("heading", { name: "無法開啟工作空間", exact: true }).waitFor();
+  assert.equal(await second.page.getByText(bodyText, { exact: true }).count(), 0);
+  await second.page.getByRole("button", { name: "返回目前的工作空間", exact: true }).click();
+  await second.page.getByRole("heading", { name: "所有物件", exact: true }).waitFor();
+  await profile(second.page);
 }

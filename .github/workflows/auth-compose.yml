@@ -53,7 +53,21 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run --cwd e2e playwright install --with-deps chromium
       - run: go build -o "$ZORID_CLI" ./cli
-      - run: bun run --cwd e2e test:auth
+      - name: Verify private first-use setup and device login
+        run: bun run --cwd e2e test:auth
+      - name: Verify self-service passkeys and workspace isolation
+        env:
+          ZORID_SIGNUP_MODE: self-service
+          ZORID_SCREENSHOT_DIR: /tmp/zorid-auth-screenshots/self-service
+        run: |
+          unset ZORID_BOOTSTRAP_CODE
+          docker compose up -d --no-deps auth
+          for retry in {1..30}; do
+            if curl -fsS "$ZORID_WEB_URL/api/auth/providers" | jq -e '.signupMode == "self-service"' >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS "$ZORID_WEB_URL/api/auth/providers" | jq -e '.signupMode == "self-service"'
+          bun run --cwd e2e test:auth
       - run: bun run --cwd e2e test:google-access
       - name: Verify Google OAuth callbacks and account ownership
         run: AUTH_TEST_DATABASE_URL="postgres://klac:$ZORID_POSTGRES_PASSWORD@localhost:5432/klac" bun run --cwd auth test:google
@@ -73,7 +87,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: auth-screenshots
-          path: /tmp/zorid-auth-screenshots/*.png
+          path: /tmp/zorid-auth-screenshots/**/*.png
           if-no-files-found: ignore
       - if: failure()
         run: docker compose ps -a && docker compose logs --tail 50 auth api migrate

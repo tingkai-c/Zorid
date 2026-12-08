@@ -4,15 +4,16 @@ The tests drive Chromium with Playwright and run the compiled Zorid CLI against 
 
 ### Passkey and CLI sign-in
 
-Install workspace dependencies with `bun install --frozen-lockfile` and Chromium with `bunx playwright install chromium` from `e2e`. Start the authenticated stack with a fresh database and a configured bootstrap code. Serve the production Web build and the authentication endpoints on the same localhost or HTTPS origin. The browser and the auth service must agree on the WebAuthn origin and relying party.
+Install workspace dependencies with `bun install --frozen-lockfile` and Chromium with `bunx playwright install chromium` from `e2e`. Start the authenticated stack on a dedicated test database. Serve the production Web build and the authentication endpoints on the same localhost or HTTPS origin. The browser and the auth service must agree on the WebAuthn origin and relying party.
 
 ```sh
 (cd cli && go build -o /tmp/zorid-e2e .)
-ZORID_CLI=/tmp/zorid-e2e ZORID_WEB_URL=http://localhost:8088 \
-  ZORID_BOOTSTRAP_CODE=your-test-code bun run --cwd e2e test:auth
+ZORID_CLI=/tmp/zorid-e2e ZORID_WEB_URL=http://localhost:8088 bun run --cwd e2e test:auth
 ```
 
-The scenario uses a virtual Chromium authenticator to register and sign in with a passkey. It approves the compiled CLI's login request, creates an object with the saved CLI credentials, edits it in Web, and reads back the edit from the CLI. It then denies a second CLI profile and verifies that it cannot read the object. No user or agent token is required. Set `ZORID_API_URL` or `ZORID_AUTH_URL` when the CLI reaches those services at addresses other than the Web origin. Set `ZORID_SCREENSHOT_DIR` to retain desktop and narrow captures.
+With the server set to `ZORID_SIGNUP_MODE=self-service`, the scenario uses separate virtual Chromium authenticators to register two accounts and verifies that passkey re-login restores each account's original actor and workspace. The first account persists a document body. The second account is denied access to the first workspace's metadata and body, and looking up the same object and block IDs in its own workspace returns 404. To test private first-use setup, start a fresh database in private mode and set `ZORID_BOOTSTRAP_CODE` for both the server and the test.
+
+In both modes the scenario approves the compiled CLI's login request, creates an object with the saved CLI credentials, edits it in Web, and reads back the edit from the CLI. It then denies a second CLI profile and verifies that it cannot read the object. No user or agent token is required. Set `ZORID_API_URL` or `ZORID_AUTH_URL` when the CLI reaches those services at addresses other than the Web origin. Set `ZORID_SCREENSHOT_DIR` to retain desktop and narrow captures.
 
 ### Google sign-in and account linking
 

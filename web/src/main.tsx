@@ -417,7 +417,13 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
             )}
             {sourceEntry && busy && <p role="status">載入來源中…</p>}
             {!sourceEntry && mode === "browse" && (
-              <Results api={api} criteria={{}} fields={fields} open={openResult} name="物件列表" />
+              <Results api={api} criteria={{}} fields={fields} open={openResult} name="物件列表" empty={
+                <div className="actions">
+                  <Button variant="solid" onClick={() => changeMode("create")}>
+                    <Plus size={16} aria-hidden="true" />新增第一則筆記
+                  </Button>
+                </div>
+              } />
             )}
             {!sourceEntry && mode === "files" && <FileLibrary api={api} open={openResult}
               showIndex={() => changeMode("index")}
@@ -539,7 +545,7 @@ function App() {
     <p role="status">確認登入狀態中…</p>
   </AccessPage>;
   if (device && session) return <DeviceAccess expired={expire} />;
-  if (!session) return <SignInAccess device={device} onConnect={connectPasskey}
+  if (!session) return <SignInAccess device={device} onConnect={connectPasskey} requestedWorkspace={requestedWorkspace}
     fallback={!device && <TokenAccess onConnect={next => {
       try { sessionStorage.removeItem(recentKey(next)); } catch { /* Optional browser storage. */ }
       if (query().get("workspace") !== next.workspaceId) setLocation(next.workspaceId);

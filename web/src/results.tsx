@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, RotateCw } from "lucide-react";
 import { Button } from "./ui/button";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { ObjectPage, PropertyDefinition, Query, WorkspaceApi, WorkspaceObject } from "@zorid/core";
 import { createPortal } from "react-dom";
 import { ValueText } from "./value-text";
@@ -93,6 +93,7 @@ export function Results({
   pagerHost,
   groupBy = "",
   titleFilter = "",
+  empty,
 }: {
   api: WorkspaceApi;
   criteria: Query;
@@ -109,6 +110,7 @@ export function Results({
   pagerHost?: HTMLElement | null;
   groupBy?: string;
   titleFilter?: string;
+  empty?: ReactNode;
 }) {
   const [limit, setLimit] = useState(25);
   const [offset, setOffset] = useState(0);
@@ -132,6 +134,7 @@ export function Results({
       });
     return () => ac.abort();
   }, [api, viewId, encoded, limit, offset, refresh, cycle, titleFilter]);
+  if (empty && page && page.items.length === 0 && offset === 0) return empty;
   const groups = new Map<string, WorkspaceObject[]>();
   for (const item of page?.items ?? []) {
     const label = groupBy ? String(item.properties?.[groupBy] ?? "未設定") : "";

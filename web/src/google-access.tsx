@@ -6,16 +6,25 @@ import { authClient, authRequest } from "./workspace-session";
 
 const flowKey = "google_auth";
 
-export function useGoogleEnabled() {
-  const [enabled, setEnabled] = useState(false);
+type AuthProviders = { google: boolean; signupMode?: "private" | "self-service" };
+
+export function useAuthProviders() {
+  const [providers, setProviders] = useState<AuthProviders | null>();
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
-    void authRequest<{ google: boolean }>("/providers").then(providers => {
-      if (active) setEnabled(providers.google === true);
-    }).catch(() => {});
+    void authRequest<AuthProviders>("/providers").then(providers => {
+      if (active) setProviders(providers);
+    }).catch(() => {
+      if (active) setProviders(null);
+    });
     return () => { active = false; };
-  }, []);
-  return enabled;
+  }, [attempt]);
+  function retry() {
+    setProviders(undefined);
+    setAttempt(current => current + 1);
+  }
+  return { providers, retry };
 }
 
 export function useGoogleReturn(flow: "sign-in" | "link") {
@@ -61,7 +70,8 @@ export function GoogleButton({ children, ...props }: ComponentProps<typeof Butto
 }
 
 export function GoogleSettings() {
-  const enabled = useGoogleEnabled();
+  const { providers } = useAuthProviders();
+  const enabled = providers?.google === true;
   const returned = useGoogleReturn("link");
   const [open, setOpen] = useState(Boolean(returned));
   const [linked, setLinked] = useState<boolean>();

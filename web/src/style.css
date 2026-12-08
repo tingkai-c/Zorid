@@ -36,6 +36,17 @@ body { margin: 0; }
 .access-page .token-access { border-top: 1px solid var(--rule); padding-top: 12px; }
 .access-page .token-access form { padding-top: 4px; }
 .access-page > a { width: fit-content; }
+.welcome-access { max-width: 384px; margin-block: clamp(72px, 23vh, 192px) 48px; }
+.welcome-access .access-page { gap: 24px; }
+.welcome-access h1 { font-size: clamp(1.75rem, 4vw, 2.25rem); text-align: center; }
+.welcome-options { display: grid; gap: 10px; }
+.welcome-options .ui-button[data-variant] { min-height: 44px; }
+.welcome-options .ui-button[data-variant]:not([data-variant="ghost"]) { justify-self: stretch; }
+.welcome-options .ui-button[data-variant="ghost"] {
+  justify-self: center;
+  margin-top: 4px;
+  color: var(--muted);
+}
 .sign-in-options .ui-button[data-variant="solid"] { min-height: 40px; }
 .sign-in-options .ui-button[data-variant="ghost"] { margin-right: auto; }
 @media (max-width: 400px) {
@@ -52,6 +63,7 @@ body { margin: 0; }
   line-height: 20px;
 }
 .ui-button.google-button img { flex: none; }
+.welcome-options .ui-button.google-button[data-variant="outline"] { min-height: 44px; }
 .account-settings-backdrop { position: fixed; inset: 0; z-index: 10; background: rgb(0 0 0 / .24); }
 .account-settings {
   position: fixed;
@@ -116,7 +128,7 @@ legend { padding: 0 0 8px; color: var(--muted); font-size: .86rem; }
 .filter-row label { flex: 1 1 100px; }
 @media (max-width: 720px) {
   .sheet { padding: 28px 16px 48px; }
-  .login-main { margin: 48px auto; }
+  .login-main:not(.welcome-access) { margin: 48px auto; }
   input, select, textarea { font-size: 1rem; }
 }
 

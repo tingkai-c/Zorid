@@ -2,11 +2,15 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { KeyRound } from "lucide-react";
 import { ApiError, type Session } from "@zorid/core";
 import { Button } from "./ui/button";
-import { GoogleButton, startGoogle, useGoogleEnabled, useGoogleReturn } from "./google-access";
+import { GoogleButton, startGoogle, useAuthProviders, useGoogleReturn } from "./google-access";
 import { authClient, authRequest, signedOut } from "./workspace-session";
 
-export function AccessPage({ title, children }: { title: string; children: ReactNode }) {
-  return <main className="login-main">
+export function AccessPage({ title, children, welcome = false }: {
+  title: string;
+  children: ReactNode;
+  welcome?: boolean;
+}) {
+  return <main className={welcome ? "login-main welcome-access" : "login-main"}>
     <section className="sheet access-page" aria-labelledby="access-heading">
       <h1 id="access-heading">{title}</h1>
       {children}
@@ -14,17 +18,20 @@ export function AccessPage({ title, children }: { title: string; children: React
   </main>;
 }
 
-export function SignInAccess({ onConnect, device = false, children, fallback }: {
+export function SignInAccess({ onConnect, device = false, children, fallback, requestedWorkspace }: {
   onConnect: () => Promise<void>;
   device?: boolean;
   children?: ReactNode;
   fallback?: ReactNode;
+  requestedWorkspace?: string | null;
 }) {
   const [registering, setRegistering] = useState(false);
   const [code, setCode] = useState("");
-  const googleEnabled = useGoogleEnabled();
+  const { providers, retry } = useAuthProviders();
+  const googleEnabled = providers?.google === true;
+  const selfService = providers?.signupMode === "self-service";
   const googleReturn = useGoogleReturn("sign-in");
-  const [pending, setPending] = useState<"passkey" | "google">();
+  const [pending, setPending] = useState<"sign-in" | "create" | "google">();
   const [error, setError] = useState(googleReturn === "error" ? "未完成 Google 登入。請重試。" : "");
   const busy = Boolean(pending);
   const registrationCode = useRef<HTMLInputElement>(null);
@@ -35,21 +42,21 @@ export function SignInAccess({ onConnect, device = false, children, fallback }: 
     else if (returnFocus.current) signInButton.current?.focus();
   }, [registering]);
 
-  async function authenticate() {
+  async function authenticate(intent: "sign-in" | "create") {
     setError("");
     if (!window.PublicKeyCredential) {
       setError("此瀏覽器無法使用通行金鑰。請用支援通行金鑰的瀏覽器開啟 Zorid。");
       return;
     }
-    setPending("passkey");
-    let errorMessage = "登入未完成。請確認已為 Zorid 儲存通行金鑰後重試。";
+    setPending(intent);
+    let errorMessage = intent === "create" ? "未完成通行金鑰設定。請重試。" : "登入未完成。請確認已為 Zorid 儲存通行金鑰後重試。";
     try {
-      if (registering) {
+      if (intent === "create" && registering) {
         errorMessage = "無法驗證初始設定碼。請確認代碼後重試。";
         await authRequest("/bootstrap", { code: code.trim() });
         errorMessage = "未完成通行金鑰設定。請重試。";
       }
-      const result = registering
+      const result = intent === "create"
         ? await authClient.passkey.addPasskey({ name: "Zorid", createSession: true })
         : await authClient.signIn.passkey();
       if (result.error) throw new Error(result.error.message);
@@ -73,9 +80,40 @@ export function SignInAccess({ onConnect, device = false, children, fallback }: 
     }
   }
 
+  if (providers === undefined) return <AccessPage title={device ? "登入以授權裝置" : "登入 Zorid"}>
+    <p role="status">載入登入選項中…</p>
+  </AccessPage>;
+
+  if (providers === null) return <AccessPage title={device ? "登入以授權裝置" : "登入 Zorid"}>
+    <p role="alert">無法載入登入選項。請檢查網路連線後重試。</p>
+    <div className="actions">
+      <Button variant="solid" onClick={retry}>重試</Button>
+    </div>
+    {requestedWorkspace && fallback}
+    {device && <a href="/">返回工作空間</a>}
+  </AccessPage>;
+
+  if (selfService && (device || !requestedWorkspace)) return <AccessPage
+    title={device ? "登入以授權裝置" : "歡迎使用 Zorid"} welcome={!device}>
+    {children}
+    <div className="welcome-options">
+      {googleEnabled && <GoogleButton disabled={busy} onClick={() => void authenticateWithGoogle()}>
+        {pending === "google" ? "前往 Google…" : "使用 Google 帳戶繼續"}
+      </GoogleButton>}
+      <Button variant={googleEnabled ? "outline" : "solid"} disabled={busy} onClick={() => void authenticate("create")}>
+        <KeyRound size={17} aria-hidden="true" />{pending === "create" ? "設定中…" : "建立通行金鑰"}
+      </Button>
+      <Button variant="ghost" disabled={busy} onClick={() => void authenticate("sign-in")}>
+        {pending === "sign-in" ? "登入中…" : "使用通行金鑰登入"}
+      </Button>
+    </div>
+    {error && <p role="alert">{error}</p>}
+    {device && <a href="/">返回工作空間</a>}
+  </AccessPage>;
+
   return <AccessPage title={device ? "登入以授權裝置" : registering ? "建立 Zorid 工作空間" : "登入 Zorid"}>
     {children}
-    {registering ? <form onSubmit={event => { event.preventDefault(); void authenticate(); }}>
+    {registering ? <form onSubmit={event => { event.preventDefault(); void authenticate("create"); }}>
       <label>初始設定碼
         <input ref={registrationCode} type="password" name="bootstrap-code" required autoComplete="off"
           value={code} disabled={busy} onChange={event => setCode(event.target.value)} />
@@ -95,10 +133,10 @@ export function SignInAccess({ onConnect, device = false, children, fallback }: 
       {googleEnabled && <GoogleButton disabled={busy} onClick={() => void authenticateWithGoogle()}>
         {pending === "google" ? "前往 Google…" : "使用 Google 帳戶登入"}
       </GoogleButton>}
-      <Button ref={signInButton} variant="solid" disabled={busy} onClick={() => void authenticate()}>
-        <KeyRound size={17} aria-hidden="true" />{pending === "passkey" ? "登入中…" : "使用通行金鑰登入"}
+      <Button ref={signInButton} variant="solid" disabled={busy} onClick={() => void authenticate("sign-in")}>
+        <KeyRound size={17} aria-hidden="true" />{pending === "sign-in" ? "登入中…" : "使用通行金鑰登入"}
       </Button>
-      {!device && <Button variant="ghost" disabled={busy} onClick={() => {
+      {!device && !selfService && <Button variant="ghost" disabled={busy} onClick={() => {
         setError("");
         setRegistering(true);
       }}>建立工作空間</Button>}

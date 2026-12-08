@@ -21,6 +21,8 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(8_000);
   let enabled = false;
+  let signupMode = "private";
+  let providersUnavailable = false;
   let signedIn = false;
   let linked = false;
   let approved = false;
@@ -35,7 +37,7 @@ try {
       case "/api/auth/token":
         return signedIn ? respond({ token }) : respond({ error: "unauthorized" }, 401);
       case "/api/auth/providers":
-        return respond({ google: enabled });
+        return providersUnavailable ? respond({ error: "unavailable" }, 503) : respond({ google: enabled, signupMode });
       case "/api/auth/sign-in/social":
       case "/api/auth/link-social":
         oauth = route.request().postDataJSON();
@@ -55,9 +57,17 @@ try {
     }
   });
   await context.route(new URL("/v1/**", web).href, route => {
-    if (new URL(route.request().url()).pathname === "/v1/me") {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname === "/v1/me") {
       assert.equal(route.request().headers().authorization, `Bearer ${token}`);
       return route.fulfill({ json: { actorId: "test-actor", workspaceId: "test-workspace" } });
+    }
+    if (pathname === "/v1/workspaces/test-workspace/objects" && route.request().method() === "POST") {
+      assert.deepEqual(route.request().postDataJSON(), { title: "我的第一則筆記" });
+      return route.fulfill({
+        status: 201,
+        json: { id: "test-note", workspaceId: "test-workspace", title: "我的第一則筆記", kind: "object", version: 1 },
+      });
     }
     return route.fulfill({ json: { items: [], total: 0 } });
   });
@@ -140,7 +150,84 @@ try {
   await dialog.getByRole("status").filter({ hasText: "已連結 Google 帳戶" }).waitFor();
   assert.ok(linked);
   assert.equal(new URL(page.url()).searchParams.has("google_auth"), false);
-  console.log("PASS: Google sign-in availability, provider failure and cancellation, device code resumption, approval, and account linking");
+
+  signupMode = "self-service";
+  signedIn = false;
+  providersUnavailable = true;
+  await page.goto(web.href);
+  const continueGoogle = page.getByRole("button", { name: "使用 Google 帳戶繼續", exact: true });
+  const createPasskey = page.getByRole("button", { name: "建立通行金鑰", exact: true });
+  const welcome = page.getByRole("heading", { name: "歡迎使用 Zorid", exact: true });
+  await page.getByRole("alert").filter({ hasText: "無法載入登入選項" }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "建立工作空間", exact: true }).count(), 0);
+  providersUnavailable = false;
+  await page.getByRole("button", { name: "重試", exact: true }).click();
+  await welcome.waitFor();
+  await page.reload();
+  await welcome.waitFor();
+  for (const button of [continueGoogle, createPasskey, passkey]) {
+    await page.keyboard.press("Tab");
+    assert.ok(await button.evaluate(element => element === document.activeElement));
+  }
+  assert.equal(await page.locator(".token-access").count(), 0);
+  assert.equal(await page.getByLabel("初始設定碼").count(), 0);
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await capture(page, "welcome-desktop");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await createPasskey.hover();
+  assert.equal(await createPasskey.evaluate(element => getComputedStyle(element).transitionDuration), "0s");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  await capture(page, "welcome-narrow");
+
+  const legacy = new URL("?workspace=test-workspace", web);
+  await page.goto(legacy.href);
+  await page.getByLabel("Workspace ID").waitFor();
+  assert.equal(await page.getByLabel("Workspace ID").inputValue(), "test-workspace");
+  assert.equal(await page.getByRole("button", { name: "建立工作空間", exact: true }).count(), 0);
+
+  enabled = false;
+  await page.goto(web.href);
+  await createPasskey.waitFor();
+  assert.equal(await continueGoogle.count(), 0);
+
+  enabled = true;
+  await page.goto(web.href);
+  await continueGoogle.click();
+  await page.getByRole("heading", { name: "所有物件", exact: true }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("workspace"), "test-workspace");
+  const firstNote = page.getByRole("button", { name: "新增第一則筆記" });
+  await firstNote.waitFor();
+  await capture(page, "first-workspace-narrow");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await capture(page, "first-workspace-desktop");
+  await firstNote.click();
+  await page.getByRole("heading", { name: "新增物件", exact: true }).waitFor();
+  await page.getByLabel("標題").fill("我的第一則筆記");
+  await page.getByRole("button", { name: "建立", exact: true }).click();
+  await page.waitForURL(url => url.searchParams.get("object") === "test-note");
+
+  signedIn = false;
+  approved = false;
+  await page.goto(device.href);
+  await page.getByRole("heading", { name: "登入以授權裝置", exact: true }).waitFor();
+  await createPasskey.waitFor();
+  assert.equal(await page.getByLabel("初始設定碼").count(), 0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture(page, "device-welcome-narrow");
+  await continueGoogle.click();
+  await input.waitFor();
+  assert.equal(await input.inputValue(), code);
+  assert.equal(approved, false);
+  await page.getByRole("button", { name: "查看授權請求" }).click();
+  assert.equal(approved, false);
+  await page.getByRole("button", { name: "授權裝置", exact: true }).click();
+  await page.getByRole("heading", { name: "已授權裝置", exact: true }).waitFor();
+  assert.equal(approved, true);
+
+  console.log("PASS: private Google sign-in, cancellation, device approval and linking, and self-service onboarding into a new workspace");
 } finally {
   await browser.close();
 }
