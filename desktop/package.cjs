@@ -21,10 +21,9 @@ async function build() {
     : process.platform === "win32" ? "Klac.exe" : "Klac";
 
   await rm(target, { recursive: true, force: true });
-  await cp(electronDist, target, { recursive: true, verbatimSymlinks: true });
-  if (macOS) {
-    await rename(join(target, "Electron.app"), join(target, "Klac.app"));
-  } else {
+  await mkdir(target, { recursive: true });
+  await cp(electronDist, macOS ? app : target, { recursive: true, verbatimSymlinks: true });
+  if (!macOS) {
     await rename(join(target, basename(electron)), join(target, executable));
   }
   const appDir = join(resources, "app");
