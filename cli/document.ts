@@ -17,6 +17,7 @@ type Request =
   | { operation: "validate"; update: string }
   | { operation: "merge"; updates: string[] }
   | { operation: "list"; updates: string[] }
+  | { operation: "index"; updates: string[] }
   | { operation: "read"; updates: string[]; blockId: string }
   | { operation: "edit"; updates: string[]; blockId?: string; edit: BlockEdit };
 
@@ -167,7 +168,7 @@ const provider: Provider = {
   off: noOp,
 };
 
-function operateOnBody(doc: Y.Doc, request: Extract<Request, { operation: "list" | "read" | "edit" }>): Result {
+function operateOnBody(doc: Y.Doc, request: Extract<Request, { operation: "list" | "index" | "read" | "edit" }>): Result {
   const editor = createHeadlessEditor({
     namespace: "KlacBody",
     nodes: bodyNodes,
@@ -186,6 +187,18 @@ function operateOnBody(doc: Y.Doc, request: Extract<Request, { operation: "list"
     return editor.read(() => ({
       items: Array.from($blocks($getRoot()), ({ node, depth }) => ({ ...$describeBlock(node), depth })),
     }));
+  }
+  if (request.operation === "index") {
+    return editor.read(() => {
+      const items: ListedBlock[] = [];
+      for (const { node, depth } of $blocks($getRoot())) {
+        if (!$isElementNode(node) || !textBlockTypes.has(node.getType())) continue;
+        const text = node.getChildren().filter(child => !$isBodyBlock(child))
+          .map(child => child.getTextContent()).join("").trim();
+        if (text) items.push({ id: $getBlockId(node)!, type: node.getType(), text, depth });
+      }
+      return { items };
+    });
   }
   if (request.operation === "read") {
     return editor.read(() => {
@@ -233,6 +246,7 @@ export function processDocument(request: Request): Result {
         // Merge encoded updates so structs waiting on a dependency stay in the checkpoint.
         return { update: encode(Y.mergeUpdates(request.updates.map(decode))) };
       case "list":
+      case "index":
       case "read":
       case "edit":
         return operateOnBody(doc, request);

@@ -84,3 +84,11 @@ File routes use the same workspace prefix and bearer credentials as objects. To 
 | GET /files/{id}/versions/{versionId}/content | Downloads the exact immutable version |
 
 For both upload routes, send the raw file bytes (up to 32 MiB), a media type in `Content-Type`, a percent-encoded filename in `X-Klac-Filename`, the SHA-256 hex digest in `X-Klac-SHA256`, and an `Idempotency-Key`. Reuse the key after a lost response. Downloads include the digest in `X-Klac-SHA256`. Attach notes to the stable Object ID through its document endpoint. The storage endpoint, private bucket and credentials are configured as shown in the [local development guide](../README.md).
+
+## Workspace search
+
+Use `GET /v1/workspaces/{workspace}/search?q=…` with the same bearer token as the object API. Matches include their source reference. Exact titles take priority, and reciprocal rank fusion combines case-insensitive substring matches with multilingual E5 passage similarity. PostgreSQL scores candidate vectors in the authorized workspace using exact cosine similarity. Query cost grows with the number of indexed passages.
+
+The API runs the indexing worker by default. To run it separately, start the API with `KLAC_SEARCH_WORKER=off` and run `go run ./backend search-worker` with the same database, object storage, Bun document helper and embedding configuration. The default embedding endpoint is `http://127.0.0.1:8274`. Set `KLAC_EMBEDDING_URL` on both processes for another address. The file worker uses Poppler's `pdftotext`. The first model download requires network access. Embedding inference runs locally.
+
+Run `go run ./backend search-rebuild -workspace demo` to clear that workspace's derived search data and queue a rebuild from original documents and file versions. Use `klac search jobs` to monitor progress. The CLI's `search retry` command and the Web indexing panel can requeue individual jobs.

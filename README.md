@@ -2,7 +2,7 @@
 
 Klac 是供個人和 AI agent 共用的知識庫。使用者可以直接存下一份 PDF、一頁筆記或一筆聯絡人資料，之後再加上屬性、集合、引用與檢視。每個 Object 都能附上可離線編輯的正文。
 
-目前 Web 與 agent CLI 可建立物件、自訂欄位、設定引用、管理多個集合，並儲存與重新執行檢視。Web 使用 React、TypeScript 與 Bun，公開 API 使用 Go 與 PostgreSQL。正文採用 Lexical 和 Yjs，支援巢狀 block、表格、內嵌檢視以及離線合併。Web 檔案庫可拖入單一檔案（上限 32 MiB）。PDF 可直接預覽、寫筆記或上傳新版，其他格式也能按版本下載原檔。正文可插入來源引用，連回指定檔案版本、PDF 頁碼或巢狀區塊。第 4 階段後續加入全文搜尋，第 5 階段整合 Electron 桌面及 Capacitor 手機與 iPad。Agent 透過 CLI 使用與圖形端相同的公開 API。
+目前 Web 與 agent CLI 可建立物件、自訂欄位、設定引用、管理多個集合，並儲存與重新執行檢視。Web 使用 React、TypeScript 與 Bun，公開 API 使用 Go 與 PostgreSQL。正文採用 Lexical 和 Yjs，支援巢狀 block、表格、內嵌檢視以及離線合併。Web 檔案庫可拖入單一檔案（上限 32 MiB）。PDF 可直接預覽、寫筆記或上傳新版，其他格式也能按版本下載原檔。正文可插入來源引用，連回指定檔案版本、PDF 頁碼或巢狀區塊。在 ⌘K（Windows／Linux 用 Ctrl+K）或 CLI 可用關鍵字和自然語言搜尋筆記與 PDF，直接開啟命中的區塊或頁面。第 5 階段整合 Electron 桌面及 Capacitor 手機與 iPad。Agent 透過 CLI 使用與圖形端相同的公開 API。
 
 - [系統架構](ARCHITECTURE.md) 說明資料模型、同步、搜尋、檔案與擴充方式。
 - [介面設計](DESIGN.md) 記錄 Web 與原生客戶端共用的極簡設計方向。
@@ -30,7 +30,7 @@ export KLAC_S3_ENDPOINT=http://127.0.0.1:8333
 export KLAC_S3_BUCKET=klac-files
 export KLAC_S3_ACCESS_KEY_ID=klac-local
 export KLAC_S3_SECRET_ACCESS_KEY=klac-local-storage
-docker compose up -d --wait postgres object-storage
+docker compose up -d --build --wait postgres object-storage embedding
 export KLAC_DATABASE_URL="postgres://klac:${KLAC_POSTGRES_PASSWORD}@127.0.0.1:5432/klac?sslmode=disable"
 go run ./backend migrate
 go run ./backend provision -workspace demo -actor me -kind user -role writer
@@ -39,6 +39,8 @@ KLAC_DOCUMENT_HELPER="$PWD/cli/document.ts" go run ./backend serve
 ```
 
 PostgreSQL 保存物件、版本及筆記，原始檔案存於 S3 相容的 bucket。本機 Compose 使用 SeaweedFS 與獨立的持久化 volume。備份工作區時需同時保存資料庫與 bucket。
+
+API 啟動時會一併執行搜尋索引工作。請在執行 Go backend 的主機安裝 Poppler 的 `pdftotext`。首次啟動 embedding 服務會下載固定版本的 multilingual E5 模型並保存於 volume，之後在本機推論。純影像的 PDF 需要先做 OCR 才有可搜尋文字。
 
 共編 API 會呼叫 Bun 的 Yjs helper，先在 repo 根目錄執行 `bun install --frozen-lockfile`。兩次 provision 分別輸出使用者和 agent 的憑證。API 預設在 `127.0.0.1:8080` 監聽。在另一個終端從 repo 根目錄啟動 Web，使用 `demo` 和使用者 token 連線。CLI 使用 agent token，操作方式見 [CLI 說明](cli/README.md)。
 

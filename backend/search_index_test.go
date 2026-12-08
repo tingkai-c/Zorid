@@ -99,3 +99,35 @@ func TestSearchIndexerLeaseAndKeywordFallback(t *testing.T) {
 		t.Fatalf("search rebuild retained %d passages: %v", count, err)
 	}
 }
+
+func TestSearchProjectsNestedTextAtItsOwnBlock(t *testing.T) {
+	var projected []listedDocumentBlock
+	runDocumentTestBun(t, nil, `
+		import { bodyNodes, $ensureBlockId } from "@klac/core/body";
+		import { createHeadlessEditor } from "@lexical/headless";
+		import { $createListItemNode, $createListNode } from "@lexical/list";
+		import { createBinding, syncLexicalUpdateToYjs } from "@lexical/yjs";
+		import { $createTextNode, $getRoot } from "lexical";
+		import { processDocument } from "./document.ts";
+		import * as Y from "yjs";
+		const doc = new Y.Doc();
+		const editor = createHeadlessEditor({ nodes: bodyNodes });
+		const provider = { awareness: { getLocalState: () => null } };
+		const binding = createBinding(editor, provider, "object", doc, new Map([["object", doc]]));
+		editor.registerUpdateListener(({prevEditorState,editorState,dirtyElements,dirtyLeaves,normalizedNodes,tags}) =>
+		  syncLexicalUpdateToYjs(binding, provider, prevEditorState, editorState, dirtyElements, dirtyLeaves, normalizedNodes, tags));
+		editor.update(() => {
+		  const child = $createListItemNode().append($createTextNode("巢狀 child text"));
+		  const parent = $createListItemNode().append($createTextNode("parent text"), $createListNode("bullet").append(child));
+		  $ensureBlockId(parent);
+		  $ensureBlockId(child);
+		  $getRoot().append($createListNode("bullet").append(parent));
+		}, {discrete: true, skipTransforms: true});
+		const update = Buffer.from(Y.encodeStateAsUpdate(doc)).toString("base64");
+		console.log(JSON.stringify(processDocument({ operation: "index", updates: [update] }).items));
+	`, &projected)
+	if len(projected) != 2 || projected[0].Text != "parent text" || projected[1].Text != "巢狀 child text" ||
+		projected[0].Depth >= projected[1].Depth || projected[0].ID == projected[1].ID {
+		t.Fatalf("unexpected nested search projections: %+v", projected)
+	}
+}
