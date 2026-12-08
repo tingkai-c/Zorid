@@ -95,11 +95,12 @@ verify_app "$(cask_version "${2:-$1}")"
 if [[ $# -eq 2 ]]; then
   stage_cask "$1"
   git -C "$(brew --repository "$tap")" pull --ff-only
-  # Homebrew filters the runner's GH_TOKEN. Exercise the same saved gh login
-  # used on a MacBook, using an isolated config on this disposable runner.
-  mkdir -m 700 "$smoke_directory/gh"
-  export GH_CONFIG_DIR="$smoke_directory/gh"
-  printf '%s' "$HOMEBREW_GITHUB_API_TOKEN" | env -u GH_TOKEN -u GITHUB_TOKEN gh auth login --hostname github.com --git-protocol https --with-token --insecure-storage
+  # Brew filters GH_CONFIG_DIR. Use the standard login location on the
+  # ephemeral hosted runner, just as gh auth login does on a user's Mac.
+  if [[ ${RUNNER_ENVIRONMENT:-} == github-hosted ]]; then
+    printf '%s' "$HOMEBREW_GITHUB_API_TOKEN" | env -u GH_CONFIG_DIR -u GH_TOKEN -u GITHUB_TOKEN gh auth login --hostname github.com --git-protocol https --with-token --insecure-storage
+  fi
+  env -u GH_CONFIG_DIR -u GH_TOKEN -u GITHUB_TOKEN gh auth token --hostname github.com >/dev/null
   HOMEBREW_CASK_OPTS="--appdir=$app_directory --require-sha" env -u GH_TOKEN -u GITHUB_TOKEN -u HOMEBREW_GITHUB_API_TOKEN brew klac-update
   verify_app "$(cask_version "$1")"
 fi
