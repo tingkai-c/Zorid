@@ -349,6 +349,7 @@ export function BodyBlockGutter() {
       key={menu.kind} id={menuId} menu={menu.kind} options={options}
       position={position} popover={popover}
       onCancel={() => close(true)}
+      onBlur={() => close(false)}
       onSelect={option => {
         setMenu(null);
         option.run();
@@ -358,13 +359,14 @@ export function BodyBlockGutter() {
   </>;
 }
 
-function BlockMenu({ id, menu, options, position, popover, onCancel, onSelect }: {
+function BlockMenu({ id, menu, options, position, popover, onCancel, onBlur, onSelect }: {
   id: string;
   menu: Menu["kind"];
   options: Option[];
   position: Position;
   popover: React.Ref<HTMLDivElement>;
   onCancel: () => void;
+  onBlur: () => void;
   onSelect: (option: Option) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -398,7 +400,10 @@ function BlockMenu({ id, menu, options, position, popover, onCancel, onSelect }:
   return <div ref={popover} id={id} className="body-gutter-menu" role="dialog" aria-label={label}
     data-above={position.above || undefined}
     style={{ top: position.top, maxHeight: position.available, "--gutter-offset": `${position.offset}px` } as CSSProperties}
-    onKeyDown={handleKey}>
+    onKeyDown={handleKey}
+    onBlur={event => {
+      if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) onBlur();
+    }}>
     <label className="body-gutter-search">
       <Search size={15} aria-hidden="true" />
       <input type="search" aria-label={menu === "insert" ? "搜尋區塊類型" : "搜尋區塊操作"}

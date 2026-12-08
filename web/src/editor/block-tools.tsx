@@ -58,7 +58,7 @@ import {
   ArrowDown, ArrowUp, ClipboardPaste, Copy, Fingerprint,
   Redo2, Undo2, type LucideIcon,
 } from "lucide-react";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Button } from "../ui/button";
 import type { DocumentSyncStatus } from "../sync/document";
 import { bodyUndoManagers } from "./collaboration";
@@ -68,6 +68,14 @@ export const bodyNamespace = "KlacBody";
 
 type BlockClipboard = { namespace: string; nodes: BaseSerializedNode[]; wholeBlock?: true };
 let copiedBlock: BlockClipboard | undefined;
+const clipboardListeners = new Set<() => void>();
+
+function subscribeClipboard(listener: () => void) {
+  clipboardListeners.add(listener);
+  return () => { clipboardListeners.delete(listener); };
+}
+
+const hasCopiedBlock = () => Boolean(copiedBlock);
 
 function $serializeTree(node: LexicalNode): BaseSerializedNode {
   const json = node.exportJSON();
@@ -181,7 +189,7 @@ function useBlockTools() {
   const [editor] = useLexicalComposerContext();
   const [activeBlock, setActiveBlock] = useState<NodeKey | null>(null);
   const [hasTableCell, setHasTableCell] = useState(false);
-  const [hasCopy, setHasCopy] = useState(Boolean(copiedBlock));
+  const hasCopy = useSyncExternalStore(subscribeClipboard, hasCopiedBlock, hasCopiedBlock);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
   const lastNode = useRef<NodeKey | null>(null);
@@ -279,31 +287,28 @@ function useBlockTools() {
     };
   }, [editor]);
 
-  function $anchor(target?: NodeKey, preferSelection = false) {
+  function $anchor(target: NodeKey, preferSelection: boolean) {
     const selected = $activeNode() ?? (lastNode.current ? $getNodeByKey(lastNode.current) : null);
-    if (!target) return selected;
     if (preferSelection && $gutterBlock(selected)?.getKey() === target) return selected;
     return $getNodeByKey(target);
   }
 
-  function withAnchor(action: (anchor: LexicalNode) => void, target?: NodeKey, preferSelection = false) {
+  function withAnchor(action: (anchor: LexicalNode) => void, target: NodeKey, preferSelection = false) {
     editor.update(() => {
       const anchor = $anchor(target, preferSelection);
       if (!anchor) return;
       $addUpdateTag(HISTORY_PUSH_TAG);
       action(anchor);
     });
-    if (!target) editor.focus();
   }
 
-  function move(direction: -1 | 1, target?: NodeKey) {
-    withAnchor(anchor => {
-      const block = target ? anchor : $topBlock(anchor);
-      if (!block) return;
-      if (direction < 0) block.getPreviousSibling()?.insertBefore(block);
-      else block.getNextSibling()?.insertAfter(block);
-      $preserveAdjacentListBlocks(block);
-    }, target);
+  function move(direction: -1 | 1, target: NodeKey) {
+    const before = direction < 0;
+    const neighbor = editor.read("latest", () => {
+      const block = $getNodeByKey(target);
+      return (before ? block?.getPreviousSibling() : block?.getNextSibling())?.getKey();
+    });
+    if (neighbor) moveRelative(target, neighbor, before);
   }
 
   function moveRelative(target: NodeKey, neighbor: NodeKey, before: boolean) {
@@ -316,10 +321,12 @@ function useBlockTools() {
       if (!parent?.is(sibling.getParent()) || (!$isRootNode(parent) && !$isBlockGroup(parent))) return;
       const alreadyAdjacent = before ? sibling.getPreviousSibling() : sibling.getNextSibling();
       if (alreadyAdjacent?.is(block)) return;
+      const nextAtOrigin = block.getNextSibling();
       $addUpdateTag(HISTORY_PUSH_TAG);
       if (before) sibling.insertBefore(block);
       else sibling.insertAfter(block);
       $preserveAdjacentListBlocks(block);
+      if (nextAtOrigin?.isAttached()) $preserveAdjacentListBlocks(nextAtOrigin);
     }, { tag: SKIP_DOM_SELECTION_TAG });
   }
 
@@ -336,7 +343,6 @@ function useBlockTools() {
         $selectBlock(block);
       }
     }, target);
-    editor.focus();
   }
 
   function duplicate(target: NodeKey) {
@@ -349,25 +355,27 @@ function useBlockTools() {
 
   function remove(target: NodeKey) {
     withAnchor(block => {
-      const next = block.getNextSibling() ?? block.getPreviousSibling();
+      const parent = block.getParent();
+      const next = block.getNextSibling() ?? block.getPreviousSibling()
+        ?? (!$isBlockGroup(parent) ? null : parent.getNextSibling() ?? parent.getPreviousSibling());
       block.remove();
-      if (next) $selectBlock(next);
-      else {
+      if (next) {
+        $preserveAdjacentListBlocks(next);
+        $selectBlock(next);
+      } else {
         const paragraph = $createBodyParagraph();
         $getRoot().append(paragraph);
         $selectBlock(paragraph);
       }
     }, target);
-    editor.focus();
   }
 
-  function copy(target?: NodeKey) {
+  function copy(target: NodeKey) {
     editor.read(() => {
-      const anchor = $anchor(target);
-      const block = target ? anchor : $topBlock(anchor);
+      const block = $getNodeByKey(target);
       if (!block) return;
       copiedBlock = { namespace: bodyNamespace, nodes: [$serializeTree(block)], wholeBlock: true };
-      setHasCopy(true);
+      clipboardListeners.forEach(listener => listener());
       void copyToClipboard(editor, null, {
         [clipboardType]: JSON.stringify(copiedBlock),
         "text/plain": block.getTextContent(),
@@ -375,24 +383,22 @@ function useBlockTools() {
     });
   }
 
-  function copyId(target?: NodeKey) {
+  function copyId(target: NodeKey) {
     const id = editor.read(() => {
-      let node = $anchor(target);
-      while (node && !$isBodyBlock(node)) node = node.getParent();
-      return node ? $getBlockId(node) : null;
+      const block = $getNodeByKey(target);
+      return block ? $getBlockId(block) : null;
     });
     if (id) void navigator.clipboard?.writeText(id).catch(() => undefined);
   }
 
-  function paste(target?: NodeKey, focusPasted = false) {
-    withAnchor(anchor => {
-      const block = target ? anchor : $topBlock(anchor);
-      if (!block || !copiedBlock) return;
+  function paste(target: NodeKey, focusPasted = false) {
+    withAnchor(block => {
+      if (!copiedBlock) return;
       const [copy] = $generateNodesFromSerializedNodes(copiedBlock.nodes);
       $renewTree(copy);
       block.insertAfter(copy);
       $preserveAdjacentListBlocks(copy);
-      if (!target || focusPasted) $selectBlock(copy);
+      if (focusPasted) $selectBlock(copy);
     }, target);
   }
 

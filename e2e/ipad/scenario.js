@@ -69,8 +69,12 @@
     async committed() {
       await until(() => composition.includes("compositionend") && matches(["研究方法", "代理摘要", "訪談提綱補充"]), "committed text and agent insertion");
       if (caretID() !== secondID) throw new Error("committed text caret");
-      document.querySelector('button.body-gutter-grip[aria-expanded="false"]')?.click();
-      const undo = await until(() => Array.from(document.querySelectorAll('[role="dialog"][aria-label="區塊操作"] button:enabled')).find(button => button.textContent.trim() === "復原"), "undo control");
+      const grip = await until(() => document.querySelector('button.body-gutter-grip[aria-expanded="false"]'), "undo control");
+      grip.click();
+      const undo = await until(() => {
+        const buttons = document.querySelectorAll('[role="dialog"][aria-label="區塊操作"] button:enabled');
+        return Array.from(buttons).find(button => button.textContent.trim() === "復原");
+      }, "undo control");
       undo.click();
       await until(() => matches(["研究方法", "代理摘要", "訪談提綱"]), "local undo preserving agent text");
       return true;
