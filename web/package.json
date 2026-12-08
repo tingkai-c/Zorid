@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@better-auth/passkey": "1.7.30",
     "@fontsource-variable/geist": "^5.3.1",
     "@ibm/plex-sans-tc": "^1.1.1",
     "@zorid/core": "workspace:*",
@@ -20,6 +21,7 @@
     "@lexical/rich-text": "^0.54.0",
     "@lexical/table": "^0.54.0",
     "@lexical/yjs": "^0.54.0",
+    "better-auth": "1.7.30",
     "lexical": "^0.54.0",
     "lucide-react": "^1.89.0",
     "pdfjs-dist": "5.7.284",

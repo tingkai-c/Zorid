@@ -89,7 +89,11 @@ func run(args []string) error {
 		if addr == "" {
 			addr = "127.0.0.1:8080"
 		}
-		srv := http.Server{Addr: addr, Handler: newAPI(db, files), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute}
+		sessions, err := sessionVerifierFromEnv()
+		if err != nil {
+			return err
+		}
+		srv := http.Server{Addr: addr, Handler: newAPIWithSessions(db, sessions, files), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute}
 		done := make(chan struct{})
 		go func() {
 			<-ctx.Done()

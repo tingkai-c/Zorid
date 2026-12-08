@@ -30,7 +30,13 @@ body { margin: 0; }
 .sheet { width: min(100%, 1080px); padding: clamp(32px, 6vh, 72px) clamp(24px, 5vw, 80px) 72px; min-width: 0; margin: 0 auto; }
 .login-main { max-width: 420px; margin: clamp(36px, 10vh, 110px) auto; padding: 0 24px; }
 .login-main .sheet { padding: 0; }
-.login-main .brand { margin-bottom: 16px; }
+.access-page h1 { margin-bottom: 0; font-size: 2rem; }
+.access-page h2, .access-page dl { margin: 0; }
+.access-page { display: grid; gap: 20px; }
+.access-page .token-access { border-top: 1px solid var(--rule); padding-top: 12px; }
+.access-page .token-access form { padding-top: 4px; }
+.access-page > a { width: fit-content; }
+.logout-error { padding: 12px 24px 0; }
 h1, h2, h3 { color: var(--ink); overflow-wrap: anywhere; text-wrap: balance; }
 h1 { font-size: clamp(1.8rem, 3vw, 2.5rem); line-height: 1.23; letter-spacing: -.022em; font-weight: 600; margin: 0 0 28px; }
 h2 { font-size: 1.14rem; letter-spacing: -.018em; margin: 0 0 18px; }

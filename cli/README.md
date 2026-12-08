@@ -7,7 +7,19 @@ go build -o /tmp/zorid .
 go test ./...
 ```
 
-Set `ZORID_API_URL` to the API base URL and `ZORID_WORKSPACE` to the workspace ID. Supply the actor credential through `ZORID_TOKEN` in the process environment. Pass `--workspace ID` after a subcommand to select a different workspace. Existing `KLAC_API_URL`, `KLAC_WORKSPACE`, and `KLAC_TOKEN` settings also work when the corresponding `ZORID_*` variable is unset or empty.
+## Sign in
+
+Set `ZORID_API_URL` to the API base URL. When Better Auth runs at a separate URL, also set `ZORID_AUTH_URL`.
+
+```sh
+/tmp/zorid login
+```
+
+Open the URL printed by the CLI, sign in, and approve the displayed code. The command prints the workspace and actor IDs as JSON when it completes. The CLI stores the session in `zorid/session.json` under your user configuration directory and exchanges it for a fresh API token on each command. Subsequent commands use the saved URLs and workspace by default. Run `zorid login` again when the session expires or you change servers.
+
+## Agent credentials
+
+Set `ZORID_API_URL`, `ZORID_WORKSPACE` and `ZORID_TOKEN` in the process environment to use an agent credential. An environment token takes precedence over a saved login. Pass `--workspace ID` after a resource subcommand to select a different workspace. Existing `KLAC_API_URL`, `KLAC_WORKSPACE`, and `KLAC_TOKEN` settings also work when the corresponding `ZORID_*` variable is unset or empty.
 
 ```sh
 /tmp/zorid object create --title '小林' --key 'import-contact-1'

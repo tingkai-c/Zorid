@@ -1,4 +1,5 @@
-import { ApiError, objectApi, type PropertyValue, type Session, type WorkspaceObject } from "@zorid/core";
+import { workspaceApi } from "../workspace-session";
+import { ApiError, type PropertyValue, type Session, type WorkspaceObject } from "@zorid/core";
 import { cacheKey, cacheObject, cacheRecord, connectionUnavailable, queuedObjectKeys } from "./offline";
 
 export type PropertyEdit = {
@@ -100,7 +101,7 @@ export async function resolvePropertyEdit(
 
 export function startPropertySync(session: Session) {
   const controller = new AbortController();
-  const api = objectApi(session);
+  const api = workspaceApi(session);
   const channel = typeof BroadcastChannel === "undefined" ? undefined : new BroadcastChannel("klac-property-queue");
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running = false;

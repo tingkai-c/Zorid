@@ -1,10 +1,10 @@
+import { workspaceApi } from "./workspace-session";
 import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { $getNodeByKey } from "lexical";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $isInlineViewNode, InlineViewNode } from "@zorid/core/inline-view";
 import {
-  objectApi,
   type Session,
   type WorkspaceApi,
   type WorkspaceObject,
@@ -303,7 +303,7 @@ function InlineView({
 }
 export function InlineViewDecorators({ session }: { session: Session }) {
   const [editor] = useLexicalComposerContext();
-  const api = useMemo(() => objectApi(session), [session]);
+  const api = useMemo(() => workspaceApi(session), [session]);
   const [mounts, setMounts] = useState<Map<string, Mount>>(() => new Map());
   useEffect(
     () =>

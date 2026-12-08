@@ -1,0 +1,228 @@
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { APIError, betterAuth, getCurrentAdapter, type BetterAuthPlugin } from "better-auth";
+import { createAuthEndpoint, getAuthoritativeSessionFromCtx } from "better-auth/api";
+import { getMigrations } from "better-auth/db/migration";
+import { bearer, deviceAuthorization, jwt } from "better-auth/plugins";
+import { passkey } from "@better-auth/passkey";
+import { Pool } from "pg";
+
+function requireEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`Set ${name} to start the auth service.`);
+  return value;
+}
+
+const publicURL = new URL(requireEnv("AUTH_PUBLIC_URL"));
+const origin = publicURL.origin;
+if (
+  publicURL.href !== `${origin}/` ||
+  (publicURL.protocol !== "https:" &&
+    !(publicURL.protocol === "http:" && publicURL.hostname === "localhost"))
+) {
+  throw new Error("AUTH_PUBLIC_URL must be an HTTPS origin or http://localhost with an optional port.");
+}
+
+const secret = requireEnv("BETTER_AUTH_SECRET");
+if (secret.length < 32) throw new Error("BETTER_AUTH_SECRET must be at least 32 characters.");
+const bootstrapCode = process.env.AUTH_BOOTSTRAP_CODE;
+const bootstrapHash = bootstrapCode ? hashCode(bootstrapCode) : undefined;
+const bootstrapLifetime = 300;
+const bootstrapRecordId = "00000000-0000-4000-8000-000000000001";
+const bootstrapBinding = bootstrapHash && createHmac("sha256", secret)
+  .update("zorid-bootstrap:")
+  .update(bootstrapHash)
+  .digest("hex");
+
+const pool = new Pool({
+  connectionString: process.env.AUTH_DATABASE_URL || requireEnv("DATABASE_URL"),
+  options: "-c search_path=zorid_auth",
+});
+
+function hashCode(code: string): Buffer {
+  return createHash("sha256").update(code).digest();
+}
+
+function registrationDenied() {
+  return new APIError("FORBIDDEN", { message: "A valid bootstrap code is required." });
+}
+
+const bootstrap = {
+  id: "zorid-bootstrap",
+  schema: {
+    bootstrapCode: {
+      modelName: "bootstrap_code",
+      fields: {
+        digest: { type: "string", unique: true },
+        used: { type: "boolean", defaultValue: false },
+      },
+    },
+  },
+  endpoints: {
+    bootstrap: createAuthEndpoint("/bootstrap", { method: "POST" }, async (ctx) => {
+      if (ctx.headers?.get("origin") !== origin) throw registrationDenied();
+      const code = ctx.body?.code;
+      if (
+        typeof code !== "string" ||
+        !bootstrapHash ||
+        !timingSafeEqual(hashCode(code), bootstrapHash)
+      ) {
+        throw registrationDenied();
+      }
+      const digest = bootstrapHash.toString("hex");
+      if (!(await isBootstrapAvailable(digest))) throw registrationDenied();
+
+      const cookie = ctx.context.createAuthCookie("bootstrap");
+      const value = JSON.stringify({
+        binding: bootstrapBinding,
+        expiresAt: Date.now() + bootstrapLifetime * 1000,
+        userId: randomUUID(),
+      });
+      await ctx.setSignedCookie(cookie.name, value, ctx.context.secret, {
+        ...cookie.attributes,
+        maxAge: bootstrapLifetime,
+      });
+      ctx.setHeader("Cache-Control", "no-store");
+      return ctx.json({ success: true });
+    }),
+  },
+} satisfies BetterAuthPlugin;
+
+async function isBootstrapAvailable(digest: string): Promise<boolean> {
+  const result = await pool.query(
+    'SELECT 1 FROM bootstrap_code WHERE digest = $1 AND used = false',
+    [digest],
+  );
+  return result.rowCount === 1;
+}
+
+const primaryPasskeys = passkey({
+  rpID: publicURL.hostname,
+  rpName: "Zorid",
+  origin,
+  authenticatorSelection: { residentKey: "required", userVerification: "required" },
+  registration: {
+    requireSession: false,
+    resolveUser: async ({ ctx }) => {
+      const grant = await readGrant(ctx);
+      if (!(await isBootstrapAvailable(grant.digest))) throw registrationDenied();
+      return { id: grant.userId, name: "Zorid" };
+    },
+    afterVerification: async ({ ctx, user }) => {
+      if (await getAuthoritativeSessionFromCtx(ctx)) return;
+      const grant = await readGrant(ctx);
+      // Better Auth wraps registration, passkey persistence, and session creation
+      // in the same database transaction when createSession is enabled.
+      if (grant.userId !== user.id || !ctx.body.createSession) throw registrationDenied();
+      const adapter = await getCurrentAdapter(ctx.context.adapter);
+      const claimed = await adapter.updateMany({
+        model: "bootstrapCode",
+        where: [
+          { field: "digest", value: grant.digest },
+          { field: "used", value: false },
+        ],
+        update: { used: true },
+      });
+      if (claimed !== 1) throw registrationDenied();
+
+      const now = new Date();
+      await adapter.create({
+        model: "user",
+        forceAllowId: true,
+        data: {
+          id: user.id,
+          name: user.name,
+          email: `${user.id}@zorid.invalid`,
+          emailVerified: false,
+          createdAt: now,
+          updatedAt: now,
+        },
+      });
+      const cookie = ctx.context.createAuthCookie("bootstrap");
+      ctx.setCookie(cookie.name, "", { ...cookie.attributes, maxAge: 0 });
+    },
+  },
+});
+
+type RegistrationOptions = NonNullable<NonNullable<Parameters<typeof passkey>[0]>["registration"]>;
+type RegistrationContext = Parameters<NonNullable<RegistrationOptions["resolveUser"]>>[0]["ctx"]
+  | Parameters<NonNullable<RegistrationOptions["afterVerification"]>>[0]["ctx"];
+
+async function readGrant(ctx: RegistrationContext) {
+  const cookie = ctx.context.createAuthCookie("bootstrap");
+  const signed = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
+  if (!signed || !bootstrapHash) throw registrationDenied();
+  const grant = JSON.parse(signed) as { binding: string; expiresAt: number; userId: string };
+  if (grant.expiresAt <= Date.now() || grant.binding !== bootstrapBinding) {
+    throw registrationDenied();
+  }
+  return { userId: grant.userId, digest: bootstrapHash.toString("hex") };
+}
+
+const auth = betterAuth({
+  appName: "Zorid",
+  baseURL: origin,
+  secret,
+  database: pool,
+  telemetry: { enabled: false },
+  advanced: { database: { generateId: "uuid" }, useSecureCookies: publicURL.protocol === "https:" },
+  rateLimit: {
+    enabled: true,
+    customRules: { "/bootstrap": { window: 60, max: 10 } },
+  },
+  plugins: [
+    bootstrap,
+    primaryPasskeys,
+    bearer(),
+    jwt({
+      disableSettingJwtHeader: true,
+      jwks: { keyPairConfig: { alg: "EdDSA" } },
+      jwt: {
+        issuer: origin,
+        audience: origin,
+        expirationTime: "5m",
+        definePayload: () => ({}),
+      },
+    }),
+    deviceAuthorization({
+      expiresIn: "10m",
+      verificationUri: "/device",
+      validateClient: (clientId) => clientId === "zorid-cli",
+    }),
+  ],
+});
+
+async function migrate() {
+  const client = await pool.connect();
+  try {
+    // Serialize schema setup if multiple service replicas start together.
+    await client.query("SELECT pg_advisory_lock(hashtext('zorid_auth_schema'))");
+    await client.query("CREATE SCHEMA IF NOT EXISTS zorid_auth");
+    const { runMigrations } = await getMigrations(auth.options);
+    await runMigrations();
+    if (bootstrapHash) {
+      await client.query(
+        `INSERT INTO bootstrap_code (id, digest, used) VALUES ($1, $2, false)
+         ON CONFLICT (id) DO UPDATE SET digest = EXCLUDED.digest WHERE NOT bootstrap_code.used`,
+        [bootstrapRecordId, bootstrapHash.toString("hex")],
+      );
+    }
+  } finally {
+    // Closing the connection releases the session lock even when a migration fails.
+    client.release(true);
+  }
+}
+
+await migrate();
+
+const server = Bun.serve({
+  port: Number(process.env.AUTH_PORT || 3001),
+  async fetch(request) {
+    const path = new URL(request.url).pathname;
+    if (request.method === "GET" && path === "/health") return new Response("ok");
+    if (!path.startsWith("/api/auth/")) return new Response(null, { status: 404 });
+    const response = await auth.handler(request);
+    response.headers.set("Cache-Control", "no-store");
+    return response;
+  },
+});
+console.info(`Zorid auth listening on port ${server.port}`);

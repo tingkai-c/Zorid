@@ -1,9 +1,10 @@
+import { loadWorkspaceSession, sessionActor, signOutWorkspace, signedOut, workspaceApi } from "./workspace-session";
+import { AccessPage, DeviceAccess, PasskeyAccess, TokenAccess } from "./access-page";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Files, Filter, FolderPlus, LayoutGrid, ListChecks, Plus, SlidersHorizontal } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import {
   ApiError,
-  objectApi,
   operationKey,
   type PropertyDefinition,
   type Session,
@@ -47,63 +48,6 @@ function setLocation(workspaceId: string, objectId?: string, mode: Mode = "brows
   else history.replaceState(null, "", url);
 }
 
-function Connect({ onConnect, share }: {
-  onConnect: (session: Session) => void;
-  share: ReturnType<typeof useSharedPDFs>;
-}) {
-  const [workspaceId, setWorkspace] = useState(query().get("workspace") ?? "");
-  const [token, setToken] = useState("");
-  useEffect(() => {
-    function reset() {
-      setWorkspace(query().get("workspace") ?? "");
-      setToken("");
-    }
-    window.addEventListener("popstate", reset);
-    return () => window.removeEventListener("popstate", reset);
-  }, []);
-  return (
-    <section className="sheet">
-      <p className="brand" lang="en">Zorid</p>
-      <h1>開啟工作空間</h1>
-      <SharedPDFNotice share={share} />
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (workspaceId.trim() && token.trim())
-            onConnect({ workspaceId: workspaceId.trim(), token: token.trim() });
-        }}
-      >
-        <label>
-          Workspace ID
-          <input
-            required
-            name="workspace"
-            autoCapitalize="none"
-            spellCheck={false}
-            value={workspaceId}
-            onChange={(e) => setWorkspace(e.target.value)}
-          />
-        </label>
-        <label>
-          存取權杖
-          <input
-            required
-            name="token"
-            type="password"
-            autoComplete="off"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-          />
-        </label>
-        <p className="hint">權杖保留在目前的分頁，離開工作空間時清除。</p>
-        <Button type="submit" variant="solid" disabled={!workspaceId.trim() || !token.trim()}>
-          進入工作空間
-        </Button>
-      </form>
-    </section>
-  );
-}
-
 const destinations = {
   browse: { label: "所有物件", icon: LayoutGrid },
   create: { label: "新增物件", icon: Plus },
@@ -120,25 +64,32 @@ function readMode(): Mode {
   const section = query().get("section");
   return section && Object.hasOwn(destinations, section) ? (section as Mode) : "browse";
 }
-function readRecent(workspaceId: string): WorkspaceObject[] {
+function recentKey(session: Session) {
+  const actor = sessionActor(session);
+  return "klac.recent." + (actor ? JSON.stringify([actor, session.workspaceId]) : session.workspaceId);
+}
+
+function readRecent(session: Session): WorkspaceObject[] {
   try {
-    const items: WorkspaceObject[] = JSON.parse(sessionStorage.getItem("klac.recent." + workspaceId) ?? "[]");
-    if (Array.isArray(items)) return items.filter(item => item?.workspaceId === workspaceId);
+    const items: WorkspaceObject[] = JSON.parse(sessionStorage.getItem(recentKey(session)) ?? "[]");
+    if (Array.isArray(items)) return items.filter(item => item?.workspaceId === session.workspaceId);
   } catch { /* Recent navigation is optional when browser storage is unavailable. */ }
   return [];
 }
 
-function Workspace({ session, leave, share }: {
+function Workspace({ session, leave, share, logoutError, loggingOut }: {
   session: Session;
   leave: () => void;
+  logoutError: string;
+  loggingOut: boolean;
   share: ReturnType<typeof useSharedPDFs>;
 }) {
-  const api = useMemo(() => objectApi(session), [session]);
+  const api = useMemo(() => workspaceApi(session), [session]);
   useEffect(() => startPropertySync(session), [session]);
   const [fields, setFields] = useState<PropertyDefinition[]>([]);
   const [fieldError, setFieldError] = useState("");
   const [objects, setObjects] = useState<WorkspaceObject[]>();
-  const [recent, setRecent] = useState(() => readRecent(session.workspaceId));
+  const [recent, setRecent] = useState(() => readRecent(session));
   const [listingVersion, setListingVersion] = useState(0);
   const refreshFields = useCallback(async () => {
     setFields((await cachedFields(session)).items);
@@ -158,9 +109,9 @@ function Workspace({ session, leave, share }: {
   }, [api, listingVersion]);
   useEffect(() => {
     try {
-      sessionStorage.setItem("klac.recent." + session.workspaceId, JSON.stringify(recent));
+      sessionStorage.setItem(recentKey(session), JSON.stringify(recent));
     } catch { /* The in-memory list is still available. */ }
-  }, [recent, session.workspaceId]);
+  }, [recent, session]);
 
   const [mode, setMode] = useState<Mode>(readMode);
   const [item, setItem] = useState<WorkspaceObject>();
@@ -409,7 +360,7 @@ function Workspace({ session, leave, share }: {
   const destinationIds = Object.keys(destinations) as Mode[];
   const hideCachedNavigation = sourceEntry && !source;
   return (
-    <WorkspaceShell workspaceId={session.workspaceId} leave={leave} navigationKey={navigationKey}
+    <WorkspaceShell workspaceId={session.workspaceId} leave={leave} loggingOut={loggingOut} navigationKey={navigationKey}
       sidebar={<>
         <CommandMenu workspaceId={session.workspaceId} api={api} recent={hideCachedNavigation ? [] : recent} openObject={openResult}
           openSource={openSearchSource} disabled={peek?.open}
@@ -430,6 +381,7 @@ function Workspace({ session, leave, share }: {
           <ObjectLinks label="物件" items={objects} selected={item?.id} open={openResult} reorderKey={session.workspaceId} />
         </>}
       </>}>
+      {logoutError && <p className="logout-error" role="alert">{logoutError}</p>}
       <WorkspaceImport api={api} workspaceId={session.workspaceId} share={share} chooseWorkspace={leave}
         onUpload={result => {
           void cacheObject(session, result).catch(() => {});
@@ -509,42 +461,107 @@ function Workspace({ session, leave, share }: {
 
 function App() {
   const share = useSharedPDFs();
+  const device = window.location.pathname === "/device";
   const [session, setSession] = useState<Session | undefined>(() => {
     const saved = restoreSession();
-    const workspace = query().get("workspace");
-    return !workspace || saved?.workspaceId === workspace ? saved : undefined;
+    const target = query().get("workspace");
+    return !device && (!target || target === saved?.workspaceId) ? saved : undefined;
   });
-  function leave() {
-    forgetSession();
-    if (session) {
-      try { sessionStorage.removeItem("klac.recent." + session.workspaceId); } catch { /* Optional browser storage. */ }
-    }
+  const [requestedWorkspace, setRequestedWorkspace] = useState(() => query().get("workspace"));
+  const [checking, setChecking] = useState(!session);
+  const [authError, setAuthError] = useState("");
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+  const expire = useCallback(() => {
     setSession(undefined);
-  }
-  useEffect(() => {
-    function checkWorkspace() {
-      if (session && query().get("workspace") !== session.workspaceId) leave();
+    setAuthError("登入已過期，請重新登入。");
+  }, []);
+
+  function connect(next: Session) {
+    if (!device) {
+      const url = new URL(window.location.href);
+      if (!url.searchParams.has("workspace")) {
+        url.searchParams.set("workspace", next.workspaceId);
+        history.replaceState(null, "", url);
+      }
+      setRequestedWorkspace(url.searchParams.get("workspace"));
     }
-    window.addEventListener("popstate", checkWorkspace);
-    return () => window.removeEventListener("popstate", checkWorkspace);
-  }, [session]);
-  return (
-    <main className={session ? "app-main" : "login-main"}>
-      {session ? (
-        <Workspace key={session.workspaceId} session={session} leave={leave} share={share} />
-      ) : (
-        <Connect share={share} onConnect={next => {
-          const saved = restoreSession();
-          if (saved?.workspaceId !== next.workspaceId || saved.token !== next.token) {
-            try { sessionStorage.removeItem("klac.recent." + next.workspaceId); } catch { /* Optional browser storage. */ }
-          }
-          if (query().get("workspace") !== next.workspaceId) setLocation(next.workspaceId);
-          rememberSession(next);
-          setSession(next);
-        }} />
-      )}
-    </main>
-  );
+    setSession(next);
+    setAuthError("");
+  }
+
+  async function connectPasskey() {
+    const next = await loadWorkspaceSession(expire);
+    forgetSession();
+    connect(next);
+  }
+
+  useEffect(() => {
+    if (!checking) return;
+    let current = true;
+    void loadWorkspaceSession(expire, !device).then(next => {
+      if (current) connect(next);
+    }).catch(reason => {
+      if (current && !signedOut(reason) && device) {
+        setAuthError("無法確認登入狀態。請檢查網路連線後重試。");
+      }
+    }).finally(() => {
+      if (current) setChecking(false);
+    });
+    return () => { current = false; };
+  }, [checking, device, expire]);
+
+  useEffect(() => {
+    const onPop = () => setRequestedWorkspace(query().get("workspace"));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  async function leave() {
+    if (!session || loggingOut) return;
+    setLoggingOut(true);
+    setLogoutError("");
+    try {
+      await signOutWorkspace(session);
+      forgetSession();
+      try { sessionStorage.removeItem(recentKey(session)); } catch { /* Optional browser storage. */ }
+      setSession(undefined);
+    } catch {
+      setLogoutError("無法登出。請檢查網路連線後重試。");
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
+  if (checking) return <AccessPage title={device ? "裝置授權" : "登入 Zorid"}>
+    <p role="status">確認登入狀態中…</p>
+  </AccessPage>;
+  if (device && session) return <DeviceAccess expired={expire} />;
+  if (!session) return <PasskeyAccess device={device} onConnect={connectPasskey}
+    fallback={!device && <TokenAccess onConnect={next => {
+      try { sessionStorage.removeItem(recentKey(next)); } catch { /* Optional browser storage. */ }
+      setLocation(next.workspaceId);
+      rememberSession(next);
+      connect(next);
+    }} />}>
+    {!device && <SharedPDFNotice share={share} />}
+    {authError && <p role="status">{authError}</p>}
+  </PasskeyAccess>;
+  if (requestedWorkspace && requestedWorkspace !== session.workspaceId) return <AccessPage title="無法開啟工作空間">
+    <p>這個連結指向其他工作空間。</p>
+    <div className="actions">
+      <Button variant="solid" onClick={() => {
+        setLocation(session.workspaceId);
+        setRequestedWorkspace(session.workspaceId);
+      }}>返回目前的工作空間</Button>
+      <Button variant="ghost" disabled={loggingOut} onClick={() => void leave()}>登出</Button>
+    </div>
+    {logoutError && <p role="alert">{logoutError}</p>}
+  </AccessPage>;
+  return <main className="app-main">
+    <Workspace key={recentKey(session)} session={session} leave={() => void leave()} share={share}
+      loggingOut={loggingOut} logoutError={logoutError} />
+  </main>;
 }
 
 registerOfflineShell();

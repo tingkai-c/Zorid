@@ -2,6 +2,20 @@
 
 The tests drive Chromium with Playwright and run the compiled Zorid CLI against the same Go API and PostgreSQL database. They create objects, fields, collections and saved views. Use a dedicated test workspace.
 
+### Passkey and CLI sign-in
+
+Start the authenticated stack with a fresh database and a configured bootstrap code. Serve the production Web build and the authentication endpoints on the same localhost or HTTPS origin. The browser and the auth service must agree on the WebAuthn origin and relying party.
+
+```sh
+(cd cli && go build -o /tmp/zorid-e2e .)
+ZORID_CLI=/tmp/zorid-e2e ZORID_WEB_URL=http://localhost:8088 \
+  ZORID_BOOTSTRAP_CODE=your-test-code bun run --cwd e2e test:auth
+```
+
+The scenario uses a virtual Chromium authenticator to register and sign in with a passkey. It approves the compiled CLI's login request, creates an object with the saved CLI credentials, edits it in Web, and reads back the edit from the CLI. It then denies a second CLI profile and verifies that it cannot read the object. No user or agent token is required. Set `ZORID_API_URL` or `ZORID_AUTH_URL` when the CLI reaches those services at addresses other than the Web origin. Set `ZORID_SCREENSHOT_DIR` to retain desktop and narrow captures.
+
+### Workspace scenarios
+
 Install dependencies with `bun install`, then install Chromium with `cd e2e && bunx playwright install chromium`. Start PostgreSQL and the API. Use `bun run build:web` and serve the resulting Web build on localhost or HTTPS so the service worker supports the offline reload test. Configure Web to proxy to the same API as the CLI. Provision distinct writer credentials for a user and an agent in the same workspace and set `ZORID_USER_TOKEN` and `ZORID_AGENT_TOKEN` in the environment.
 
 From the repository root, run the full suite with:

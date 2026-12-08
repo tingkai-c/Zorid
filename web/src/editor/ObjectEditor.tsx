@@ -62,13 +62,12 @@ function BodyDocument({ session, objectId, sourceBlockId, requireOnline }: Objec
   const [sync, setSync] = useState<DocumentSyncSession>();
   const [error, setError] = useState<string>();
   const [retry, setRetry] = useState(0);
-  const { workspaceId, token } = session;
 
   useEffect(() => {
     const controller = new AbortController();
     setError(undefined);
     setSync(undefined);
-    openDocumentSync({ session: { workspaceId, token }, objectId, signal: controller.signal, requireOnline }).then(
+    openDocumentSync({ session, objectId, signal: controller.signal, requireOnline }).then(
       next => {
         if (controller.signal.aborted) next.close();
         else setSync(next);
@@ -80,7 +79,7 @@ function BodyDocument({ session, objectId, sourceBlockId, requireOnline }: Objec
       },
     );
     return () => controller.abort();
-  }, [workspaceId, token, objectId, requireOnline, retry]);
+  }, [session, objectId, requireOnline, retry]);
 
   if (error) {
     return <section className="object-body" aria-label="正文">

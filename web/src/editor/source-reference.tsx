@@ -1,7 +1,8 @@
+import { workspaceApi } from "../workspace-session";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $getNodeByKey, HISTORY_PUSH_TAG, type NodeKey } from "lexical";
 import { ArrowUpRight, FileText, Link2, Trash2 } from "lucide-react";
-import { objectApi, type FileVersion, type Session, type WorkspaceApi, type WorkspaceObject } from "@zorid/core";
+import { type FileVersion, type Session, type WorkspaceApi, type WorkspaceObject } from "@zorid/core";
 import { parseSource, sourceHref, type SourceRef } from "@zorid/core/source";
 import { $isSourceNode, SourceNode } from "@zorid/core/source-node";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -201,7 +202,7 @@ interface Mount {
 export function SourceReferenceDecorators({ session }: { session: Session }) {
   const [editor] = useLexicalComposerContext();
   const { remove } = useBodyBlockTools();
-  const api = useMemo(() => objectApi(session), [session]);
+  const api = useMemo(() => workspaceApi(session), [session]);
   const [mounts, setMounts] = useState<Map<NodeKey, Mount>>(() => new Map());
   const focusLink = useRef<NodeKey | null>(null);
 

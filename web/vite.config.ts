@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { defineConfig, loadEnv } from "vite";
 
 export default defineConfig(({ mode }) => {
-  const { ZORID_API_ORIGIN, KLAC_API_ORIGIN } = loadEnv(mode, process.cwd(), ["ZORID_", "KLAC_"]);
+  const { ZORID_API_ORIGIN, KLAC_API_ORIGIN, ZORID_AUTH_ORIGIN } = loadEnv(mode, process.cwd(), ["ZORID_", "KLAC_"]);
   return {
     css: {
       postcss: {
@@ -25,7 +25,10 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
-      proxy: { "/v1": ZORID_API_ORIGIN || KLAC_API_ORIGIN || "http://localhost:8080" },
+      proxy: {
+        "/api/auth": ZORID_AUTH_ORIGIN || "http://localhost:3001",
+        "/v1": ZORID_API_ORIGIN || KLAC_API_ORIGIN || "http://localhost:8080",
+      },
     },
     plugins: [{
       name: "zorid-offline-shell",

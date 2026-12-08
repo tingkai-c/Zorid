@@ -1,0 +1,16 @@
+**
+!package.json
+!bun.lock
+!auth/package.json
+!backend/*.go
+!backend/go.mod
+!backend/go.sum
+!backend/migrations/*.sql
+!cli/package.json
+!cli/document.ts
+!core/package.json
+!core/src/**
+!desktop/package.json
+!e2e/package.json
+!mobile/package.json
+!web/package.json

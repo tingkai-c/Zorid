@@ -1,5 +1,6 @@
 import { ApiError, type Session } from "@zorid/core";
 import * as Y from "yjs";
+import { workspaceFetch } from "../workspace-session";
 import { accessDenied, cacheKey, cacheRecord, connectionUnavailable } from "./offline";
 
 type PendingUpdate = { key: string; bytes: Uint8Array };
@@ -57,6 +58,7 @@ function merge(baseline: Uint8Array | undefined, updates: Uint8Array[]) {
 
 export async function openDocumentSync({ session, objectId, doc: suppliedDoc, signal, requireOnline }: Options): Promise<DocumentSyncSession> {
   const key = await cacheKey(session, objectId);
+  const transport = workspaceFetch(session);
   const path = `/v1/workspaces/${encodeURIComponent(session.workspaceId)}/objects/${encodeURIComponent(objectId)}/document`;
   const controller = new AbortController();
   const startupSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
@@ -89,7 +91,7 @@ export async function openDocumentSync({ session, objectId, doc: suppliedDoc, si
       headers["Content-Type"] = "application/json";
       headers["Idempotency-Key"] = update.key;
     }
-    const response = await fetch(path + suffix, {
+    const response = await transport(path + suffix, {
       method: update ? "POST" : "GET",
       body: update ? JSON.stringify({ update: encode(update.bytes) }) : undefined,
       cache: "no-store",

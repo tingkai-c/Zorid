@@ -1,4 +1,5 @@
-import { ApiError, objectApi, type PropertyDefinition, type Session, type WorkspaceObject } from "@zorid/core";
+import { sessionActor, workspaceApi } from "../workspace-session";
+import { ApiError, type PropertyDefinition, type Session, type WorkspaceObject } from "@zorid/core";
 
 const sessionKey = "klac.workspace.session";
 let database: Promise<IDBDatabase> | undefined;
@@ -54,6 +55,8 @@ function openCache() {
 }
 
 async function cacheScope(session: Session) {
+  const actorId = sessionActor(session);
+  if (actorId) return [actorId, session.workspaceId] as const;
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(session.token));
   const actor = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
   return [actor, session.workspaceId] as const;
@@ -124,7 +127,7 @@ export async function cachedFields(session: Session) {
   const cacheId = () => cacheKey(session, "");
   let fields: { items: PropertyDefinition[] };
   try {
-    fields = await objectApi(session).fields(AbortSignal.timeout(5_000));
+    fields = await workspaceApi(session).fields(AbortSignal.timeout(5_000));
   } catch (error) {
     if (accessDenied(error)) {
       await cacheId().then((key) => cacheRecord("fields", key, () => undefined)).catch(() => {});
@@ -147,7 +150,7 @@ export async function cachedObject(session: Session, objectId: string, signal?: 
     : AbortSignal.timeout(5_000);
   let item: WorkspaceObject;
   try {
-    item = await objectApi(session).get(objectId, requestSignal);
+    item = await workspaceApi(session).get(objectId, requestSignal);
   } catch (error) {
     signal?.throwIfAborted();
     if (accessDenied(error)) {

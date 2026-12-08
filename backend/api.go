@@ -40,7 +40,12 @@ func fail(status int, code, message string) error { return &problem{status, code
 var uuidPattern = regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 func newAPI(db *sql.DB, stores ...fileStorage) http.Handler {
+	return newAPIWithSessions(db, nil, stores...)
+}
+
+func newAPIWithSessions(db *sql.DB, sessions *sessionVerifier, stores ...fileStorage) http.Handler {
 	mux := http.NewServeMux()
+	registerSessionRoutes(mux, db)
 	base := "/v1/workspaces/{workspace}"
 	registerEndpoint(mux, db, "POST "+base+"/objects", true, 201, createObject)
 	registerEndpoint(mux, db, "PATCH "+base+"/objects/{id}", true, 200, patchObject)
@@ -56,7 +61,7 @@ func newAPI(db *sql.DB, stores ...fileStorage) http.Handler {
 		storage = stores[0]
 	}
 	registerFileRoutes(mux, db, base, storage)
-	return mux
+	return sessions.middleware(mux)
 }
 
 type endpointFunc func(*http.Request, *sql.Tx, string, json.RawMessage) (any, error)
@@ -234,16 +239,19 @@ func invalidField(id, msg string) error {
 }
 
 func authorize(ctx context.Context, tx *sql.Tx, auth, workspace string, write bool) (string, error) {
-	scheme, token, ok := strings.Cut(auth, " ")
-	if !ok || !strings.EqualFold(scheme, "Bearer") || token == "" {
-		return "", fail(401, "unauthorized", "A valid bearer token is required")
+	if identity, ok := ctx.Value(sessionIdentityKey{}).(sessionIdentity); ok {
+		return authorizeSession(ctx, tx, identity, workspace, write)
+	}
+	token, ok := bearerToken(auth)
+	if !ok {
+		return "", unauthorized()
 	}
 	digest := sha256.Sum256([]byte(token))
 	var actor, allowedWorkspace, role string
 	err := tx.QueryRowContext(ctx, `SELECT actor_id,workspace_id,role FROM credentials
  JOIN memberships USING (workspace_id,actor_id) WHERE token_hash=$1 FOR SHARE OF memberships,credentials`, digest[:]).Scan(&actor, &allowedWorkspace, &role)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", fail(401, "unauthorized", "A valid bearer token is required")
+		return "", unauthorized()
 	}
 	if err != nil {
 		return "", err

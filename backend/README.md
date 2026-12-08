@@ -13,7 +13,9 @@ Provisioning is a database administrator operation. Each invocation issues a fre
 
 ## HTTP contract
 
-Authenticate each request with `Authorization: Bearer <token>`. POST and PATCH additionally require an `Idempotency-Key`. Retry the same operation with the same key. Each successful response contains `id`, `workspaceId`, `title`, and the positive integer `version`.
+Authenticate each request with `Authorization: Bearer <token>`. POST and PATCH additionally require an `Idempotency-Key`. Retry the same operation with the same key. Each successful object response contains `id`, `workspaceId`, `title`, and the positive integer `version`.
+
+To enable sign-in, set `ZORID_AUTH_ISSUER` to the public Auth origin and `ZORID_AUTH_JWKS_URL` to the Auth service's JWKS endpoint. The API checks the JWT audience against `ZORID_AUTH_AUDIENCE` when set and against the issuer otherwise. Call `GET /v1/me` with an Auth JWT to initialize the user's personal workspace and retrieve its `workspaceId` and the user's `actorId`. Use the JWT on workspace routes with that workspace ID. Provisioned bearer tokens also work on their assigned workspace routes.
 
 | Method | Path | JSON body | Status |
 | --- | --- | --- | --- |

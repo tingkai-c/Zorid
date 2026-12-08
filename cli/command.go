@@ -26,6 +26,8 @@ type command struct {
 	query       url.Values
 }
 
+var errInvalidWorkspace = errors.New("provide a valid workspace")
+
 // These are CLI flags; workspace is available to every command. An optional
 // flag is omitted from the JSON request unless the caller supplies it.
 type commandSpec struct {
@@ -135,7 +137,7 @@ func parseCommand(args []string, defaultWorkspace string) (command, bool, error)
 		return cmd, false, errors.New("invalid command flags; use --help")
 	}
 	if !validSegment(cmd.workspace) {
-		return cmd, false, errors.New("provide a valid workspace")
+		return cmd, false, errInvalidWorkspace
 	}
 	supplied := map[string]string{}
 	fs.Visit(func(f *flag.Flag) { supplied[f.Name] = f.Value.String() })

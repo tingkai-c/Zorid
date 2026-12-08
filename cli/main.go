@@ -8,14 +8,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
 	"strings"
 	"time"
 )
 
-const usage = `zorid object create --title TITLE [--kind document|file|collection] --key KEY
+const usage = `zorid login
+zorid object create --title TITLE [--kind document|file|collection] --key KEY
 zorid object get --id ID
 zorid object update --id ID --version N --key KEY [--title TITLE] [--properties JSON] [--collections JSON] [--columns JSON]
 zorid property list
@@ -39,8 +39,9 @@ zorid search run --query TEXT [--limit N] [--kind document|file|collection|view]
 zorid search jobs [--limit N] [--offset N]
 zorid search retry --id JOB_ID --key KEY
 
-Set ZORID_API_URL to the API base URL, ZORID_WORKSPACE to the workspace ID,
-and ZORID_TOKEN to the actor's bearer token. --workspace overrides ZORID_WORKSPACE.
+Set ZORID_API_URL to the API base URL and run zorid login for browser authorization.
+For agent credentials, set ZORID_TOKEN and ZORID_WORKSPACE in the environment.
+--workspace overrides the default workspace.
 Reuse the same --key for retries of the same write. Use a fresh key for a new write.
 Success returns JSON on stdout. Errors return JSON on stderr.
 `
@@ -76,21 +77,56 @@ func run(ctx context.Context, args []string, getenv func(string) string, client 
 		return 0
 	}
 	invalid := func(message string) int { return fail(errOut, 2, "invalid_arguments", message) }
-	cmd, help, err := parseCommand(args, zoridEnv(getenv, "WORKSPACE"))
+	if len(args) > 0 && args[0] == "login" {
+		return runLogin(ctx, args[1:], getenv, client, out, errOut)
+	}
+	token := zoridEnv(getenv, "TOKEN")
+	workspace := zoridEnv(getenv, "WORKSPACE")
+	rawAPI := zoridEnv(getenv, "API_URL")
+	var saved loginSession
+	var sessionErr error
+	if token == "" {
+		saved, sessionErr = readSession(getenv)
+		if sessionErr == nil {
+			if workspace == "" {
+				workspace = saved.WorkspaceID
+			}
+			if rawAPI == "" {
+				rawAPI = saved.APIURL
+			}
+		}
+	}
+	cmd, help, err := parseCommand(args, workspace)
 	if help {
 		fmt.Fprint(out, usage)
 		return 0
 	}
 	if err != nil {
+		if err == errInvalidWorkspace && workspace == "" && token == "" && sessionErr != nil {
+			return invalid("run zorid login or set ZORID_TOKEN and ZORID_WORKSPACE")
+		}
 		return invalid(err.Error())
 	}
-	token := zoridEnv(getenv, "TOKEN")
-	if token == "" {
-		return invalid("set ZORID_TOKEN to an actor credential")
-	}
-	base, err := url.Parse(zoridEnv(getenv, "API_URL"))
-	if err != nil || (base.Scheme != "https" && base.Scheme != "http") || base.Host == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" {
+	base, err := baseURL(rawAPI)
+	if err != nil {
 		return invalid("set ZORID_API_URL to an HTTP(S) base URL")
+	}
+	if token == "" {
+		if sessionErr != nil {
+			return invalid("run zorid login or set ZORID_TOKEN to an actor credential")
+		}
+		rawAuth := zoridEnv(getenv, "AUTH_URL")
+		if rawAuth == "" {
+			rawAuth = saved.AuthURL
+		}
+		auth, err := baseURL(rawAuth)
+		if err != nil || !secureLoginURL(base) || !secureLoginURL(auth) || saved.APIURL != base.String() || saved.AuthURL != auth.String() {
+			return invalid("run zorid login with the current API and authentication URLs")
+		}
+		token, err = sessionJWT(ctx, client, auth, saved.Token)
+		if err != nil {
+			return fail(errOut, 1, "authentication_error", err.Error())
+		}
 	}
 	endpoint := base.JoinPath("v1", "workspaces", cmd.workspace)
 	endpoint = endpoint.JoinPath(cmd.path...)

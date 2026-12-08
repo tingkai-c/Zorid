@@ -1,0 +1,18 @@
+{
+  "name": "@zorid/auth",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun run src/main.ts"
+  },
+  "dependencies": {
+    "@better-auth/passkey": "1.7.30",
+    "better-auth": "1.7.30",
+    "pg": "8.22.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "@types/pg": "^8.20.0",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,7 +1,56 @@
 # Keep the original default project and volume names so existing data is mounted.
 name: klac
 
+x-db-url: &db-url "${ZORID_COMPOSE_DATABASE_URL:-postgres://klac:${ZORID_POSTGRES_PASSWORD:-${KLAC_POSTGRES_PASSWORD}}@postgres:5432/klac?sslmode=disable}"
+x-api-build: &api-build
+  context: .
+  dockerfile: backend/Dockerfile
+
 services:
+  migrate:
+    build: *api-build
+    command: ["migrate"]
+    environment:
+      ZORID_DATABASE_URL: *db-url
+    depends_on:
+      postgres:
+        condition: service_healthy
+  auth:
+    build:
+      context: .
+      dockerfile: auth/Dockerfile
+    environment:
+      AUTH_DATABASE_URL: *db-url
+      AUTH_PUBLIC_URL: ${ZORID_PUBLIC_URL:-http://localhost:8088}
+      AUTH_BOOTSTRAP_CODE: ${ZORID_BOOTSTRAP_CODE:-}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  api:
+    build: *api-build
+    environment:
+      ZORID_ADDR: ":8080"
+      ZORID_DATABASE_URL: *db-url
+      ZORID_AUTH_ISSUER: ${ZORID_PUBLIC_URL:-http://localhost:8088}
+      ZORID_AUTH_JWKS_URL: http://auth:3001/api/auth/jwks
+      ZORID_S3_ENDPOINT: http://object-storage:8333
+      ZORID_S3_BUCKET: ${ZORID_S3_BUCKET:-${KLAC_S3_BUCKET:-klac-files}}
+      ZORID_S3_ACCESS_KEY_ID: ${ZORID_S3_ACCESS_KEY_ID:-${KLAC_S3_ACCESS_KEY_ID:-klac-local}}
+      ZORID_S3_SECRET_ACCESS_KEY: ${ZORID_S3_SECRET_ACCESS_KEY:-${KLAC_S3_SECRET_ACCESS_KEY:-klac-local-storage}}
+      ZORID_EMBEDDING_URL: http://embedding:8274
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  web:
+    build:
+      context: .
+      dockerfile: deploy/web.Dockerfile
+    ports:
+      - "127.0.0.1:${ZORID_WEB_PORT:-8088}:8080"
+    depends_on:
+      - auth
+      - api
   postgres:
     image: postgres:16
     environment:
