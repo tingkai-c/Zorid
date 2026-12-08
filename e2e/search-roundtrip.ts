@@ -267,7 +267,7 @@ try {
   }));
   await capture(page, "moved-block");
 
-  const rawPDF = pdf("Table of figures", "Sampling method", "Spectrofluorometric Rhodamine");
+  const rawPDF = pdf("Table of figures", "Sampling method Rhodamine", "Spectrofluorometric Rhodamine");
   const path = join(directory, `河流採樣 ${suffix}.pdf`);
   await writeFile(path, rawPDF);
   if (pdfFailure) await enableFailure(pdfFailure);
@@ -303,11 +303,58 @@ try {
   assert.equal(digest(Buffer.from(bytes)), digest(rawPDF));
   await capture(page, "pdf-page", true);
 
-  const mobile = await openObject(browser, notes, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+  const mobile = await openObject(browser, notes, { viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: "reduce" });
   const mobileResult = await assertWebTop(mobile, chineseQuery, energy);
   await selectWithKeyboard(mobileResult.input, mobileResult.target);
   assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await capture(mobile, "semantic-narrow");
+  await palette(mobile).getByRole("button", { name: "關閉", exact: true }).tap();
+  await palette(mobile).waitFor({ state: "hidden" });
+
+  const mobileQuery = "Rhodamine";
+  const origin = mobile.url();
+  await mobile.getByRole("button", { name: "展開物件側欄", exact: true }).tap();
+  await trigger(mobile).tap();
+  const fileFilter = palette(mobile).getByRole("button", { name: "檔案", exact: true });
+  await fileFilter.tap();
+  await searchInput(mobile).fill(mobileQuery);
+  const otherPage = { ...filePage, page: 2 };
+  await optionFor(mobile, otherPage);
+
+  const openPDFPage = async (source: Source) => {
+    await (await optionFor(mobile, source)).tap();
+    await palette(mobile).waitFor({ state: "hidden" });
+    await mobile.waitForURL(address => position(sourceFromURL(address)) === position(source));
+    await mobile.locator(`iframe[title="PDF 預覽"][src*="#page=${source.page}&"]`).waitFor();
+  };
+  const checkRestoredSearch = async (lastSource: Source) => {
+    await mobile.waitForURL(origin);
+    const input = searchInput(mobile);
+    await input.waitFor();
+    assert.equal(await input.inputValue(), mobileQuery);
+    assert.equal(await input.evaluate(element => document.activeElement === element), true);
+    assert.equal(await fileFilter.getAttribute("aria-pressed"), "true");
+    await optionFor(mobile, filePage);
+    await optionFor(mobile, otherPage);
+    assert.equal(await (await optionFor(mobile, lastSource)).getAttribute("aria-selected"), "true");
+    assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  };
+  await openPDFPage(filePage);
+  await capture(mobile, "history-pdf-narrow", true);
+  await mobile.getByRole("button", { name: "返回搜尋結果", exact: true }).tap();
+  await checkRestoredSearch(filePage);
+  await capture(mobile, "history-restored-narrow");
+  await mobile.goForward();
+  await mobile.waitForURL(address => position(sourceFromURL(address)) === position(filePage));
+  await palette(mobile).waitFor({ state: "hidden" });
+  await mobile.goBack();
+  await checkRestoredSearch(filePage);
+  await openPDFPage(otherPage);
+  await capture(mobile, "history-second-pdf-narrow", true);
+  await mobile.goBack();
+  await checkRestoredSearch(otherPage);
+  await palette(mobile).getByRole("button", { name: "關閉", exact: true }).tap();
+  await palette(mobile).waitFor({ state: "hidden" });
   await mobile.close();
 
   if (embedFailure) {
@@ -373,7 +420,7 @@ try {
   await searchIn(page, lesson);
   await searchInput(page).press("Escape");
   await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "工作空間指令");
-  console.log(`PASS: keyword and bilingual hybrid ranking, indexed source jumps, retries, workspace isolation, edits/deletion and degraded search · note=${notes.id} file=${file.id}`);
+  console.log(`PASS: keyword and bilingual hybrid ranking, indexed source jumps, mobile search history, retries, workspace isolation, edits/deletion and degraded search · note=${notes.id} file=${file.id}`);
 } finally {
   await browser.close();
   if (pdfFailure) await clearFailure(pdfFailure);

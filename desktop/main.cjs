@@ -108,6 +108,16 @@ async function handleRequest(request, apiOrigin) {
   }
 }
 
+function isAppPage(destination) {
+  const url = URL.parse(destination);
+  return url?.protocol === "klac:" && url.host === "app" && url.pathname === "/";
+}
+
+function allowPermission(permission, details) {
+  return permission === "clipboard-sanitized-write" && details.isMainFrame
+    && isAppPage(details.requestingUrl);
+}
+
 function createWindow() {
   const window = new BrowserWindow({
     width: 1280,
@@ -116,16 +126,19 @@ function createWindow() {
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, destination) => {
-    const url = new URL(destination);
-    if (url.protocol !== "klac:" || url.host !== "app" || url.pathname !== "/") event.preventDefault();
+    if (!isAppPage(destination)) event.preventDefault();
   });
   void window.loadURL(appURL);
 }
 
 app.whenReady().then(() => {
   const apiOrigin = getApiOrigin();
-  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
-  session.defaultSession.setPermissionCheckHandler(() => false);
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) => {
+    callback(allowPermission(permission, details));
+  });
+  session.defaultSession.setPermissionCheckHandler((_contents, permission, _origin, details) => {
+    return allowPermission(permission, details);
+  });
   protocol.handle("klac", (request) => handleRequest(request, apiOrigin));
   createWindow();
   app.on("activate", () => {

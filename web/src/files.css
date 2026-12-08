@@ -119,5 +119,5 @@
 
 @media (max-width: 720px) {
   .workspace-content .workspace-import + .sheet { padding-top: 28px; }
-  .workspace-import button { min-height: 44px; }
+  .workspace-import button.ui-button { min-height: 44px; }
 }
