@@ -26,7 +26,7 @@ flowchart TD
   W --> F
 ```
 
-Go 是 workspace 存取規則與資料操作的入口。建議以獨立的 TypeScript 程序承接 Lexical/Yjs 共編，與前端共用節點格式。技術選型已定為 Lexical、Go、PostgreSQL、Yjs；共編傳輸套件、檔案儲存供應商與部署位置留到實作驗證。
+Go 是 workspace 存取規則與資料操作的入口。共編服務預設在 Bun 上執行 TypeScript，承接 Lexical/Yjs 共編，與前端共用節點格式。專案以 Bun 管理套件、執行建置及測試腳本。Electron 主程序使用 Electron 隨附的 Node.js runtime。共編傳輸套件需在 Bun 上通過 WebSocket 重連與狀態還原測試。技術選型已定為 Lexical、Go、PostgreSQL、Yjs；共編傳輸套件、檔案儲存供應商與部署位置留到實作驗證。
 
 ## 五種 client
 
