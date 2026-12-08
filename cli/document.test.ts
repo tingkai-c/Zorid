@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { $createBlockGroup, $createBodyParagraph, $setBlockId, bodyNodes } from "@klac/core/body";
+import { $createBlockGroup, $createBodyParagraph, $setBlockId, bodyNodes } from "@zorid/core/body";
 import { createHeadlessEditor } from "@lexical/headless";
 import { createBinding, syncLexicalUpdateToYjs, type Provider } from "@lexical/yjs";
 import { $createTextNode, $getRoot, $isTextNode } from "lexical";

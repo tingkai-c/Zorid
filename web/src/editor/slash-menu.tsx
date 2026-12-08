@@ -1,8 +1,8 @@
 import { $createCodeNode } from "@lexical/code";
 import { $createHorizontalRuleNode } from "@lexical/extension";
 import { $createListItemNode, $createListNode } from "@lexical/list";
-import { $createInlineViewNode } from "@klac/core/inline-view";
-import { $createSourceNode } from "@klac/core/source-node";
+import { $createInlineViewNode } from "@zorid/core/inline-view";
+import { $createSourceNode } from "@zorid/core/source-node";
 import { $createHeadingNode, $createQuoteNode } from "@lexical/rich-text";
 import { $createTableNodeWithDimensions, $isTableCellNode, $isTableNode } from "@lexical/table";
 import {
@@ -10,7 +10,7 @@ import {
   MenuOption,
   type TriggerFn,
 } from "@lexical/react/LexicalTypeaheadMenuPlugin";
-import { $createBodyParagraph, $getBlockId, $preserveAdjacentListBlocks, $setBlockId } from "@klac/core/body";
+import { $createBodyParagraph, $getBlockId, $preserveAdjacentListBlocks, $setBlockId } from "@zorid/core/body";
 import {
   $addUpdateTag,
   $getSelection,

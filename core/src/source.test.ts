@@ -5,7 +5,7 @@ const target = "118ae8db-ee54-4f0b-b77b-d03cb5bc5e98";
 const object = { workspaceId: "研究 + lab", objectId };
 test("addresses survive copying and preserve exact workspace, file version, page or block", () => {
   for (const ref of [object, { ...object, versionId: target, page: 3 }, { ...object, blockId: target }]) {
-    expect(parseSource(new URL(sourceHref(ref), "https://klac.test").href, "https://klac.test")).toEqual(ref);
+    expect(parseSource(new URL(sourceHref(ref), "https://zorid.test").href, "https://zorid.test")).toEqual(ref);
   }
 });
 test("invalid or ambiguous locators never resolve to a different source", () => {

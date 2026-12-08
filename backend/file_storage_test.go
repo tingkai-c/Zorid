@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -17,8 +16,8 @@ import (
 )
 
 func TestS3FileStorage(t *testing.T) {
-	if os.Getenv("KLAC_TEST_S3") != "1" {
-		t.Skip("set KLAC_TEST_S3=1 and point KLAC_S3_* at a private test bucket")
+	if zoridEnv("TEST_S3") != "1" {
+		t.Skip("set ZORID_TEST_S3=1 and point ZORID_S3_* at a private test bucket")
 	}
 	configured, err := fileStorageFromEnv()
 	if err != nil || configured == nil {
@@ -60,7 +59,7 @@ func TestS3FileStorage(t *testing.T) {
 		t.Fatalf("read immutable object: got %x, error %v", got, err)
 	}
 
-	endpoint := strings.TrimRight(os.Getenv("KLAC_S3_ENDPOINT"), "/")
+	endpoint := strings.TrimRight(zoridEnv("S3_ENDPOINT"), "/")
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"/"+storage.bucket+"/"+key, nil)
 	if err != nil {
 		t.Fatal(err)

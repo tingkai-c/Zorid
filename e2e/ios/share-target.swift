@@ -11,10 +11,10 @@ guard let source, let image = CGImageSourceCreateImageAtIndex(source, 0, nil) el
 let request = VNRecognizeTextRequest()
 try VNImageRequestHandler(cgImage: image).perform([request])
 let matches = request.results?.filter {
-    $0.topCandidates(1).first?.string == "Klac"
+    $0.topCandidates(1).first?.string == "Zorid"
 } ?? []
 guard matches.count == 1, let bounds = matches.first?.boundingBox else {
-    fatalError("Could not identify the Klac share action in the simulator screenshot")
+    fatalError("Could not identify the Zorid share action in the simulator screenshot")
 }
 
 // The iPhone 17 simulator screenshot uses a 3× scale. Vision returns

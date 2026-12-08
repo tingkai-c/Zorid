@@ -117,7 +117,7 @@ export function WorkspaceShell({ children, sidebar, workspaceId, leave, navigati
         <Button ref={closeButton} variant="ghost" iconOnly className="shell-icon" type="button" aria-controls="workspace-sidebar"
           aria-expanded={true} aria-label="收合物件側欄" title="收合物件側欄"
           onClick={() => toggleSidebar(false)}><PanelLeftClose size={18} aria-hidden="true" /></Button>
-        <span className="brand" lang="en">Klac</span>
+        <span className="brand" lang="en">Zorid</span>
       </div>
       <div className="sidebar-scroll">{sidebar}</div>
       <div className="sidebar-footer">

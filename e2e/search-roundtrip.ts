@@ -133,11 +133,11 @@ async function followWithKeyboard(page: Page, input: Locator, target: Locator) {
 }
 
 async function capture(page: Page, name: string, pdfPaint = false) {
-  const output = process.env.KLAC_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SCRATCH_DIR;
+  const output = process.env.ZORID_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SCRATCH_DIR;
   if (!output) return;
   await mkdir(output, { recursive: true });
   if (pdfPaint) await Bun.sleep(750);
-  await page.screenshot({ path: join(output, `klac-search-${name}.png`), animations: "disabled" });
+  await page.screenshot({ path: join(output, `zorid-search-${name}.png`), animations: "disabled" });
 }
 
 async function createNested(page: Page, phrases: string[]) {
@@ -161,21 +161,21 @@ async function createNested(page: Page, phrases: string[]) {
 }
 
 function outsiderObject(title: string): TestObject | undefined {
-  const otherWorkspace = process.env.KLAC_OTHER_WORKSPACE;
-  const token = process.env.KLAC_OTHER_WORKSPACE_TOKEN;
+  const otherWorkspace = process.env.ZORID_OTHER_WORKSPACE;
+  const token = process.env.ZORID_OTHER_WORKSPACE_TOKEN;
   if (!otherWorkspace || !token) return;
-  const result = Bun.spawnSync([process.env.KLAC_CLI!, "object", "create", "--title", title, "--key", key()], {
-    env: { PATH: process.env.PATH, KLAC_WORKSPACE: otherWorkspace, KLAC_TOKEN: token, KLAC_API_URL: process.env.KLAC_API_URL },
+  const result = Bun.spawnSync([process.env.ZORID_CLI!, "object", "create", "--title", title, "--key", key()], {
+    env: { PATH: process.env.PATH, ZORID_WORKSPACE: otherWorkspace, ZORID_TOKEN: token, ZORID_API_URL: process.env.ZORID_API_URL },
     stdout: "pipe", stderr: "pipe",
   });
   assert.equal(result.exitCode, 0, result.stderr.toString());
   return JSON.parse(result.stdout.toString());
 }
 
-const browser = await chromium.launch({ channel: "chromium", headless: process.env.KLAC_HEADED !== "1" });
-const directory = await mkdtemp(join(tmpdir(), "klac-search-"));
-const pdfFailure = process.env.KLAC_TEST_PDF_FAILURE_FILE;
-const embedFailure = process.env.KLAC_TEST_EMBED_FAILURE_FILE;
+const browser = await chromium.launch({ channel: "chromium", headless: process.env.ZORID_HEADED !== "1" });
+const directory = await mkdtemp(join(tmpdir(), "zorid-search-"));
+const pdfFailure = process.env.ZORID_TEST_PDF_FAILURE_FILE;
+const embedFailure = process.env.ZORID_TEST_EMBED_FAILURE_FILE;
 const enableFailure = (path: string) => writeFile(path, "");
 const clearFailure = (path: string) => rm(path, { force: true });
 try {
@@ -205,7 +205,7 @@ try {
     "Refinishing antique metal surfaces",
   ].map(title => cli("object", "create", "--title", title, "--key", key()));
   const outsider = outsiderObject(`${lesson} ${passage} 隔離工作空間`);
-  if (!outsider) console.log("SKIP: workspace exclusion fixture requires KLAC_OTHER_WORKSPACE and its token");
+  if (!outsider) console.log("SKIP: workspace exclusion fixture requires ZORID_OTHER_WORKSPACE and its token");
 
   const title: Source = { workspaceId: workspace, objectId: course.id };
   await stateFor(course.id, "completed");
@@ -214,8 +214,8 @@ try {
     response => [energy, warehouse].every(source => response.items.some(hit => position(hit.source) === position(source))));
   await Promise.all(distractors.map(object => stateFor(object.id, "completed")));
   if (outsider) {
-    const response = () => fetch(new URL(`/v1/workspaces/${outsider.workspaceId}/search?q=${encodeURIComponent(lesson)}`, process.env.KLAC_API_URL), {
-      headers: { Authorization: `Bearer ${process.env.KLAC_OTHER_WORKSPACE_TOKEN}` },
+    const response = () => fetch(new URL(`/v1/workspaces/${outsider.workspaceId}/search?q=${encodeURIComponent(lesson)}`, process.env.ZORID_API_URL), {
+      headers: { Authorization: `Bearer ${process.env.ZORID_OTHER_WORKSPACE_TOKEN}` },
     }).then(async result => {
       assert.ok(result.ok, `Outsider fixture query returned ${result.status}`);
       return await result.json() as { items: Hit[] };
@@ -283,7 +283,7 @@ try {
     await capture(page, "index-failed");
     await clearFailure(pdfFailure);
     await fileRow("failed").getByRole("button", { name: "重試索引", exact: true }).click();
-  } else console.log("SKIP: PDF fault injection requires KLAC_TEST_PDF_FAILURE_FILE");
+  } else console.log("SKIP: PDF fault injection requires ZORID_TEST_PDF_FAILURE_FILE");
 
   const completed = await stateFor(file.id, "completed", file.currentVersion.id);
   await fileRow("completed").waitFor();
@@ -368,7 +368,7 @@ try {
     await page.keyboard.press("Escape");
     await clearFailure(embedFailure);
     await until("Embedding service restored", () => search(chineseQuery, 5), response => response.semanticAvailable);
-  } else console.log("SKIP: embedding fault injection requires KLAC_TEST_EMBED_FAILURE_FILE");
+  } else console.log("SKIP: embedding fault injection requires ZORID_TEST_EMBED_FAILURE_FILE");
 
   const prior = await stateFor(notes.id, "completed");
   const edited = "A microscope resolves pollen grain surfaces under polarized light.";

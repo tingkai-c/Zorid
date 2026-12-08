@@ -1,15 +1,15 @@
 # CLI and browser acceptance tests
 
-The tests drive Chromium with Playwright and run the compiled Klac CLI against the same Go API and PostgreSQL database. They create objects, fields, collections and saved views. Use a dedicated test workspace.
+The tests drive Chromium with Playwright and run the compiled Zorid CLI against the same Go API and PostgreSQL database. They create objects, fields, collections and saved views. Use a dedicated test workspace.
 
-Install dependencies with `bun install`, then install Chromium with `cd e2e && bunx playwright install chromium`. Start PostgreSQL and the API. Use `bun run build:web` and serve the resulting Web build on localhost or HTTPS so the service worker supports the offline reload test. Configure Web to proxy to the same API as the CLI. Provision distinct writer credentials for a user and an agent in the same workspace and set `KLAC_USER_TOKEN` and `KLAC_AGENT_TOKEN` in the environment.
+Install dependencies with `bun install`, then install Chromium with `cd e2e && bunx playwright install chromium`. Start PostgreSQL and the API. Use `bun run build:web` and serve the resulting Web build on localhost or HTTPS so the service worker supports the offline reload test. Configure Web to proxy to the same API as the CLI. Provision distinct writer credentials for a user and an agent in the same workspace and set `ZORID_USER_TOKEN` and `ZORID_AGENT_TOKEN` in the environment.
 
 From the repository root, run the full suite with:
 
 ```sh
-(cd cli && go build -o /tmp/klac-e2e .)
-KLAC_CLI=/tmp/klac-e2e KLAC_API_URL=http://127.0.0.1:8080 \
-  KLAC_WEB_URL=http://127.0.0.1:5173 KLAC_WORKSPACE=example \
+(cd cli && go build -o /tmp/zorid-e2e .)
+ZORID_CLI=/tmp/zorid-e2e ZORID_API_URL=http://127.0.0.1:8080 \
+  ZORID_WEB_URL=http://127.0.0.1:5173 ZORID_WORKSPACE=example \
   bun run --cwd e2e test
 ```
 
@@ -32,34 +32,34 @@ To run one scenario, replace `test` with the relevant script.
 | `test:offline-properties` | Structured property edits and conflict recovery after reconnecting. |
 | `test:inline-view` | Inline view configuration, query results and persistence. |
 
-Set `KLAC_SCREENSHOT` and `KLAC_MOBILE_SCREENSHOT` to PNG output paths to retain the knowledge scenario’s populated desktop and mobile views. The interaction, editor and layout audits write their captures to `KLAC_SCREENSHOT_DIR`, falling back to `ORCA_CHAT_SCRATCH_DIR` when available. They skip captures if neither variable is set.
+Set `ZORID_SCREENSHOT` and `ZORID_MOBILE_SCREENSHOT` to PNG output paths to retain the knowledge scenario’s populated desktop and mobile views. The interaction, editor and layout audits write their captures to `ZORID_SCREENSHOT_DIR`, falling back to `ORCA_CHAT_SCRATCH_DIR` when available. They skip captures if neither variable is set.
 
-The optional `bun run --cwd e2e service-restart.ts` scenario additionally requires `KLAC_API_BINARY` and `KLAC_DATABASE_URL`. It stops a dedicated API process, starts a fresh process, and compares the recovered text and block IDs in a fresh browser context.
+The optional `bun run --cwd e2e service-restart.ts` scenario additionally requires `ZORID_API_BINARY` and `ZORID_DATABASE_URL`. It stops a dedicated API process, starts a fresh process, and compares the recovered text and block IDs in a fresh browser context.
 
-The file and source scenarios require the API to have access to its configured S3-compatible storage. Set `KLAC_OTHER_WORKSPACE_TOKEN` to a valid token from a separate workspace to include the cross-workspace access checks. To capture the native PDF viewer at a narrow viewport, run the scenarios with `KLAC_HEADED=1` on a display or under `xvfb-run`.
+The file and source scenarios require the API to have access to its configured S3-compatible storage. Set `ZORID_OTHER_WORKSPACE_TOKEN` to a valid token from a separate workspace to include the cross-workspace access checks. To capture the native PDF viewer at a narrow viewport, run the scenarios with `ZORID_HEADED=1` on a display or under `xvfb-run`.
 
-The search scenario requires the API, search worker, Poppler and the real multilingual embedding service. Set `KLAC_OTHER_WORKSPACE` and `KLAC_OTHER_WORKSPACE_TOKEN` to include workspace isolation. In an isolated fixture, `KLAC_TEST_PDF_FAILURE_FILE` may point to a sentinel that makes the worker's extractor exit unsuccessfully, and `KLAC_TEST_EMBED_FAILURE_FILE` to a sentinel that makes the local embedding gateway return HTTP 503. The embedding sentinel contains `all` to fail every request or `passage` to fail only passage embeddings while queries stay available. The test toggles these files during the respective checks.
+The search scenario requires the API, search worker, Poppler and the real multilingual embedding service. Set `ZORID_OTHER_WORKSPACE` and `ZORID_OTHER_WORKSPACE_TOKEN` to include workspace isolation. In an isolated fixture, `ZORID_TEST_PDF_FAILURE_FILE` may point to a sentinel that makes the worker's extractor exit unsuccessfully, and `ZORID_TEST_EMBED_FAILURE_FILE` to a sentinel that makes the local embedding gateway return HTTP 503. The embedding sentinel contains `all` to fail every request or `passage` to fail only passage embeddings while queries stay available. The test toggles these files during the respective checks.
 
 ### Desktop PDF drag and drop
 
 Run this scenario on a display, or prefix the command with `xvfb-run -a` on Linux. It uses the Electron dependency from the desktop workspace and Node.js 24 to drive the actual app window. Build the Web renderer with `bun run build:web` first. Start the API with S3-compatible storage and provision a dedicated workspace with writer credentials as above.
 
 ```sh
-KLAC_WEB_URL=klac://app/ bun run --cwd e2e test:desktop-files
+ZORID_WEB_URL=klac://app/ bun run --cwd e2e test:desktop-files
 ```
 
-The scenario sends a PDF on disk through Chromium’s file drag input. It opens the PDF from the file library and from a pinned page-two source reference in another note, verifies the original SHA-256 through the CLI, and checks that dropping while offline followed by retry publishes exactly one file, even when the first successful upload loses its response. Set `KLAC_SCREENSHOT_DIR` to retain screenshots.
+The scenario sends a PDF on disk through Chromium’s file drag input. It opens the PDF from the file library and from a pinned page-two source reference in another note, verifies the original SHA-256 through the CLI, and checks that dropping while offline followed by retry publishes exactly one file, even when the first successful upload loses its response. Set `ZORID_SCREENSHOT_DIR` to retain screenshots.
 
 ### Clean backup and restore
 
-The restore acceptance run uses Bun, Go, PostgreSQL 16 client and server binaries, SeaweedFS 4.57 (`weed`), Poppler (`pdftotext`), and Playwright Chromium. Run it as an unprivileged user so PostgreSQL can initialize its test clusters. Start the repo's embedding service first. For Compose, set `KLAC_POSTGRES_PASSWORD` as in the [local setup](../README.md#啟動本機開發環境), then run `docker compose up -d --build --wait embedding`. Without Compose, install `backend/embedding/requirements.txt` in a Python virtual environment and run `python backend/embedding/server.py`. The default endpoint is `http://127.0.0.1:8274`.
+The restore acceptance run uses Bun, Go, PostgreSQL 16 client and server binaries, SeaweedFS 4.57 (`weed`), Poppler (`pdftotext`), and Playwright Chromium. Run it as an unprivileged user so PostgreSQL can initialize its test clusters. Start the repo's embedding service first. For Compose, set `ZORID_POSTGRES_PASSWORD` as in the [local setup](../README.md#啟動本機開發環境), then run `docker compose up -d --build --wait embedding`. Without Compose, install `backend/embedding/requirements.txt` in a Python virtual environment and run `python backend/embedding/server.py`. The default endpoint is `http://127.0.0.1:8274`.
 
 ```sh
 bun install --frozen-lockfile
 (cd e2e && bunx playwright install chromium)
-KLAC_PG_BIN=/usr/lib/postgresql/16/bin bun scripts/test-search-restore.ts
+ZORID_PG_BIN=/usr/lib/postgresql/16/bin bun scripts/test-search-restore.ts
 ```
 
-The runner creates two PostgreSQL clusters and two S3 data directories under a temporary path and binds only to loopback. It verifies the initial fixture, archives PostgreSQL using `pg_dump`, and copies original bytes through S3. It restores both archives into the empty target services. It then clears derived search data, runs `klacd search-rebuild`, and checks that object IDs and count, authorization, the nested block ID, both PDF version digests, and keyword and cross-language semantic source jumps are recovered in CLI and Web.
+The runner creates two PostgreSQL clusters and two S3 data directories under a temporary path and binds only to loopback. It verifies the initial fixture, archives PostgreSQL using `pg_dump`, and copies original bytes through S3. It restores both archives into the empty target services. It then clears derived search data, runs `zoridd search-rebuild`, and checks that object IDs and count, authorization, the nested block ID, both PDF version digests, and keyword and cross-language semantic source jumps are recovered in CLI and Web.
 
-Set `KLAC_PG_BIN` and `KLAC_WEED_BINARY` when those tools are outside `PATH`. Set `KLAC_EMBEDDING_URL` to use an embedding service on another port, or `KLAC_KEEP_RESTORE_FIXTURE=1` to retain the temporary archives and logs. Add `KLAC_HEADED=1 KLAC_SCREENSHOT_DIR=/path/to/screenshots` on a display or under `xvfb-run` to capture the restored PDF at the matched page.
+Set `ZORID_PG_BIN` and `ZORID_WEED_BINARY` when those tools are outside `PATH`. Set `ZORID_EMBEDDING_URL` to use an embedding service on another port, or `ZORID_KEEP_RESTORE_FIXTURE=1` to retain the temporary archives and logs. Add `ZORID_HEADED=1 ZORID_SCREENSHOT_DIR=/path/to/screenshots` on a display or under `xvfb-run` to capture the restored PDF at the matched page.

@@ -27,10 +27,10 @@ try {
   const heading = (name: string) => page.getByRole("heading", { name, exact: true, level: 1 });
   const focused = (el: Locator) => el.evaluate(node => node === document.activeElement);
   async function capture(name: string) {
-    const dir = process.env.KLAC_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SCRATCH_DIR;
+    const dir = process.env.ZORID_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SCRATCH_DIR;
     if (dir) {
       await mkdir(dir, { recursive: true });
-      await page.screenshot({ path: join(dir, "klac-phase2-audit-" + name + ".png") });
+      await page.screenshot({ path: join(dir, "zorid-phase2-audit-" + name + ".png") });
     }
   }
   async function fits() {

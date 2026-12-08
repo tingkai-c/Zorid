@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -16,16 +15,16 @@ import (
 
 func newTestDatabase(t *testing.T) *sql.DB {
 	t.Helper()
-	dsn := os.Getenv("KLAC_TEST_DATABASE_URL")
+	dsn := zoridEnv("TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("set KLAC_TEST_DATABASE_URL to run PostgreSQL integration tests")
+		t.Skip("set ZORID_TEST_DATABASE_URL to run PostgreSQL integration tests")
 	}
 	admin, err := sql.Open("postgres", dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { admin.Close() })
-	schema := fmt.Sprintf("klac_test_%d", time.Now().UnixNano())
+	schema := fmt.Sprintf("zorid_test_%d", time.Now().UnixNano())
 	if _, err = admin.Exec("CREATE SCHEMA " + schema); err != nil {
 		t.Fatal(err)
 	}

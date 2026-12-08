@@ -1,6 +1,6 @@
-import { $createBodyParagraph, $ensureBlockId, $getBlockId, $isBlockGroup, $isBodyBlock, bodyNodes } from "@klac/core/body";
-import type { SourceRef } from "@klac/core/source";
-import { $createSourceNode, $isSourceNode } from "@klac/core/source-node";
+import { $createBodyParagraph, $ensureBlockId, $getBlockId, $isBlockGroup, $isBodyBlock, bodyNodes } from "@zorid/core/body";
+import type { SourceRef } from "@zorid/core/source";
+import { $createSourceNode, $isSourceNode } from "@zorid/core/source-node";
 import { createHeadlessEditor } from "@lexical/headless";
 import { $createListItemNode, $isListNode, registerList } from "@lexical/list";
 import { createYjsBinding, syncLexicalUpdateToYjs, type Provider } from "@lexical/yjs";

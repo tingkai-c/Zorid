@@ -1,7 +1,7 @@
 import { ListFilterPlus, ListOrdered } from "lucide-react";
 import { Button } from "./ui/button";
 import { useEffect, useState } from "react";
-import type { WorkspaceApi, Query, PropertyDefinition, WorkspaceObject, SavedView, Layout } from "@klac/core";
+import type { WorkspaceApi, Query, PropertyDefinition, WorkspaceObject, SavedView, Layout } from "@zorid/core";
 import { FieldOptions, scalar, useAction } from "./fields";
 import { ObjectPicker, Results } from "./results";
 

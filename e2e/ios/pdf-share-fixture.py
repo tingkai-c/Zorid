@@ -2,7 +2,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 PAGE = br"""<!doctype html>
 <meta charset="utf-8">
-<title>Klac PDF share verification</title>
+<title>Zorid PDF share verification</title>
 <script>
 (async () => {
   try {

@@ -9,7 +9,6 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 )
@@ -31,7 +30,7 @@ func embedText(ctx context.Context, kind string, texts []string) ([][]float32, e
 	if kind != "query" && kind != "passage" {
 		return nil, errors.New("invalid embedding kind")
 	}
-	baseURL := os.Getenv("KLAC_EMBEDDING_URL")
+	baseURL := zoridEnv("EMBEDDING_URL")
 	if baseURL == "" {
 		baseURL = "http://127.0.0.1:8274"
 	}

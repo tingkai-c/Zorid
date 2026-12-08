@@ -15,10 +15,22 @@ func invoke(t *testing.T, h http.HandlerFunc, args ...string) (int, string, stri
 	t.Helper()
 	server := httptest.NewServer(h)
 	defer server.Close()
-	env := map[string]string{"KLAC_API_URL": server.URL, "KLAC_WORKSPACE": "w1", "KLAC_TOKEN": "secret-agent-token"}
+	env := map[string]string{"ZORID_API_URL": server.URL, "ZORID_WORKSPACE": "w1", "ZORID_TOKEN": "secret-agent-token"}
 	var out, errOut bytes.Buffer
 	exit := run(context.Background(), args, func(k string) string { return env[k] }, server.Client(), &out, &errOut)
 	return exit, out.String(), errOut.String()
+}
+
+func TestEnvironmentCompatibility(t *testing.T) {
+	env := map[string]string{"KLAC_WORKSPACE": "old-workspace"}
+	getenv := func(key string) string { return env[key] }
+	if got := zoridEnv(getenv, "WORKSPACE"); got != "old-workspace" {
+		t.Errorf("legacy workspace = %q", got)
+	}
+	env["ZORID_WORKSPACE"] = "new-workspace"
+	if got := zoridEnv(getenv, "WORKSPACE"); got != "new-workspace" {
+		t.Errorf("preferred workspace = %q", got)
+	}
 }
 
 func TestObjectCommands(t *testing.T) {

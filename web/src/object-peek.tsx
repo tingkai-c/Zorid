@@ -1,7 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Maximize2, X } from "lucide-react";
 import { useRef } from "react";
-import type { WorkspaceObject } from "@klac/core";
+import type { WorkspaceObject } from "@zorid/core";
 import { ObjectPage, type ObjectPageWorkspace } from "./object-page";
 import { Button } from "./ui/button";
 import "./object-peek.css";

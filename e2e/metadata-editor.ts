@@ -16,10 +16,10 @@ const read = (id: string) =>
 const properties = (page: Page) => page.getByRole("region", { name: "物件屬性", exact: true });
 
 async function capture(page: Page, name: string) {
-  const dir = process.env.KLAC_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SCRATCH_DIR;
+  const dir = process.env.ZORID_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SCRATCH_DIR;
   if (!dir) return;
   await mkdir(dir, { recursive: true });
-  await page.screenshot({ path: join(dir, `klac-properties-${name}.png`), animations: "disabled" });
+  await page.screenshot({ path: join(dir, `zorid-properties-${name}.png`), animations: "disabled" });
 }
 
 async function patch(page: Page, id: string, act: () => Promise<unknown>) {

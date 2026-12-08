@@ -7,11 +7,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repo = fileURLToPath(new URL("../", import.meta.url));
-const temp = await mkdtemp(join(tmpdir(), "klac-restore-"));
-const pg = (tool: string) => process.env.KLAC_PG_BIN ? join(process.env.KLAC_PG_BIN, tool) : tool;
-const weed = process.env.KLAC_WEED_BINARY || "weed";
-const server = join(temp, "klacd");
-const bucket = "klac-restore";
+const temp = await mkdtemp(join(tmpdir(), "zorid-restore-"));
+const pg = (tool: string) => process.env.ZORID_PG_BIN ? join(process.env.ZORID_PG_BIN, tool) : tool;
+const weed = process.env.ZORID_WEED_BINARY || "weed";
+const server = join(temp, "zoridd");
+const bucket = "zorid-restore";
 const accessKey = "test-restore-access";
 const secretKey = "test-restore-secret";
 const environment = { ...process.env };
@@ -88,13 +88,13 @@ const endpoint = `http://${address(s3Port)}`;
 const originals = new Bun.S3Client({ endpoint, bucket, accessKeyId: accessKey, secretAccessKey: secretKey, region: "us-east-1" });
 
 Object.assign(environment, {
-  KLAC_ADDR: address(apiPort), KLAC_API_ORIGIN: api, KLAC_API_URL: api, KLAC_WEB_URL: web,
-  KLAC_CLI: join(temp, "klac"), KLAC_WORKSPACE: "restore-main", KLAC_OTHER_WORKSPACE: "restore-private",
-  KLAC_S3_ENDPOINT: endpoint, KLAC_S3_BUCKET: bucket, KLAC_S3_REGION: "us-east-1",
-  KLAC_S3_ACCESS_KEY_ID: accessKey, KLAC_S3_SECRET_ACCESS_KEY: secretKey,
-  KLAC_SEARCH_WORKER: "off",
-  KLAC_DOCUMENT_HELPER: join(repo, "cli/document.ts"),
-  KLAC_RESTORE_FIXTURE: join(temp, "expected.json"),
+  ZORID_ADDR: address(apiPort), ZORID_API_ORIGIN: api, ZORID_API_URL: api, ZORID_WEB_URL: web,
+  ZORID_CLI: join(temp, "zorid"), ZORID_WORKSPACE: "restore-main", ZORID_OTHER_WORKSPACE: "restore-private",
+  ZORID_S3_ENDPOINT: endpoint, ZORID_S3_BUCKET: bucket, ZORID_S3_REGION: "us-east-1",
+  ZORID_S3_ACCESS_KEY_ID: accessKey, ZORID_S3_SECRET_ACCESS_KEY: secretKey,
+  ZORID_SEARCH_WORKER: "off",
+  ZORID_DOCUMENT_HELPER: join(repo, "cli/document.ts"),
+  ZORID_RESTORE_FIXTURE: join(temp, "expected.json"),
 });
 
 async function storage(directory: string) {
@@ -120,9 +120,9 @@ async function storage(directory: string) {
 
 async function database(directory: string) {
   await mkdir(directory);
-  const dsn = `postgres://klac@/postgres?host=${encodeURIComponent(directory)}&port=${databasePort}&sslmode=disable`;
-  environment.KLAC_DATABASE_URL = dsn;
-  sync([pg("initdb"), "-D", join(directory, "postgres"), "--username=klac", "--auth=trust", "--locale=C", "--encoding=UTF8"], environment, true);
+  const dsn = `postgres://zorid@/postgres?host=${encodeURIComponent(directory)}&port=${databasePort}&sslmode=disable`;
+  environment.ZORID_DATABASE_URL = dsn;
+  sync([pg("initdb"), "-D", join(directory, "postgres"), "--username=zorid", "--auth=trust", "--locale=C", "--encoding=UTF8"], environment, true);
   const service = start(`${directory === original ? "original" : "restored"}-postgres`, [pg("postgres"),
     "-D", join(directory, "postgres"), "-k", directory, "-p", String(databasePort), "-h", "", "-c", "shared_buffers=16MB"]);
   await until(service, () => Bun.spawnSync([pg("pg_isready"), "-d", dsn], { stdout: "ignore", stderr: "ignore" }).success);
@@ -173,10 +173,10 @@ function indexCount(dsn: string) {
 
 try {
   console.log(`Restore fixture: ${temp}`);
-  const embedding = (process.env.KLAC_EMBEDDING_URL || "http://127.0.0.1:8274").replace(/\/+$/, "");
-  assert.ok(await reachable(`${embedding}/health`, true), "Start the Klac embedding service before running restore acceptance");
+  const embedding = (process.env.ZORID_EMBEDDING_URL || "http://127.0.0.1:8274").replace(/\/+$/, "");
+  assert.ok(await reachable(`${embedding}/health`, true), "Start the Zorid embedding service before running restore acceptance");
   sync(["go", "build", "-o", server, "./backend"]);
-  sync(["go", "build", "-o", environment.KLAC_CLI!, "./cli"]);
+  sync(["go", "build", "-o", environment.ZORID_CLI!, "./cli"]);
   sync(["bun", "run", "--cwd", "web", "--bun", "vite", "build", "--outDir", join(temp, "web")], environment, true);
   const ui = start("web", ["bun", "run", "--cwd", "web", "--bun", "vite", "preview", "--host", "127.0.0.1",
     "--port", String(webPort), "--strictPort", "--outDir", join(temp, "web")]);
@@ -184,9 +184,9 @@ try {
   const sourceDB = await database(original);
   const sourceStorage = await storage(original);
   sync([server, "migrate"]);
-  environment.KLAC_USER_TOKEN = token(environment.KLAC_WORKSPACE!, "reader", "reader", "user");
-  environment.KLAC_AGENT_TOKEN = token(environment.KLAC_WORKSPACE!, "writer", "writer", "agent");
-  environment.KLAC_OTHER_WORKSPACE_TOKEN = token(environment.KLAC_OTHER_WORKSPACE!, "owner", "writer", "agent");
+  environment.ZORID_USER_TOKEN = token(environment.ZORID_WORKSPACE!, "reader", "reader", "user");
+  environment.ZORID_AGENT_TOKEN = token(environment.ZORID_WORKSPACE!, "writer", "writer", "agent");
+  environment.ZORID_OTHER_WORKSPACE_TOKEN = token(environment.ZORID_OTHER_WORKSPACE!, "owner", "writer", "agent");
   const sourceAPI = await backend("original-api");
   const sourceWorker = start("original-indexer", [server, "search-worker"]);
   scenario("seed");
@@ -210,5 +210,5 @@ try {
   scenario("verify");
 } finally {
   await Promise.all([...children].map(stop));
-  if (process.env.KLAC_KEEP_RESTORE_FIXTURE !== "1") await rm(temp, { recursive: true, force: true });
+  if (process.env.ZORID_KEEP_RESTORE_FIXTURE !== "1") await rm(temp, { recursive: true, force: true });
 }

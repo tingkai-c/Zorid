@@ -5,9 +5,9 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { chromium } from "playwright";
 import { cli } from "./client";
 
-const apiBinary = process.env.KLAC_API_BINARY;
-if (!apiBinary || !process.env.KLAC_DATABASE_URL)
-  throw Error("Set KLAC_API_BINARY and KLAC_DATABASE_URL to the test build and database");
+const apiBinary = process.env.ZORID_API_BINARY;
+if (!apiBinary || !process.env.ZORID_DATABASE_URL)
+  throw Error("Set ZORID_API_BINARY and ZORID_DATABASE_URL to the test build and database");
 const port = await new Promise<number>((resolve, reject) => {
   const s = createServer();
   s.on("error", reject);
@@ -21,7 +21,7 @@ const url = "http://127.0.0.1:" + port;
 let child: ChildProcess | undefined;
 async function start() {
   child = spawn(apiBinary!, ["serve"], {
-    env: { ...process.env, KLAC_ADDR: "127.0.0.1:" + port },
+    env: { ...process.env, ZORID_ADDR: "127.0.0.1:" + port },
     stdio: "ignore",
   });
   for (let i = 0; i < 100; i++) {
@@ -56,10 +56,10 @@ try {
       await route.fulfill({ response });
     });
     const p = await ctx.newPage();
-    const web = new URL(process.env.KLAC_WEB_URL!);
+    const web = new URL(process.env.ZORID_WEB_URL!);
     web.search = new URLSearchParams({ workspace: note.workspaceId, object: note.id }).toString();
     await p.goto(web.href);
-    await p.getByLabel("存取權杖").fill(process.env.KLAC_USER_TOKEN!);
+    await p.getByLabel("存取權杖").fill(process.env.ZORID_USER_TOKEN!);
     await p.getByRole("button", { name: "進入工作空間" }).click();
     await p.locator('[data-body-sync="synced"]').waitFor({ state: "attached" });
     return { ctx, p };
@@ -83,7 +83,7 @@ try {
     url + "/v1/workspaces/" + note.workspaceId + "/objects/" + note.id + "/document/blocks/" + expected[1].id;
   let acknowledged = false;
   for (let i = 0; i < 60 && !acknowledged; i++) {
-    const r = await fetch(blockUrl, { headers: { Authorization: "Bearer " + process.env.KLAC_AGENT_TOKEN } });
+    const r = await fetch(blockUrl, { headers: { Authorization: "Bearer " + process.env.ZORID_AGENT_TOKEN } });
     acknowledged = r.ok && JSON.stringify(await r.json()).includes("第二段摘要");
     if (!acknowledged) await Bun.sleep(100);
   }

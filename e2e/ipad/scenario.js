@@ -22,7 +22,7 @@
     return getSelection()?.anchorNode?.parentElement?.closest("[data-block-id]")?.dataset.blockId;
   }
 
-  window.klacIPad = {
+  window.zoridIPad = {
     async login(token) {
       const input = await until(() => document.querySelector('input[type="password"]'), "sign-in control");
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, token);

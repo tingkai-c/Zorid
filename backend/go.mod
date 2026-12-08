@@ -1,4 +1,4 @@
-module github.com/tingkai-c/Klac/backend
+module github.com/tingkai-c/Zorid/backend
 
 go 1.23.0
 

@@ -1,4 +1,4 @@
-# Klac 實作與驗收計畫
+# Zorid 實作與驗收計畫
 
 以六個階段追蹤交付，每個階段分成三個可獨立驗收的工作項目。五個 client 為 Web、桌面、手機、iPad 與供 agent 使用的 CLI。以 [GitHub Project](https://github.com/users/tingkai-c/projects/2) 追蹤進度，repo 保存階段順序與驗收基準。
 
@@ -8,7 +8,7 @@
 
 ### 1.1 Workspace 身分與授權
 
-[追蹤 issue #7](https://github.com/tingkai-c/Klac/issues/7)
+[追蹤 issue #7](https://github.com/tingkai-c/Zorid/issues/7)
 
 **依賴**　可直接開始
 
@@ -21,7 +21,7 @@
 
 ### 1.2 Object 的建立、持久化與重試
 
-[追蹤 issue #10](https://github.com/tingkai-c/Klac/issues/10)
+[追蹤 issue #10](https://github.com/tingkai-c/Zorid/issues/10)
 
 **依賴**　1.1
 
@@ -34,7 +34,7 @@
 
 ### 1.3 Web 與 agent CLI 的公開操作
 
-[追蹤 issue #13](https://github.com/tingkai-c/Klac/issues/13)
+[追蹤 issue #13](https://github.com/tingkai-c/Zorid/issues/13)
 
 **依賴**　1.2
 
@@ -49,7 +49,7 @@
 
 ### 2.1 欄位定義、值與引用
 
-[追蹤 issue #9](https://github.com/tingkai-c/Klac/issues/9)
+[追蹤 issue #9](https://github.com/tingkai-c/Zorid/issues/9)
 
 **依賴**　1.2、1.3
 
@@ -62,7 +62,7 @@
 
 ### 2.2 Collection 與成員管理
 
-[追蹤 issue #12](https://github.com/tingkai-c/Klac/issues/12)
+[追蹤 issue #12](https://github.com/tingkai-c/Zorid/issues/12)
 
 **依賴**　2.1
 
@@ -75,7 +75,7 @@
 
 ### 2.3 Query 執行與 View 保存
 
-[追蹤 issue #14](https://github.com/tingkai-c/Klac/issues/14)
+[追蹤 issue #14](https://github.com/tingkai-c/Zorid/issues/14)
 
 **依賴**　2.1、2.2
 
@@ -91,7 +91,7 @@
 
 ### 3.1 各類 Object 的正文與巢狀 block
 
-[追蹤 issue #8](https://github.com/tingkai-c/Klac/issues/8)
+[追蹤 issue #8](https://github.com/tingkai-c/Zorid/issues/8)
 
 **依賴**　1.2
 
@@ -105,7 +105,7 @@
 
 ### 3.2 本機保存、離線合併與服務復原
 
-[追蹤 issue #11](https://github.com/tingkai-c/Klac/issues/11)
+[追蹤 issue #11](https://github.com/tingkai-c/Zorid/issues/11)
 
 **依賴**　3.1
 
@@ -118,7 +118,7 @@
 
 ### 3.3 Agent 編輯、授權與衝突處理
 
-[追蹤 issue #15](https://github.com/tingkai-c/Klac/issues/15)
+[追蹤 issue #15](https://github.com/tingkai-c/Zorid/issues/15)
 
 **依賴**　2.1、3.1、3.2
 
@@ -129,13 +129,13 @@
 - [x] 跨 workspace 嘗試建立共編連線及呼叫 block API 均被拒絕，回應不透露正文，原文件無修改。
 - [x] 兩端離線各改不同屬性後可各自保存；改同一屬性時回報其版本衝突，客戶端可從保留的本地值與目前值選擇後重送。
 
-Chromium 已實測中文組字期間的 agent 編輯、游標和本機復原。兩台 Android 模擬器已驗證 Chrome 觸控及跨裝置共編。iPad (A16) 模擬器的 iOS 26.2 WKWebView 已驗證 UIKit 中文組字、agent 插入時的游標與段落位置，以及復原後摘要仍存在。[iPad 實測紀錄](https://github.com/tingkai-c/Klac/actions/runs/48118961342) · [重跑方式](e2e/ipad/README.md)
+Chromium 已實測中文組字期間的 agent 編輯、游標和本機復原。兩台 Android 模擬器已驗證 Chrome 觸控及跨裝置共編。iPad (A16) 模擬器的 iOS 26.2 WKWebView 已驗證 UIKit 中文組字、agent 插入時的游標與段落位置，以及復原後摘要仍存在。[iPad 實測紀錄](https://github.com/tingkai-c/Zorid/actions/runs/48118961342) · [重跑方式](e2e/ipad/README.md)
 
 ## 4. 檔案、來源與搜尋
 
 ### 4.1 獨立 File Object、上傳與版本
 
-[追蹤 issue #17](https://github.com/tingkai-c/Klac/issues/17)
+[追蹤 issue #17](https://github.com/tingkai-c/Zorid/issues/17)
 
 **依賴**　1.2、3.1
 
@@ -148,7 +148,7 @@ Chromium 已實測中文組字期間的 agent 編輯、游標和本機復原。�
 
 ### 4.2 來源引用、嵌入與跳轉
 
-[追蹤 issue #20](https://github.com/tingkai-c/Klac/issues/20)
+[追蹤 issue #20](https://github.com/tingkai-c/Zorid/issues/20)
 
 **依賴**　3.1、4.1
 
@@ -161,7 +161,7 @@ Chromium 已實測中文組字期間的 agent 編輯、游標和本機復原。�
 
 ### 4.3 全文與語意搜尋、背景重試與驗收
 
-[追蹤 issue #23](https://github.com/tingkai-c/Klac/issues/23)
+[追蹤 issue #23](https://github.com/tingkai-c/Zorid/issues/23)
 
 **依賴**　4.1、4.2
 
@@ -180,7 +180,7 @@ Chromium 已實測中文組字期間的 agent 編輯、游標和本機復原。�
 
 ### 5.1 桌面拖放與手機分享、導覽
 
-[追蹤 issue #16](https://github.com/tingkai-c/Klac/issues/16)
+[追蹤 issue #16](https://github.com/tingkai-c/Zorid/issues/16)
 
 **依賴**　1.3、3.1、4.1
 
@@ -193,7 +193,7 @@ Chromium 已實測中文組字期間的 agent 編輯、游標和本機復原。�
 
 ### 5.2 iPad 觸控、中文輸入與鍵盤
 
-[追蹤 issue #19](https://github.com/tingkai-c/Klac/issues/19)
+[追蹤 issue #19](https://github.com/tingkai-c/Zorid/issues/19)
 
 **依賴**　3.2、5.1
 
@@ -206,7 +206,7 @@ Chromium 已實測中文組字期間的 agent 編輯、游標和本機復原。�
 
 ### 5.3 五端同步、離線重開與權限
 
-[追蹤 issue #22](https://github.com/tingkai-c/Klac/issues/22)
+[追蹤 issue #22](https://github.com/tingkai-c/Zorid/issues/22)
 
 **依賴**　2.3、3.3、4.3、5.1、5.2
 
@@ -221,7 +221,7 @@ Chromium 已實測中文組字期間的 agent 編輯、游標和本機復原。�
 
 ### 6.1 聊天、agent 身分與執行記錄
 
-[追蹤 issue #18](https://github.com/tingkai-c/Klac/issues/18)
+[追蹤 issue #18](https://github.com/tingkai-c/Zorid/issues/18)
 
 **依賴**　2.3、3.3、4.3
 
@@ -234,7 +234,7 @@ Chromium 已實測中文組字期間的 agent 編輯、游標和本機復原。�
 
 ### 6.2 排程、腳本工作目錄與重試
 
-[追蹤 issue #21](https://github.com/tingkai-c/Klac/issues/21)
+[追蹤 issue #21](https://github.com/tingkai-c/Zorid/issues/21)
 
 **依賴**　6.1
 
@@ -247,7 +247,7 @@ Chromium 已實測中文組字期間的 agent 編輯、游標和本機復原。�
 
 ### 6.3 嵌入 miniapp、狀態與跨功能資料讀寫
 
-[追蹤 issue #24](https://github.com/tingkai-c/Klac/issues/24)
+[追蹤 issue #24](https://github.com/tingkai-c/Zorid/issues/24)
 
 **依賴**　2.3、3.1、6.1
 

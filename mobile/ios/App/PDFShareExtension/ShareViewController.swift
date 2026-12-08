@@ -21,7 +21,7 @@ final class ShareViewController: UIViewController {
         guard !started else { return }
         started = true
 #if DEBUG
-        NSLog("Klac PDF share extension started")
+        NSLog("Zorid PDF share extension started")
 #endif
 
         let attachments = (extensionContext?.inputItems as? [NSExtensionItem] ?? [])
@@ -42,7 +42,7 @@ final class ShareViewController: UIViewController {
             } catch {
 #if DEBUG
                 let reason = error as NSError
-                NSLog("Klac PDF share extension failed (%@:%ld)", reason.domain, reason.code)
+                NSLog("Zorid PDF share extension failed (%@:%ld)", reason.domain, reason.code)
 #endif
                 DispatchQueue.main.async { self?.showFailure() }
             }

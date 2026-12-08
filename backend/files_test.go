@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"sync"
@@ -45,6 +46,18 @@ func (s *testFileStorage) Open(_ context.Context, key string) (io.ReadCloser, er
 	return io.NopCloser(bytes.NewReader(data)), nil
 }
 
+func TestFileHeaderCompatibility(t *testing.T) {
+	headers := make(http.Header)
+	headers.Set("X-Klac-Filename", "legacy.pdf")
+	if got := fileHeader(headers, "Filename"); got != "legacy.pdf" {
+		t.Errorf("legacy filename = %q", got)
+	}
+	headers.Set("X-Zorid-Filename", "current.pdf")
+	if got := fileHeader(headers, "Filename"); got != "current.pdf" {
+		t.Errorf("preferred filename = %q", got)
+	}
+}
+
 func TestFilePublication(t *testing.T) {
 	db := newTestDatabase(t)
 	token := func(workspace, actor, role string) string {
@@ -69,8 +82,8 @@ func TestFilePublication(t *testing.T) {
 		r.ContentLength = length
 		r.Header.Set("Authorization", "Bearer "+actor)
 		r.Header.Set("Idempotency-Key", key)
-		r.Header.Set("X-Klac-Filename", url.PathEscape("檔案.bin"))
-		r.Header.Set("X-Klac-SHA256", checksum)
+		r.Header.Set("X-Zorid-Filename", url.PathEscape("檔案.bin"))
+		r.Header.Set("X-Zorid-SHA256", checksum)
 		w := httptest.NewRecorder()
 		api.ServeHTTP(w, r)
 		return w
@@ -155,7 +168,7 @@ func TestFilePublication(t *testing.T) {
 	} {
 		w := get(tc.path, reader)
 		expect(w, 200)
-		if !bytes.Equal(w.Body.Bytes(), tc.data) || w.Header().Get("X-Klac-SHA256") != digest(tc.data) {
+		if !bytes.Equal(w.Body.Bytes(), tc.data) || w.Header().Get("X-Zorid-SHA256") != digest(tc.data) || w.Header().Get("X-Klac-SHA256") != digest(tc.data) {
 			t.Fatalf("download mismatch for %s", tc.path)
 		}
 		expect(get(tc.path, outsider), 403)

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
-import type { PropertyDefinition, PropertyValue, WorkspaceApi, WorkspaceObject } from "@klac/core";
+import type { PropertyDefinition, PropertyValue, WorkspaceApi, WorkspaceObject } from "@zorid/core";
 
 function Reference({
   api,

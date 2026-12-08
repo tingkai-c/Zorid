@@ -2,7 +2,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/klac-ipad.XXXXXX")
+work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/zorid-ipad.XXXXXX")
 bundle=dev.klac.WebViewVerification
 simulator=
 api_pid=
@@ -25,28 +25,28 @@ trap cleanup EXIT
 
 runtime=$(xcrun simctl list runtimes --json | jq -er '.runtimes[] | select(.isAvailable and .identifier == "com.apple.CoreSimulator.SimRuntime.iOS-26-2") | .identifier')
 device=$(xcrun simctl list devicetypes --json | jq -er '.devicetypes[] | select(.name == "iPad (A16)") | .identifier')
-simulator=$(xcrun simctl create "Klac iPad verification" "$device" "$runtime")
+simulator=$(xcrun simctl create "Zorid iPad verification" "$device" "$runtime")
 xcrun simctl boot "$simulator"
 
 export HOMEBREW_NO_AUTO_UPDATE=1
 if ! brew list --versions postgresql@16 >/dev/null; then brew install postgresql@16; fi
 postgres="$(brew --prefix postgresql@16)/bin"
-"$postgres/initdb" -D "$work/db" -U klac -A trust --no-locale -E UTF8 >"$work/initdb.log"
+"$postgres/initdb" -D "$work/db" -U zorid -A trust --no-locale -E UTF8 >"$work/initdb.log"
 "$postgres/pg_ctl" -D "$work/db" -l "$work/postgres.log" -o "-h 127.0.0.1 -p 55432 -k $work" -w start
 
-export KLAC_DATABASE_URL="postgres://klac@127.0.0.1:55432/postgres?sslmode=disable"
-export KLAC_API_URL="http://127.0.0.1:8080"
-export KLAC_API_ORIGIN="$KLAC_API_URL"
-export KLAC_WORKSPACE="ipad-verification"
-go build -o "$work/klacd" ./backend
-go build -o "$work/klac" ./cli
-"$work/klacd" migrate
-user_token=$("$work/klacd" provision -workspace "$KLAC_WORKSPACE" -actor ipad-user -kind user -role writer | jq -er .token)
-export KLAC_TOKEN
-KLAC_TOKEN=$("$work/klacd" provision -workspace "$KLAC_WORKSPACE" -actor ipad-agent -kind agent -role writer | jq -er .token)
-[[ "$KLAC_TOKEN" != "$user_token" ]]
+export ZORID_DATABASE_URL="postgres://zorid@127.0.0.1:55432/postgres?sslmode=disable"
+export ZORID_API_URL="http://127.0.0.1:8080"
+export ZORID_API_ORIGIN="$ZORID_API_URL"
+export ZORID_WORKSPACE="ipad-verification"
+go build -o "$work/zoridd" ./backend
+go build -o "$work/zorid" ./cli
+"$work/zoridd" migrate
+user_token=$("$work/zoridd" provision -workspace "$ZORID_WORKSPACE" -actor ipad-user -kind user -role writer | jq -er .token)
+export ZORID_TOKEN
+ZORID_TOKEN=$("$work/zoridd" provision -workspace "$ZORID_WORKSPACE" -actor ipad-agent -kind agent -role writer | jq -er .token)
+[[ "$ZORID_TOKEN" != "$user_token" ]]
 
-"$work/klacd" serve >"$work/backend.log" 2>&1 &
+"$work/zoridd" serve >"$work/backend.log" 2>&1 &
 api_pid=$!
 bun run build:web
 (
@@ -60,7 +60,7 @@ for _ in {1..40}; do
   sleep 1
 done
 curl --silent --fail --output /dev/null http://127.0.0.1:4173/
-fixture=$("$work/klac" object create --title "iPad 共編驗收" --key "$(uuidgen)" | jq -er .id)
+fixture=$("$work/zorid" object create --title "iPad 共編驗收" --key "$(uuidgen)" | jq -er .id)
 
 app="$work/Verification.app"
 mkdir "$app"
@@ -74,10 +74,10 @@ xcrun simctl install "$simulator" "$app"
 
 # Pass only the synthetic user credential to the WebView process. The
 # distinct agent credential remains in the shell running the Go CLI.
-export SIMCTL_CHILD_KLAC_IPAD_URL="http://127.0.0.1:4173/?workspace=$KLAC_WORKSPACE&object=$fixture"
-export SIMCTL_CHILD_KLAC_IPAD_TOKEN="$user_token"
+export SIMCTL_CHILD_ZORID_IPAD_URL="http://127.0.0.1:4173/?workspace=$ZORID_WORKSPACE&object=$fixture"
+export SIMCTL_CHILD_ZORID_IPAD_TOKEN="$user_token"
 xcrun simctl launch "$simulator" "$bundle"
-unset SIMCTL_CHILD_KLAC_IPAD_TOKEN user_token
+unset SIMCTL_CHILD_ZORID_IPAD_TOKEN user_token
 container=$(xcrun simctl get_app_container "$simulator" "$bundle" data)
 status="$container/Documents/status"
 
@@ -105,7 +105,7 @@ wait_for() {
 marked=$(wait_for "marked ")
 first=${marked#marked }
 for _ in {1..20}; do
-  if "$work/klac" block get --id "$fixture" --block "$first" >"$work/first.json" 2>/dev/null &&
+  if "$work/zorid" block get --id "$fixture" --block "$first" >"$work/first.json" 2>/dev/null &&
     jq -e '.block.text == "研究方法"' "$work/first.json" >/dev/null; then break; fi
   sleep 0.2
 done
@@ -113,7 +113,7 @@ jq -e '.block.text == "研究方法"' "$work/first.json" >/dev/null || {
   printf '%s\n' 'The starting paragraph did not finish syncing to the API.' >&2
   exit 1
 }
-inserted=$("$work/klac" block edit --id "$fixture" --block "$first" --operation insertAfter --text "代理摘要" --key "$(uuidgen)" | jq -er .block.id)
+inserted=$("$work/zorid" block edit --id "$fixture" --block "$first" --operation insertAfter --text "代理摘要" --key "$(uuidgen)" | jq -er .block.id)
 wait_for passed
-"$work/klac" block get --id "$fixture" --block "$inserted" | jq -e '.block.text == "代理摘要"' >/dev/null
+"$work/zorid" block get --id "$fixture" --block "$inserted" | jq -e '.block.text == "代理摘要"' >/dev/null
 printf '%s\n' 'iPad WKWebView preserved the marked-text caret, committed Chinese text, and undid the local composition while retaining the agent summary.'

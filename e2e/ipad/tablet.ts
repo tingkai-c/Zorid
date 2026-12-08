@@ -5,7 +5,7 @@ import { cli, openObject } from "../client";
 
 declare global {
   interface Window {
-    klacIPad: {
+    zoridIPad: {
       prepare(): Promise<string>;
       agentArrived(): Promise<boolean>;
     };
@@ -18,7 +18,7 @@ const browser = await webkit.launch();
 try {
   const page = await openObject(browser, fixture, devices["iPad (gen 7)"]);
   await page.addScriptTag({ path: fileURLToPath(new URL("./scenario.js", import.meta.url)) });
-  const first = await page.evaluate(() => window.klacIPad.prepare());
+  const first = await page.evaluate(() => window.zoridIPad.prepare());
   const list = () => cli<{ items: { id: string; type: string; text: string; depth: number }[] }>(
     "block", "list", "--object", fixture.id,
   ).items;
@@ -35,7 +35,7 @@ try {
 
   const inserted = cli<{ block: { id: string } }>("block", "edit", "--id", fixture.id, "--block", first,
     "--operation", "insertAfter", "--text", "代理摘要", "--key", key());
-  await page.evaluate(() => window.klacIPad.agentArrived());
+  await page.evaluate(() => window.zoridIPad.agentArrived());
   await page.keyboard.insertText("補充");
   await page.getByText("訪談提綱補充", { exact: true }).waitFor();
   await page.keyboard.press("Shift+F10");

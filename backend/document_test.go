@@ -133,7 +133,7 @@ func TestDocumentCheckpointRestoresPendingUpdates(t *testing.T) {
 
 	var seed []byte
 	runDocumentTestBun(t, nil, `
-		import { $createBodyParagraph, $setBlockId, bodyNodes } from "@klac/core/body";
+		import { $createBodyParagraph, $setBlockId, bodyNodes } from "@zorid/core/body";
 		import { createHeadlessEditor } from "@lexical/headless";
 		import { createBinding, syncLexicalUpdateToYjs } from "@lexical/yjs";
 		import { $getRoot, $createTextNode } from "lexical";

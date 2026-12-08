@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ApiError, type FileRecord, type FileVersion, type WorkspaceApi, type WorkspaceObject } from "@klac/core";
-import { sourceHref, type SourceRef } from "@klac/core/source";
+import { ApiError, type FileRecord, type FileVersion, type WorkspaceApi, type WorkspaceObject } from "@zorid/core";
+import { sourceHref, type SourceRef } from "@zorid/core/source";
 import { Download, Link, Upload } from "lucide-react";
 import { hasFiles, useFileUpload } from "./file-upload";
 import { ObjectIcon } from "./object-links";

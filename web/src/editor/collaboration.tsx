@@ -6,7 +6,7 @@ import {
   syncYjsChangesToLexical,
   type Provider,
 } from "@lexical/yjs";
-import { $createBodyParagraph, $ensureBlockId, $getBlockId, bodyNodes } from "@klac/core/body";
+import { $createBodyParagraph, $ensureBlockId, $getBlockId, bodyNodes } from "@zorid/core/body";
 import {
   $getRoot,
   $isElementNode,

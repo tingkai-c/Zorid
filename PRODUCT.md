@@ -1,4 +1,4 @@
-# Klac 產品脈絡
+# Zorid 產品脈絡
 
 <!-- impeccable:product-schema 1 -->
 
@@ -8,7 +8,7 @@ web
 
 ## Users
 
-Klac 是供個人使用者和 AI agent 共用的知識庫。使用者透過圖形介面閱讀筆記、整理資料、找回來源。Agent 使用 CLI，透過相同的公開 API 查詢與編輯工作區資料。
+Zorid 是供個人使用者和 AI agent 共用的知識庫。使用者透過圖形介面閱讀筆記、整理資料、找回來源。Agent 使用 CLI，透過相同的公開 API 查詢與編輯工作區資料。
 
 ## Product Purpose
 

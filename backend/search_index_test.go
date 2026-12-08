@@ -103,7 +103,7 @@ func TestSearchIndexerLeaseAndKeywordFallback(t *testing.T) {
 func TestSearchProjectsNestedTextAtItsOwnBlock(t *testing.T) {
 	var projected []listedDocumentBlock
 	runDocumentTestBun(t, nil, `
-		import { bodyNodes, $ensureBlockId } from "@klac/core/body";
+		import { bodyNodes, $ensureBlockId } from "@zorid/core/body";
 		import { createHeadlessEditor } from "@lexical/headless";
 		import { $createListItemNode, $createListNode } from "@lexical/list";
 		import { createBinding, syncLexicalUpdateToYjs } from "@lexical/yjs";

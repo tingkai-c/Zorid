@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"os"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
@@ -25,23 +24,23 @@ func fileObjectKey(workspaceID, digest string) string {
 }
 
 func fileStorageFromEnv() (fileStorage, error) {
-	endpoint := os.Getenv("KLAC_S3_ENDPOINT")
-	bucket := os.Getenv("KLAC_S3_BUCKET")
-	accessKey := os.Getenv("KLAC_S3_ACCESS_KEY_ID")
-	secretKey := os.Getenv("KLAC_S3_SECRET_ACCESS_KEY")
-	region := os.Getenv("KLAC_S3_REGION")
+	endpoint := zoridEnv("S3_ENDPOINT")
+	bucket := zoridEnv("S3_BUCKET")
+	accessKey := zoridEnv("S3_ACCESS_KEY_ID")
+	secretKey := zoridEnv("S3_SECRET_ACCESS_KEY")
+	region := zoridEnv("S3_REGION")
 	if endpoint == "" && bucket == "" && accessKey == "" && secretKey == "" && region == "" {
 		return nil, nil
 	}
 	if endpoint == "" || bucket == "" || accessKey == "" || secretKey == "" {
-		return nil, errors.New("KLAC_S3_ENDPOINT, KLAC_S3_BUCKET, KLAC_S3_ACCESS_KEY_ID and KLAC_S3_SECRET_ACCESS_KEY must all be set")
+		return nil, errors.New("ZORID_S3_ENDPOINT, ZORID_S3_BUCKET, ZORID_S3_ACCESS_KEY_ID and ZORID_S3_SECRET_ACCESS_KEY must all be set")
 	}
 	parsedEndpoint, err := url.Parse(endpoint)
 	if err != nil || parsedEndpoint.Hostname() == "" || parsedEndpoint.User != nil ||
 		(parsedEndpoint.Scheme != "http" && parsedEndpoint.Scheme != "https") ||
 		(parsedEndpoint.Path != "" && parsedEndpoint.Path != "/") ||
 		parsedEndpoint.RawQuery != "" || parsedEndpoint.Fragment != "" {
-		return nil, errors.New("KLAC_S3_ENDPOINT must be an HTTP or HTTPS origin")
+		return nil, errors.New("ZORID_S3_ENDPOINT must be an HTTP or HTTPS origin")
 	}
 	if region == "" {
 		region = "us-east-1"

@@ -362,7 +362,7 @@ type documentHelperOutput struct {
 
 func runDocumentHelper(ctx context.Context, input documentHelperInput) (documentHelperOutput, error) {
 	var output documentHelperOutput
-	path := os.Getenv("KLAC_DOCUMENT_HELPER")
+	path := zoridEnv("DOCUMENT_HELPER")
 	if path == "" {
 		path = filepath.Join("cli", "document.ts")
 		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
@@ -379,7 +379,7 @@ func runDocumentHelper(ctx context.Context, input documentHelperInput) (document
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	bun := os.Getenv("KLAC_BUN_BINARY")
+	bun := zoridEnv("BUN_BINARY")
 	if bun == "" {
 		bun = "bun"
 	}

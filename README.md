@@ -1,6 +1,6 @@
-# Klac
+# Zorid
 
-Klac 是供個人和 AI agent 共用的知識庫。使用者可以直接存下一份 PDF、一頁筆記或一筆聯絡人資料，之後再加上屬性、集合、引用與檢視。每個 Object 都能附上可離線編輯的正文。
+Zorid 是供個人和 AI agent 共用的知識庫。使用者可以直接存下一份 PDF、一頁筆記或一筆聯絡人資料，之後再加上屬性、集合、引用與檢視。每個 Object 都能附上可離線編輯的正文。
 
 目前 Web 與 agent CLI 可建立物件、自訂欄位、設定引用、管理多個集合，並儲存與重新執行檢視。Web 使用 React、TypeScript 與 Bun，公開 API 使用 Go 與 PostgreSQL。正文採用 Lexical 和 Yjs，支援巢狀 block、表格、內嵌檢視以及離線合併。Web 檔案庫可拖入單一檔案（上限 32 MiB）。PDF 可直接預覽、寫筆記或上傳新版，其他格式也能按版本下載原檔。正文可插入來源引用，連回指定檔案版本、PDF 頁碼或巢狀區塊。在 ⌘K（Windows／Linux 用 Ctrl+K）或 CLI 可用關鍵字和自然語言搜尋筆記與 PDF，直接開啟命中的區塊或頁面。Electron 桌面版共用同一個編輯器，可直接拖入 PDF。Agent 透過 CLI 使用與圖形端相同的公開 API。
 
@@ -22,23 +22,23 @@ Klac 是供個人和 AI agent 共用的知識庫。使用者可以直接存下�
 
 ## 啟動本機開發環境
 
-使用 Go 1.23+、Bun 1.3.11 和 PostgreSQL 16。已有 PostgreSQL 可直接設定 `KLAC_DATABASE_URL`。用 Docker Compose 啟動本機資料庫時，請設定並保留同一個開發密碼。
+使用 Go 1.23+、Bun 1.3.11 和 PostgreSQL 16。已有 PostgreSQL 可直接設定 `ZORID_DATABASE_URL`。用 Docker Compose 啟動本機資料庫時，請設定並保留同一個開發密碼。
 
 ```sh
-export KLAC_POSTGRES_PASSWORD='klac-local-dev'
-export KLAC_S3_ENDPOINT=http://127.0.0.1:8333
-export KLAC_S3_BUCKET=klac-files
-export KLAC_S3_ACCESS_KEY_ID=klac-local
-export KLAC_S3_SECRET_ACCESS_KEY=klac-local-storage
+export ZORID_POSTGRES_PASSWORD='klac-local-dev'
+export ZORID_S3_ENDPOINT=http://127.0.0.1:8333
+export ZORID_S3_BUCKET=klac-files
+export ZORID_S3_ACCESS_KEY_ID=klac-local
+export ZORID_S3_SECRET_ACCESS_KEY=klac-local-storage
 docker compose up -d --build --wait postgres object-storage embedding
-export KLAC_DATABASE_URL="postgres://klac:${KLAC_POSTGRES_PASSWORD}@127.0.0.1:5432/klac?sslmode=disable"
+export ZORID_DATABASE_URL="postgres://klac:${ZORID_POSTGRES_PASSWORD}@127.0.0.1:5432/klac?sslmode=disable"
 go run ./backend migrate
 go run ./backend provision -workspace demo -actor me -kind user -role writer
 go run ./backend provision -workspace demo -actor assistant -kind agent -role writer
-KLAC_DOCUMENT_HELPER="$PWD/cli/document.ts" go run ./backend serve
+ZORID_DOCUMENT_HELPER="$PWD/cli/document.ts" go run ./backend serve
 ```
 
-PostgreSQL 保存物件、版本及筆記，原始檔案存於 S3 相容的 bucket。本機 Compose 使用 SeaweedFS 與獨立的持久化 volume。備份工作區時需同時保存資料庫與 bucket。
+PostgreSQL 保存物件、版本及筆記，原始檔案存於 S3 相容的 bucket。本機 Compose 使用 SeaweedFS 與獨立的持久化 volume。預設 Compose 專案名稱為 `klac`。若既有開發環境使用其他專案名稱，請沿用該名稱以存取原有的 volume。備份工作區時需同時保存資料庫與 bucket。
 
 API 啟動時會一併執行搜尋索引工作。請在執行 Go backend 的主機安裝 Poppler 的 `pdftotext`。首次啟動 embedding 服務會下載固定版本的 multilingual E5 模型並保存於 volume，之後在本機推論。純影像的 PDF 需要先做 OCR 才有可搜尋文字。
 
@@ -63,25 +63,25 @@ bun run build:web
 
 ## 安裝與更新桌面版
 
-Mac 需先安裝 Homebrew，並用有 Klac 私有 repo 讀取權限的 GitHub 帳號登入。第一次安裝請執行：
+Mac 需先安裝 Homebrew，並用有 Zorid 私有 repo 讀取權限的 GitHub 帳號登入。第一次安裝請執行：
 
 ```sh
 brew install gh
 gh auth login --hostname github.com --git-protocol https
 gh auth setup-git
-brew tap tingkai-c/klac https://github.com/tingkai-c/Klac.git
-if brew command trust >/dev/null 2>&1; then brew trust tingkai-c/klac; fi
-brew klac-update
-open -a Klac
+brew tap tingkai-c/zorid https://github.com/tingkai-c/Zorid.git
+if brew command trust >/dev/null 2>&1; then brew trust tingkai-c/zorid; fi
+brew zorid-update
+open -a Zorid
 ```
 
-之後關閉 Klac，再更新並重新開啟：
+之後關閉 Zorid，再更新並重新開啟：
 
 ```sh
-brew klac-update
-open -a Klac
+brew zorid-update
+open -a Zorid
 ```
 
-Apple Silicon 與 Intel 會各自下載對應的 DMG。Ubuntu／Debian amd64 使用者可從 [GitHub Releases](https://github.com/tingkai-c/Klac/releases) 下載 `Klac-linux-amd64.deb`，執行 `sudo apt install ./Klac-linux-amd64.deb` 安裝或升級。桌面版連線到既有 Klac API。
+Apple Silicon 與 Intel 會各自下載對應的 DMG。Ubuntu／Debian amd64 使用者可從 [GitHub Releases](https://github.com/tingkai-c/Zorid/releases) 下載 `Zorid-linux-amd64.deb`，執行 `sudo apt install ./Zorid-linux-amd64.deb` 安裝或升級。桌面版連線到既有 Zorid API。
 
 維護者在通過測試的 commit 建立並推送 `desktop-vX.Y.Z` 標籤即可發版。GitHub Actions 會建置 Linux 與兩種 Mac 安裝包、簽名與公證 macOS 版本、驗證 Homebrew 安裝，並將新版 cask 寫入預設分支。

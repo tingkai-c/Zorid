@@ -3,12 +3,12 @@ import { readFileSync } from "node:fs";
 import { defineConfig, loadEnv } from "vite";
 
 export default defineConfig(({ mode }) => {
-  const { KLAC_API_ORIGIN } = loadEnv(mode, process.cwd(), "KLAC_");
+  const { ZORID_API_ORIGIN, KLAC_API_ORIGIN } = loadEnv(mode, process.cwd(), ["ZORID_", "KLAC_"]);
   return {
     css: {
       postcss: {
         plugins: [{
-          postcssPlugin: "klac-plex-subsets",
+          postcssPlugin: "zorid-plex-subsets",
           AtRule: {
             "font-face"(rule) {
               if (!rule.source?.input.file?.endsWith("ibm-plex-sans-tc-default.css")) return;
@@ -25,10 +25,10 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
-      proxy: { "/v1": KLAC_API_ORIGIN || "http://localhost:8080" },
+      proxy: { "/v1": ZORID_API_ORIGIN || KLAC_API_ORIGIN || "http://localhost:8080" },
     },
     plugins: [{
-      name: "klac-offline-shell",
+      name: "zorid-offline-shell",
       apply: "build",
       enforce: "post",
       generateBundle: {

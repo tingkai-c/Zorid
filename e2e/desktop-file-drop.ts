@@ -16,10 +16,10 @@ type FileVersion = { id: string; filename: string; sha256: string };
 type FileObject = TestObject & { currentVersion: FileVersion };
 type Block = { source?: { objectId: string; workspaceId: string; versionId?: string; page?: number } };
 
-const directory = await mkdtemp(join(tmpdir(), "klac-desktop-drop-"));
+const directory = await mkdtemp(join(tmpdir(), "zorid-desktop-drop-"));
 const desktop = fileURLToPath(new URL("../desktop/", import.meta.url));
 const requireDesktop = createRequire(join(desktop, "package.json"));
-const api = new URL(process.env.KLAC_API_URL!);
+const api = new URL(process.env.ZORID_API_URL!);
 let offline = false;
 let discardUploadResponse = false;
 // Electron's main-process API relay is separate from the Chromium renderer's network.
@@ -47,7 +47,7 @@ const gateway = createServer((incoming, outgoing) => {
   incoming.on("aborted", () => upstream.destroy());
   incoming.pipe(upstream);
 });
-const screenshots = process.env.KLAC_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SCRATCH_DIR;
+const screenshots = process.env.ZORID_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SCRATCH_DIR;
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const preview = (page: Page) => page.locator('iframe[title="PDF 預覽"]');
 const files = () => cli<{ items: FileObject[] }>("file", "list").items;
@@ -71,7 +71,7 @@ async function navigate(page: Page, object: TestObject, home: string) {
 async function capture(page: Page, name: string) {
   if (!screenshots) return;
   await mkdir(screenshots, { recursive: true });
-  await page.screenshot({ path: join(screenshots, `klac-desktop-${name}.png`), animations: "disabled" });
+  await page.screenshot({ path: join(screenshots, `zorid-desktop-${name}.png`), animations: "disabled" });
 }
 
 async function assertPreview(page: Page, number: number) {
@@ -106,9 +106,9 @@ try {
   const address = gateway.address();
   assert.ok(address && typeof address !== "string");
   const app = await _electron.launch({
-    executablePath: process.env.KLAC_ELECTRON_BINARY ?? requireDesktop("electron"),
+    executablePath: process.env.ZORID_ELECTRON_BINARY ?? requireDesktop("electron"),
     args: [desktop, `--user-data-dir=${join(directory, "profile")}`],
-    env: { ...process.env, KLAC_API_ORIGIN: `http://127.0.0.1:${address.port}` },
+    env: { ...process.env, ZORID_API_ORIGIN: `http://127.0.0.1:${address.port}` },
     timeout: 25_000,
   });
   try {

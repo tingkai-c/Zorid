@@ -1,6 +1,6 @@
 import { useRef, useState, type RefObject } from "react";
-import { ApiError, operationKey, type PropertyDefinition, type Session, type WorkspaceApi, type WorkspaceObject } from "@klac/core";
-import type { SourceRef } from "@klac/core/source";
+import { ApiError, operationKey, type PropertyDefinition, type Session, type WorkspaceApi, type WorkspaceObject } from "@zorid/core";
+import type { SourceRef } from "@zorid/core/source";
 import { Collection } from "./collection";
 import { ObjectEditor } from "./editor/ObjectEditor";
 import { ObjectFields, ObjectInfo } from "./fields";

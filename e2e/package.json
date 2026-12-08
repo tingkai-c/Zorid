@@ -1,5 +1,5 @@
 {
-  "name": "@klac/e2e",
+  "name": "@zorid/e2e",
   "private": true,
   "type": "module",
   "scripts": {

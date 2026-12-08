@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Klac</string>
-    <string name="title_activity_main">Klac</string>
+    <string name="app_name">Zorid</string>
+    <string name="title_activity_main">Zorid</string>
     <string name="package_name">dev.klac.mobile</string>
     <string name="custom_url_scheme">dev.klac.mobile</string>
     <string name="pdf_share_error">無法接收 PDF。請確認檔案格式及大小（最多 32 MiB）。</string>

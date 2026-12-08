@@ -14,8 +14,10 @@ import (
 )
 
 const (
-	fileNameHeader   = "X-Klac-Filename"
-	fileDigestHeader = "X-Klac-SHA256"
+	legacyFileNameHeader   = "X-Klac-Filename"
+	legacyFileDigestHeader = "X-Klac-SHA256"
+	fileNameHeader         = "X-Zorid-Filename"
+	fileDigestHeader       = "X-Zorid-SHA256"
 )
 
 type fileUpload struct {
@@ -70,16 +72,22 @@ func (upload fileUpload) body() io.Reader {
 func (upload fileUpload) setHeaders(req *http.Request) {
 	req.ContentLength = upload.size
 	req.Header.Set("Content-Type", upload.contentType)
-	req.Header.Set(fileNameHeader, url.PathEscape(upload.filename))
+	filename := url.PathEscape(upload.filename)
+	req.Header.Set(fileNameHeader, filename)
+	req.Header.Set(legacyFileNameHeader, filename)
 	req.Header.Set(fileDigestHeader, upload.digest)
+	req.Header.Set(legacyFileDigestHeader, upload.digest)
 }
 
 func saveFileDownload(resp *http.Response, path string, out, errOut io.Writer) int {
 	expected := resp.Header.Get(fileDigestHeader)
+	if expected == "" {
+		expected = resp.Header.Get(legacyFileDigestHeader)
+	}
 	if digest, err := hex.DecodeString(expected); err != nil || len(digest) != sha256.Size {
 		return fail(errOut, 1, "invalid_response", "API response is missing a valid file digest")
 	}
-	file, err := os.CreateTemp(filepath.Dir(path), ".klac-download-*")
+	file, err := os.CreateTemp(filepath.Dir(path), ".zorid-download-*")
 	if err != nil {
 		return fail(errOut, 1, "output_error", "could not create a temporary download file")
 	}

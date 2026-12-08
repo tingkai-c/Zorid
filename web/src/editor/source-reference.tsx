@@ -1,9 +1,9 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $getNodeByKey, HISTORY_PUSH_TAG, type NodeKey } from "lexical";
 import { ArrowUpRight, FileText, Link2, Trash2 } from "lucide-react";
-import { objectApi, type FileVersion, type Session, type WorkspaceApi, type WorkspaceObject } from "@klac/core";
-import { parseSource, sourceHref, type SourceRef } from "@klac/core/source";
-import { $isSourceNode, SourceNode } from "@klac/core/source-node";
+import { objectApi, type FileVersion, type Session, type WorkspaceApi, type WorkspaceObject } from "@zorid/core";
+import { parseSource, sourceHref, type SourceRef } from "@zorid/core/source";
+import { $isSourceNode, SourceNode } from "@zorid/core/source-node";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "../ui/button";
@@ -69,7 +69,7 @@ function SourcePicker({ api, workspaceId, select }: {
       event.preventDefault();
       const source = parseSource(value.trim());
       if (source?.workspaceId === workspaceId) select(source);
-      else setError(source ? "請選用目前工作空間的來源。" : "請貼上 Klac 的物件、檔案版本或區塊連結。");
+      else setError(source ? "請選用目前工作空間的來源。" : "請貼上 Zorid 的物件、檔案版本或區塊連結。");
     }}>
       <label>來源連結
         <input type="text" inputMode="url" autoCapitalize="none" autoComplete="off" spellCheck={false}

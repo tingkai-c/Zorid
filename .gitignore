@@ -7,3 +7,6 @@ dist/
 /backend/klac-server
 /cli/klac
 /.agents/skills/impeccable/
+
+/backend/zorid-server
+/cli/zorid

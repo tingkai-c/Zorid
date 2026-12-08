@@ -132,8 +132,8 @@ try {
 }
 
 async function capture(page: Page, suffix: string) {
-  const dir = process.env.KLAC_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SCRATCH_DIR;
+  const dir = process.env.ZORID_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SCRATCH_DIR;
   if (!dir) return;
   await mkdir(dir, { recursive: true });
-  await page.screenshot({ path: join(dir, `klac-phase3-${suffix}.png`) });
+  await page.screenshot({ path: join(dir, `zorid-phase3-${suffix}.png`) });
 }

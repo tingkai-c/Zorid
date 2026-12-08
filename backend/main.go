@@ -15,6 +15,13 @@ import (
 	"time"
 )
 
+func zoridEnv(key string) string {
+	if value := os.Getenv("ZORID_" + key); value != "" {
+		return value
+	}
+	return os.Getenv("KLAC_" + key)
+}
+
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		log.Fatal(err)
@@ -23,11 +30,11 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: klacd {migrate|provision|serve|search-worker|search-rebuild}")
+		return fmt.Errorf("usage: zoridd {migrate|provision|serve|search-worker|search-rebuild}")
 	}
-	dsn := os.Getenv("KLAC_DATABASE_URL")
+	dsn := zoridEnv("DATABASE_URL")
 	if dsn == "" {
-		return fmt.Errorf("KLAC_DATABASE_URL is required")
+		return fmt.Errorf("ZORID_DATABASE_URL is required")
 	}
 	db, err := sql.Open("postgres", dsn)
 	if err != nil {
@@ -78,7 +85,7 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		addr := os.Getenv("KLAC_ADDR")
+		addr := zoridEnv("ADDR")
 		if addr == "" {
 			addr = "127.0.0.1:8080"
 		}
@@ -91,7 +98,7 @@ func run(args []string) error {
 			_ = srv.Shutdown(shutdown)
 			close(done)
 		}()
-		if os.Getenv("KLAC_SEARCH_WORKER") != "off" {
+		if zoridEnv("SEARCH_WORKER") != "off" {
 			workerCtx, cancelWorker := context.WithCancel(ctx)
 			workerDone := make(chan struct{})
 			go func() {
@@ -103,7 +110,7 @@ func run(args []string) error {
 				<-workerDone
 			}()
 		}
-		log.Printf("Klac Object API listening on %s", addr)
+		log.Printf("Zorid Object API listening on %s", addr)
 		err = srv.ListenAndServe()
 		if errors.Is(err, http.ErrServerClosed) {
 			<-done
@@ -116,5 +123,5 @@ func run(args []string) error {
 }
 
 func configuredSearchIndexer(db *sql.DB, files fileStorage) searchIndexer {
-	return searchIndexer{db: db, files: files, extract: os.Getenv("KLAC_SEARCH_PDFTOTEXT"), embed: embedText}
+	return searchIndexer{db: db, files: files, extract: zoridEnv("SEARCH_PDFTOTEXT"), embed: embedText}
 }

@@ -3,22 +3,22 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "klac",
+      "name": "zorid",
     },
     "cli": {
-      "name": "@klac/cli",
+      "name": "@zorid/cli",
       "version": "0.1.0",
       "dependencies": {
-        "@klac/core": "workspace:*",
         "@lexical/headless": "^0.54.0",
         "@lexical/list": "^0.54.0",
         "@lexical/yjs": "^0.54.0",
+        "@zorid/core": "workspace:*",
         "lexical": "^0.54.0",
         "yjs": "^13.6.33",
       },
     },
     "core": {
-      "name": "@klac/core",
+      "name": "@zorid/core",
       "version": "0.1.0",
       "dependencies": {
         "@lexical/code": "0.54.0",
@@ -30,7 +30,7 @@
       },
     },
     "desktop": {
-      "name": "@klac/desktop",
+      "name": "@zorid/desktop",
       "version": "0.1.0",
       "devDependencies": {
         "@electron/osx-sign": "2.7.2",
@@ -38,13 +38,13 @@
       },
     },
     "e2e": {
-      "name": "@klac/e2e",
+      "name": "@zorid/e2e",
       "devDependencies": {
         "playwright": "1.58.2",
       },
     },
     "mobile": {
-      "name": "@klac/mobile",
+      "name": "@zorid/mobile",
       "version": "0.1.0",
       "dependencies": {
         "@capacitor/android": "7.6.11",
@@ -56,13 +56,12 @@
       },
     },
     "web": {
-      "name": "@klac/web",
+      "name": "@zorid/web",
       "version": "0.1.0",
       "dependencies": {
         "@base-ui/react": "^1.9.0",
         "@fontsource-variable/geist": "^5.3.1",
         "@ibm/plex-sans-tc": "^1.1.1",
-        "@klac/core": "workspace:*",
         "@lexical/clipboard": "^0.54.0",
         "@lexical/code": "^0.54.0",
         "@lexical/extension": "^0.54.0",
@@ -71,6 +70,7 @@
         "@lexical/rich-text": "^0.54.0",
         "@lexical/table": "^0.54.0",
         "@lexical/yjs": "^0.54.0",
+        "@zorid/core": "workspace:*",
         "lexical": "^0.54.0",
         "lucide-react": "^1.89.0",
         "pdfjs-dist": "5.7.284",
@@ -148,18 +148,6 @@
     "@isaacs/fs-minipass": ["@isaacs/fs-minipass@4.0.1", "", { "dependencies": { "minipass": "^7.0.4" } }, "sha512-wgm9Ehl2jpeqP3zw/7mo3kRHFp5MEDhqAdwy1fTGkHAwnkGOVsgpvQhL8B5n1qlb01jV3n/bI0ZfZp5lWA1k4w=="],
 
     "@isaacs/nonrecursive-glob-match": ["@isaacs/nonrecursive-glob-match@1.1.0", "", {}, "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="],
-
-    "@klac/cli": ["@klac/cli@workspace:cli"],
-
-    "@klac/core": ["@klac/core@workspace:core"],
-
-    "@klac/desktop": ["@klac/desktop@workspace:desktop"],
-
-    "@klac/e2e": ["@klac/e2e@workspace:e2e"],
-
-    "@klac/mobile": ["@klac/mobile@workspace:mobile"],
-
-    "@klac/web": ["@klac/web@workspace:web"],
 
     "@lexical/a11y": ["@lexical/a11y@0.54.0", "", { "dependencies": { "@lexical/extension": "0.54.0", "@lexical/utils": "0.54.0", "lexical": "0.54.0" }, "peerDependencies": { "typescript": ">=5.2" }, "optionalPeers": ["typescript"] }, "sha512-8EwNRqtJH4mjO3N80d8v9Dvjq9E5k2LyGW50qRSIS8rSJ43SES3yJXU6SoQ+DttBa3oPqaNXgZioev1nhHc7fw=="],
 
@@ -294,6 +282,18 @@
     "@types/ws": ["@types/ws@8.18.2", "", { "dependencies": { "@types/node": "*" } }, "sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w=="],
 
     "@xmldom/xmldom": ["@xmldom/xmldom@0.9.12", "", {}, "sha512-5AXjrcMClTryPe9LgZrygpB1lj7s0S9E0+W+AHaVKAVyHanafK86iPSvG5xHVSp/jC+VH1UXu0TAEmY279xH7A=="],
+
+    "@zorid/cli": ["@zorid/cli@workspace:cli"],
+
+    "@zorid/core": ["@zorid/core@workspace:core"],
+
+    "@zorid/desktop": ["@zorid/desktop@workspace:desktop"],
+
+    "@zorid/e2e": ["@zorid/e2e@workspace:e2e"],
+
+    "@zorid/mobile": ["@zorid/mobile@workspace:mobile"],
+
+    "@zorid/web": ["@zorid/web@workspace:web"],
 
     "ansi-regex": ["ansi-regex@5.0.1", "", {}, "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ=="],
 

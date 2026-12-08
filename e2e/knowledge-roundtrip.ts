@@ -100,7 +100,7 @@ try {
   const table = viewPage.getByRole("table", { name: "查詢結果" });
   await table.getByRole("columnheader", { name: "進度" }).waitFor();
   await table.getByRole("link", { name: matching[0].title }).waitFor();
-  const screenshot = process.env.KLAC_SCREENSHOT;
+  const screenshot = process.env.ZORID_SCREENSHOT;
   if (screenshot) {
     await table.scrollIntoViewIfNeeded();
     await viewPage.screenshot({ path: screenshot });
@@ -128,8 +128,8 @@ try {
   await palette.getByRole("button", { name: "關閉", exact: true }).click();
   await palette.waitFor({ state: "hidden" });
   await viewPage.getByRole("button", { name: "收合物件側欄", exact: true }).click();
-  if (process.env.KLAC_MOBILE_SCREENSHOT) {
-    await viewPage.screenshot({ path: process.env.KLAC_MOBILE_SCREENSHOT });
+  if (process.env.ZORID_MOBILE_SCREENSHOT) {
+    await viewPage.screenshot({ path: process.env.ZORID_MOBILE_SCREENSHOT });
   }
   const pageSize = viewPage.getByLabel("每頁筆數");
   await pageSize.fill("1");

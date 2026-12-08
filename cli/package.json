@@ -1,10 +1,10 @@
 {
-  "name": "@klac/cli",
+  "name": "@zorid/cli",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "dependencies": {
-    "@klac/core": "workspace:*",
+    "@zorid/core": "workspace:*",
     "@lexical/headless": "^0.54.0",
     "@lexical/list": "^0.54.0",
     "@lexical/yjs": "^0.54.0",

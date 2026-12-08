@@ -1,18 +1,18 @@
-# Klac agent CLI
+# Zorid agent CLI
 
 Build from this directory with Go 1.23 or later.
 
 ```sh
-go build -o /tmp/klac .
+go build -o /tmp/zorid .
 go test ./...
 ```
 
-Set `KLAC_API_URL` to the API base URL and `KLAC_WORKSPACE` to the workspace ID. Supply the actor credential through `KLAC_TOKEN` in the process environment. Pass `--workspace ID` after a subcommand to select a different workspace.
+Set `ZORID_API_URL` to the API base URL and `ZORID_WORKSPACE` to the workspace ID. Supply the actor credential through `ZORID_TOKEN` in the process environment. Pass `--workspace ID` after a subcommand to select a different workspace. Existing `KLAC_API_URL`, `KLAC_WORKSPACE`, and `KLAC_TOKEN` settings also work when the corresponding `ZORID_*` variable is unset or empty.
 
 ```sh
-/tmp/klac object create --title '小林' --key 'import-contact-1'
-/tmp/klac object get --id OBJECT_ID
-/tmp/klac object update --id OBJECT_ID --title '林同學' --version 1 --key 'rename-contact-1'
+/tmp/zorid object create --title '小林' --key 'import-contact-1'
+/tmp/zorid object get --id OBJECT_ID
+/tmp/zorid object update --id OBJECT_ID --title '林同學' --version 1 --key 'rename-contact-1'
 ```
 
 The create response includes the object ID. Use the version from the latest read when updating. A retry of a write must use the original payload and key. A new write gets a new key.
@@ -24,14 +24,14 @@ Successful object operations return JSON on stdout and exit with status 0. API a
 Create or look up a field definition, then use its returned ID as the key of an Object's property value. A title and an Object ID work before assigning any collection. The field types are `text`, `number`, `date`, `boolean` and `reference`; pass `--multiple` to allow a list of values.
 
 ```sh
-klac property list
-klac property create --name '班級' --type text --key define-class
-klac property rename --id FIELD_ID --name '目前班級' --version 1 --key rename-class
-klac object update --id LIN_ID --properties '{"FIELD_ID":"資工二甲"}' --version 1 --key set-class
-klac object create --kind collection --title '同學' --key create-classmates
-klac object update --id COLLECTION_ID --columns '["FIELD_ID"]' --version 1 --key show-class-column
-klac object update --id LIN_ID --collections '["COLLECTION_ID"]' --version 2 --key join-classmates
-klac object get --id LIN_ID
+zorid property list
+zorid property create --name '班級' --type text --key define-class
+zorid property rename --id FIELD_ID --name '目前班級' --version 1 --key rename-class
+zorid object update --id LIN_ID --properties '{"FIELD_ID":"資工二甲"}' --version 1 --key set-class
+zorid object create --kind collection --title '同學' --key create-classmates
+zorid object update --id COLLECTION_ID --columns '["FIELD_ID"]' --version 1 --key show-class-column
+zorid object update --id LIN_ID --collections '["COLLECTION_ID"]' --version 2 --key join-classmates
+zorid object get --id LIN_ID
 ```
 
 Replace example IDs with IDs returned by your workspace. Use the latest returned version for every update. `--properties` patches only the supplied fields; set a field to JSON `null` to clear it. References use the target Object's ID (or an array for a multi-value reference). `--collections` and `--columns` each replace the complete supplied list, so include existing IDs you intend to keep. The order of `--columns` determines display order. To list the members of a collection, run a query with its `collectionId`.
@@ -41,14 +41,14 @@ Replace example IDs with IDs returned by your workspace. Use the latest returned
 A query is an object with optional `collectionId`, `kind`, `filters` and `sort`. Filters use field IDs, a supported operator and a JSON value. The API checks workspace, field type and operator compatibility. Result pages contain `items` and `nextOffset`; pass the returned offset with the same query and page size to continue.
 
 ```sh
-klac query run --json '{"collectionId":"COLLECTION_ID"}' --limit 10 --offset 0
+zorid query run --json '{"collectionId":"COLLECTION_ID"}' --limit 10 --offset 0
 
 query='{"filters":[{"propertyId":"ASSIGNEE_FIELD","op":"eq","value":"LIN_ID"},{"propertyId":"STATUS_FIELD","op":"eq","value":"進行中"}],"sort":[{"propertyId":"DUE_FIELD","direction":"asc"}]}'
-klac query run --json "$query"
-klac view create --title '小林進行中的任務' --query "$query" --layout table --columns '["DUE_FIELD"]' --key save-view
-klac view get --id VIEW_ID
-klac view run --id VIEW_ID --limit 10
-klac view update --id VIEW_ID --title '小林的任務列表' --query "$query" --layout list --columns '[]' --version 1 --key revise-view
+zorid query run --json "$query"
+zorid view create --title '小林進行中的任務' --query "$query" --layout table --columns '["DUE_FIELD"]' --key save-view
+zorid view get --id VIEW_ID
+zorid view run --id VIEW_ID --limit 10
+zorid view update --id VIEW_ID --title '小林的任務列表' --query "$query" --layout list --columns '[]' --version 1 --key revise-view
 ```
 
 Use `eq` for a single field value, `contains` for an item in a multi-value field or a substring of single text, and `gte`/`lte` for single dates and numbers. Re-run a saved View to see current matches.
@@ -58,10 +58,10 @@ Use `eq` for a single field value, `contains` for an item in a multi-value field
 List the Object's blocks in document order to find their stable IDs, or use **複製區塊 ID** in the editor. Each list item includes an ID, type, plain text and nesting depth. Depth starts at zero for top-level blocks.
 
 ```sh
-klac block list --object OBJECT_ID
-klac block get --id OBJECT_ID --block BLOCK_ID
-klac block edit --id OBJECT_ID --block BLOCK_ID --operation insertAfter --text '會議摘要' --key insert-summary
-klac block edit --id OBJECT_ID --block BLOCK_ID --operation replace --expected-text '原文' --text '修訂文字' --key revise-paragraph
+zorid block list --object OBJECT_ID
+zorid block get --id OBJECT_ID --block BLOCK_ID
+zorid block edit --id OBJECT_ID --block BLOCK_ID --operation insertAfter --text '會議摘要' --key insert-summary
+zorid block edit --id OBJECT_ID --block BLOCK_ID --operation replace --expected-text '原文' --text '修訂文字' --key revise-paragraph
 ```
 
 `insertAfter` returns the newly created sibling. `append` adds text to the selected text block. `replace` requires the exact text from your read, including whitespace and newlines. When the API returns `block_conflict`, read the block again and submit the revised operation with a new key.
@@ -69,7 +69,7 @@ klac block edit --id OBJECT_ID --block BLOCK_ID --operation replace --expected-t
 ### Source references
 
 ```sh
-klac block edit --id NOTE_ID --operation appendSource --key cite-pdf-page \
+zorid block edit --id NOTE_ID --operation appendSource --key cite-pdf-page \
   --source '{"workspaceId":"WORKSPACE_ID","objectId":"FILE_ID","versionId":"VERSION_ID","page":3}'
 ```
 
@@ -80,13 +80,13 @@ The edit response returns the newly created source block. `block get` and `block
 ## Files
 
 ```sh
-klac file upload --file ./report.pdf --key import-report
-klac file list --limit 20
-klac file get --id FILE_ID
-klac file upload --id FILE_ID --file ./revised.pdf --key revise-report
-klac file versions --id FILE_ID
-klac file download --id FILE_ID --out ./latest.pdf
-klac file download --id FILE_ID --version VERSION_ID --out ./original.pdf
+zorid file upload --file ./report.pdf --key import-report
+zorid file list --limit 20
+zorid file get --id FILE_ID
+zorid file upload --id FILE_ID --file ./revised.pdf --key revise-report
+zorid file versions --id FILE_ID
+zorid file download --id FILE_ID --out ./latest.pdf
+zorid file download --id FILE_ID --version VERSION_ID --out ./original.pdf
 ```
 
 The first upload returns the File Object ID and its current file version. Supply that Object ID with `--id` to publish another version of the same file. The CLI computes SHA-256 and detects the media type from the file bytes. Use `--content-type` to supply a specific media type. If a request is interrupted, retry with the same file and key.
@@ -96,10 +96,10 @@ The first upload returns the File Object ID and its current file version. Supply
 ## Search
 
 ```sh
-klac search run --query '如何檢查離線備援？' --limit 5
-klac search run --query 'CS-101' --kind file
-klac search jobs --limit 20
-klac search retry --id JOB_ID --key retry-index-1
+zorid search run --query '如何檢查離線備援？' --limit 5
+zorid search run --query 'CS-101' --kind file
+zorid search jobs --limit 20
+zorid search retry --id JOB_ID --key retry-index-1
 ```
 
 Search combines keyword matches and semantic matches when compatible index vectors and the embedding service are available. When `semanticAvailable` is false, the response still includes any keyword matches. Each item contains an excerpt in `text` and a structured address in `source` that can identify an Object, block, or specific file version and page.

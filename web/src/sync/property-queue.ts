@@ -1,4 +1,4 @@
-import { ApiError, objectApi, type PropertyValue, type Session, type WorkspaceObject } from "@klac/core";
+import { ApiError, objectApi, type PropertyValue, type Session, type WorkspaceObject } from "@zorid/core";
 import { cacheKey, cacheObject, cacheRecord, connectionUnavailable, queuedObjectKeys } from "./offline";
 
 export type PropertyEdit = {

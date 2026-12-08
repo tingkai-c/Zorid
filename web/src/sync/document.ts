@@ -1,4 +1,4 @@
-import { ApiError, type Session } from "@klac/core";
+import { ApiError, type Session } from "@zorid/core";
 import * as Y from "yjs";
 import { accessDenied, cacheKey, cacheRecord, connectionUnavailable } from "./offline";
 

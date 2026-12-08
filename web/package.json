@@ -1,5 +1,5 @@
 {
-  "name": "@klac/web",
+  "name": "@zorid/web",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -11,7 +11,7 @@
     "@base-ui/react": "^1.9.0",
     "@fontsource-variable/geist": "^5.3.1",
     "@ibm/plex-sans-tc": "^1.1.1",
-    "@klac/core": "workspace:*",
+    "@zorid/core": "workspace:*",
     "@lexical/clipboard": "^0.54.0",
     "@lexical/code": "^0.54.0",
     "@lexical/extension": "^0.54.0",

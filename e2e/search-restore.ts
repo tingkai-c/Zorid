@@ -19,12 +19,12 @@ interface Fixture {
   privateNote: TestObject;
 }
 
-const fixturePath = process.env.KLAC_RESTORE_FIXTURE!;
-const base = new URL(process.env.KLAC_WEB_URL!);
-const user = process.env.KLAC_USER_TOKEN!;
-const agent = process.env.KLAC_AGENT_TOKEN!;
-const otherWorkspace = process.env.KLAC_OTHER_WORKSPACE!;
-const other = process.env.KLAC_OTHER_WORKSPACE_TOKEN!;
+const fixturePath = process.env.ZORID_RESTORE_FIXTURE!;
+const base = new URL(process.env.ZORID_WEB_URL!);
+const user = process.env.ZORID_USER_TOKEN!;
+const agent = process.env.ZORID_AGENT_TOKEN!;
+const otherWorkspace = process.env.ZORID_OTHER_WORKSPACE!;
+const other = process.env.ZORID_OTHER_WORKSPACE_TOKEN!;
 const titleQuery = "AST0417";
 const blockQuery = "紫晶鐘擺";
 const pdfQuery = "CAVERNPDF4151";
@@ -35,8 +35,8 @@ const updated = pdf("A new introductory survey", "Reordered field notes", "Final
 const key = () => crypto.randomUUID();
 
 function alternateCLI(token: string, target: string, ...args: string[]) {
-  return Bun.spawnSync([process.env.KLAC_CLI!, ...args], {
-    env: { ...process.env, KLAC_TOKEN: token, KLAC_WORKSPACE: target },
+  return Bun.spawnSync([process.env.ZORID_CLI!, ...args], {
+    env: { ...process.env, ZORID_TOKEN: token, ZORID_WORKSPACE: target },
     stdout: "pipe", stderr: "pipe",
   });
 }
@@ -215,11 +215,11 @@ async function verifyWeb(browser: Browser, fixture: Fixture) {
   assert.equal(new URLSearchParams(new URL(preview).hash.slice(1)).get("page"), "3");
   const restoredBytes = await page.evaluate(async href => Array.from(new Uint8Array(await (await fetch(href)).arrayBuffer())), preview);
   assert.equal(digest(new Uint8Array(restoredBytes)), file.currentVersion.sha256);
-  const screenshot = process.env.KLAC_SCREENSHOT_DIR;
+  const screenshot = process.env.ZORID_SCREENSHOT_DIR;
   if (screenshot) {
     await mkdir(screenshot, { recursive: true });
     await Bun.sleep(750);
-    await page.screenshot({ path: join(screenshot, "klac-restored-search-pdf-page-3.png"), animations: "disabled" });
+    await page.screenshot({ path: join(screenshot, "zorid-restored-search-pdf-page-3.png"), animations: "disabled" });
   }
   const outsider = await signIn(browser, new URL(sourceHref(source), base).href, other);
   await outsider.getByRole("alert").filter({ hasText: "無法開啟來源" }).waitFor();
@@ -229,7 +229,7 @@ async function verifyWeb(browser: Browser, fixture: Fixture) {
 
 const phase = process.argv[2];
 if (phase !== "seed" && phase !== "verify") throw new Error("Use `bun scripts/test-search-restore.ts` to run both phases");
-const browser = await chromium.launch({ headless: process.env.KLAC_HEADED !== "1" });
+const browser = await chromium.launch({ headless: process.env.ZORID_HEADED !== "1" });
 try {
   const fixture: Fixture = phase === "seed" ? await seed(browser) : await Bun.file(fixturePath).json();
   await verifyCLI(fixture);

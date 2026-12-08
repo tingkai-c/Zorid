@@ -26,7 +26,7 @@ final class Verification: UIResponder, UIApplicationDelegate, WKNavigationDelega
         do {
             guard UIDevice.current.userInterfaceIdiom == .pad else { throw VerificationError.wrongDevice }
             guard let scriptURL = Bundle.main.url(forResource: "scenario", withExtension: "js"),
-                  let pageURL = ProcessInfo.processInfo.environment["KLAC_IPAD_URL"].flatMap(URL.init(string:))
+                  let pageURL = ProcessInfo.processInfo.environment["ZORID_IPAD_URL"].flatMap(URL.init(string:))
             else { throw VerificationError.configuration }
 
             self.pageURL = pageURL
@@ -64,18 +64,18 @@ final class Verification: UIResponder, UIApplicationDelegate, WKNavigationDelega
     private func verify() async {
         do {
             step = "login-credential"
-            guard let token = ProcessInfo.processInfo.environment["KLAC_IPAD_TOKEN"] else {
+            guard let token = ProcessInfo.processInfo.environment["ZORID_IPAD_TOKEN"] else {
                 throw VerificationError.configuration
             }
             step = "login-script"
-            let bootstrap = scenario + "\nreturn typeof window.klacIPad?.login === 'function';"
+            let bootstrap = scenario + "\nreturn typeof window.zoridIPad?.login === 'function';"
             guard let loaded = try await call(bootstrap) as? Bool, loaded else {
                 throw VerificationError.missingScript
             }
             step = "login-form"
-            _ = try await call("return await window.klacIPad.login(token)", arguments: ["token": token])
+            _ = try await call("return await window.zoridIPad.login(token)", arguments: ["token": token])
             step = "prepare"
-            guard let block = try await call("return await window.klacIPad.prepare()") as? String else {
+            guard let block = try await call("return await window.zoridIPad.prepare()") as? String else {
                 throw VerificationError.missingBlock
             }
             step = "compose"
@@ -84,15 +84,15 @@ final class Verification: UIResponder, UIApplicationDelegate, WKNavigationDelega
             else { throw VerificationError.missingTextInput }
             _ = responder.becomeFirstResponder()
             input.setMarkedText("ㄅ", selectedRange: NSRange(location: 1, length: 0))
-            _ = try await call("return await window.klacIPad.marked()")
+            _ = try await call("return await window.zoridIPad.marked()")
             report("marked \(block)")
 
             step = "remote"
-            _ = try await call("return await window.klacIPad.agentArrived()")
+            _ = try await call("return await window.zoridIPad.agentArrived()")
             step = "commit-and-undo"
             input.setMarkedText("補充", selectedRange: NSRange(location: 2, length: 0))
             input.unmarkText()
-            _ = try await call("return await window.klacIPad.committed()")
+            _ = try await call("return await window.zoridIPad.committed()")
             report("passed")
         } catch {
             let failure = error as NSError

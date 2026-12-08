@@ -42,8 +42,8 @@ const records = tasks.map((title, i) => {
 });
 
 async function capture(page: Page, name: string) {
-  const dir = process.env.KLAC_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SCRATCH_DIR;
-  if (dir) await page.screenshot({ path: join(dir, `klac-phase3-${name}.png`), animations: "disabled" });
+  const dir = process.env.ZORID_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SCRATCH_DIR;
+  if (dir) await page.screenshot({ path: join(dir, `zorid-phase3-${name}.png`), animations: "disabled" });
 }
 
 const browser = await chromium.launch();

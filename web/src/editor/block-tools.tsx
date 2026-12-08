@@ -25,8 +25,8 @@ import {
   $preserveAdjacentListBlocks,
   $renewBlockId,
   bodyNodes,
-} from "@klac/core/body";
-import { sourceHref } from "@klac/core/source";
+} from "@zorid/core/body";
+import { sourceHref } from "@zorid/core/source";
 import {
   $addUpdateTag,
   $createNodeSelection,

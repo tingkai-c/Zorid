@@ -1,6 +1,6 @@
 import { File, FileText, Folder, GripVertical, Table2 } from "lucide-react";
 import { useRef, useState, type PointerEvent } from "react";
-import type { WorkspaceObject } from "@klac/core";
+import type { WorkspaceObject } from "@zorid/core";
 
 import { Button } from "./ui/button";
 

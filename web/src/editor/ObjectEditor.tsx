@@ -1,5 +1,5 @@
-import { ApiError, type Session } from "@klac/core";
-import { bodyNodes } from "@klac/core/body";
+import { ApiError, type Session } from "@zorid/core";
+import { bodyNodes } from "@zorid/core/body";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { CheckListPlugin } from "@lexical/react/LexicalCheckListPlugin";

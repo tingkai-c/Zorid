@@ -43,6 +43,13 @@ type fileObject struct {
 	CurrentVersion *fileVersion `json:"currentVersion"`
 }
 
+func fileHeader(headers http.Header, name string) string {
+	if value := headers.Get("X-Zorid-" + name); value != "" {
+		return value
+	}
+	return headers.Get("X-Klac-" + name)
+}
+
 func registerFileRoutes(mux *http.ServeMux, db *sql.DB, base string, storage fileStorage) {
 	files := base + "/files"
 	registerEndpoint(mux, db, "GET "+files+"/{id}", false, 200, getFile)
@@ -95,7 +102,7 @@ func registerFileUpload(mux *http.ServeMux, db *sql.DB, pattern string, storage 
 
 func stageFileUpload(r *http.Request) (fileUpload, error) {
 	var upload fileUpload
-	name, err := url.PathUnescape(r.Header.Get("X-Klac-Filename"))
+	name, err := url.PathUnescape(fileHeader(r.Header, "Filename"))
 	if err != nil || !utf8.ValidString(name) || !validTitle(name) || len(name) > 255 ||
 		name == "." || name == ".." || strings.ContainsAny(name, "/\\") || strings.ContainsFunc(name, unicode.IsControl) {
 		return upload, fail(400, "invalid_filename", "Provide a valid filename")
@@ -110,11 +117,11 @@ func stageFileUpload(r *http.Request) (fileUpload, error) {
 		return upload, fail(400, "invalid_content_type", "Provide a valid media type")
 	}
 	upload.ContentType = mime.FormatMediaType(mediaType, params)
-	digest := strings.ToLower(r.Header.Get("X-Klac-SHA256"))
+	digest := strings.ToLower(fileHeader(r.Header, "SHA256"))
 	if decoded, err := hex.DecodeString(digest); err != nil || len(decoded) != sha256.Size {
 		return upload, fail(400, "invalid_checksum", "Provide a hexadecimal SHA-256 digest")
 	}
-	upload.File, err = os.CreateTemp("", "klac-file-*")
+	upload.File, err = os.CreateTemp("", "zorid-file-*")
 	if err != nil {
 		return upload, err
 	}
@@ -267,6 +274,7 @@ func registerFileDownload(mux *http.ServeMux, db *sql.DB, pattern string, storag
 		w.Header().Set("Content-Length", strconv.FormatInt(v.Size, 10))
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": v.Filename}))
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Zorid-SHA256", v.SHA256)
 		w.Header().Set("X-Klac-SHA256", v.SHA256)
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.WriteHeader(http.StatusOK)

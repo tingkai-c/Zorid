@@ -2,7 +2,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/klac-ios.XXXXXX")
+work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/zorid-ios.XXXXXX")
 simulator=
 server_pid=
 
@@ -21,11 +21,11 @@ bundle=dev.klac.mobile
 group=group.dev.klac.mobile
 runtime=$(xcrun simctl list runtimes --json | jq -er '.runtimes[] | select(.isAvailable and .identifier == "com.apple.CoreSimulator.SimRuntime.iOS-26-2") | .identifier')
 device=$(xcrun simctl list devicetypes --json | jq -er '.devicetypes[] | select(.name == "iPhone 17") | .identifier')
-simulator=$(xcrun simctl create "Klac iOS PDF Share" "$device" "$runtime")
+simulator=$(xcrun simctl create "Zorid iOS PDF Share" "$device" "$runtime")
 xcrun simctl boot "$simulator"
 
 bun run build:web
-KLAC_MOBILE_URL=http://127.0.0.1:4173 bun run --cwd mobile sync ios
+ZORID_MOBILE_URL=http://127.0.0.1:4173 bun run --cwd mobile sync ios
 xcodebuild -project mobile/ios/App/App.xcodeproj -scheme App -configuration Debug \
   -destination "platform=iOS Simulator,id=$simulator" -derivedDataPath "$work/build" \
   CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO -quiet build
@@ -72,14 +72,14 @@ done
 cat "$work/server.log"
 grep -Eq 'GET /passed HTTP/' "$work/server.log"
 test ! -e "$entry"
-printf '%s\n' 'The iOS simulator launched Klac and verified the App Group, share extension bundle, and native PDF bridge.'
+printf '%s\n' 'The iOS simulator launched Zorid and verified the App Group, share extension bundle, and native PDF bridge.'
 
 # Launch a test-only sender that opens the real iOS share sheet for a
 # two-page PDF. Check that the extension publishes identical bytes.
 fixture="$work/ShareFixture.app"
 mkdir "$fixture"
 cp e2e/ios/ShareFixture.plist "$fixture/Info.plist"
-bun -e 'import { pdf } from "./e2e/file-fixtures.ts"; process.stdout.write(pdf("Desktop import - Page 1", "Same source - Page 2"))' >"$fixture/Klac fixture.pdf"
+bun -e 'import { pdf } from "./e2e/file-fixtures.ts"; process.stdout.write(pdf("Desktop import - Page 1", "Same source - Page 2"))' >"$fixture/Zorid fixture.pdf"
 xcrun swiftc -parse-as-library -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
   -target arm64-apple-ios18.0-simulator -framework UIKit \
   e2e/ios/ShareFixture.swift -o "$fixture/ShareFixture"
@@ -93,7 +93,7 @@ share_ui() {
 share_ui open "$fixture_bundle" --platform ios --udid "$simulator" --timeout 120000
 share_ui snapshot -i --timeout 120000
 xcrun simctl io "$simulator" screenshot "$work/share-before.png"
-share_ui click 'role=cell label="Klac"'
+share_ui click 'role=cell label="Zorid"'
 
 wait_for_pdf() {
   local attempt limit=$1
@@ -126,14 +126,14 @@ if ! wait_for_pdf 20; then
   xcrun simctl spawn "$simulator" log show --last 2m --style compact --info \
     --predicate 'process == "PDFShareExtension" OR eventMessage CONTAINS "dev.klac.mobile.PDFShareExtension"' || true
   find "$(dirname "$container")" -path '*/SharedPDFs/*' -print
-  if [[ -n "${KLAC_IOS_EVIDENCE_DIR:-}" ]]; then
-    mkdir -p "$KLAC_IOS_EVIDENCE_DIR"
-    cp "$work"/share-*.png "$KLAC_IOS_EVIDENCE_DIR/"
+  if [[ -n "${ZORID_IOS_EVIDENCE_DIR:-}" ]]; then
+    mkdir -p "$ZORID_IOS_EVIDENCE_DIR"
+    cp "$work"/share-*.png "$ZORID_IOS_EVIDENCE_DIR/"
   fi
   share_ui close
   printf '%s\n' 'The extension did not publish one shared PDF.' >&2
   exit 1
 fi
 share_ui close
-cmp "$fixture/Klac fixture.pdf" "$shared_file"
-printf '%s\n' 'The iOS system share sheet saved the original two-page PDF through Klac’s share extension.'
+cmp "$fixture/Zorid fixture.pdf" "$shared_file"
+printf '%s\n' 'The iOS system share sheet saved the original two-page PDF through Zorid’s share extension.'

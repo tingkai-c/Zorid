@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
-import { ApiError, type IndexJob, type IndexJobPage, type WorkspaceApi } from "@klac/core";
+import { ApiError, type IndexJob, type IndexJobPage, type WorkspaceApi } from "@zorid/core";
 import { Button } from "./ui/button";
 import "./index-jobs.css";
 

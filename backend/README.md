@@ -1,6 +1,6 @@
-# Klac Object API
+# Zorid Object API
 
-Run the following commands from `backend/` with Go 1.23+ and a dedicated PostgreSQL database. Set `KLAC_DATABASE_URL` to its connection URL. The migration command creates the tables in the current schema and can run repeatedly.
+Run the following commands from `backend/` with Go 1.23+ and a dedicated PostgreSQL database. Set `ZORID_DATABASE_URL` to its connection URL. The migration command creates the tables in the current schema and can run repeatedly. The server accepts existing `KLAC_*` environment settings when the corresponding `ZORID_*` setting is unset or empty.
 
 ```sh
 go run . migrate
@@ -9,7 +9,7 @@ go run . provision -workspace demo -actor assistant -kind agent -role writer
 go run . serve
 ```
 
-Provisioning is a database administrator operation. Each invocation issues a fresh random bearer token as JSON on stdout. Store the token for its intended client. Postgres stores the token hash and workspace membership. A repeated provision for the same actor and workspace updates its membership role for all its tokens. Supported roles are `reader` and `writer`. To revoke a workspace actor's tokens, delete its rows from `credentials`. Use `KLAC_ADDR` to override the default listen address `127.0.0.1:8080`; serve a public endpoint behind TLS.
+Provisioning is a database administrator operation. Each invocation issues a fresh random bearer token as JSON on stdout. Store the token for its intended client. Postgres stores the token hash and workspace membership. A repeated provision for the same actor and workspace updates its membership role for all its tokens. Supported roles are `reader` and `writer`. To revoke a workspace actor's tokens, delete its rows from `credentials`. Use `ZORID_ADDR` to override the default listen address `127.0.0.1:8080`; serve a public endpoint behind TLS.
 
 ## HTTP contract
 
@@ -28,7 +28,7 @@ On error, inspect `error.code` and `error.message`. A stale object version retur
 Use a disposable PostgreSQL connection URL with schema creation privileges. The integration test creates an isolated schema, exercises the HTTP handler and cleans up the schema on exit.
 
 ```sh
-KLAC_TEST_DATABASE_URL="$KLAC_DATABASE_URL" go test -count=1 -race ./...
+ZORID_TEST_DATABASE_URL="$ZORID_DATABASE_URL" go test -count=1 -race ./...
 go vet ./...
 ```
 
@@ -50,7 +50,7 @@ Text, number, boolean, ISO calendar date (`YYYY-MM-DD`), and reference fields ac
 
 ## Object body synchronization
 
-Run `bun install` at the repository root before serving body routes. The Go process runs the workspace's Bun helper to validate Yjs updates, create checkpoints and apply block operations to the same body format as the browser. By default it resolves `cli/document.ts` from the repository root or `backend/`. Set `KLAC_DOCUMENT_HELPER` to the helper's absolute path when running from another directory. Set `KLAC_BUN_BINARY` to select a Bun executable outside the process's PATH.
+Run `bun install` at the repository root before serving body routes. The Go process runs the workspace's Bun helper to validate Yjs updates, create checkpoints and apply block operations to the same body format as the browser. By default it resolves `cli/document.ts` from the repository root or `backend/`. Set `ZORID_DOCUMENT_HELPER` to the helper's absolute path when running from another directory. Set `ZORID_BUN_BINARY` to select a Bun executable outside the process's PATH.
 
 These paths are relative to `/v1/workspaces/{workspace}/objects/{id}/document`. Readers can fetch document bodies and blocks. Writers can also submit updates and block edits.
 
@@ -83,12 +83,12 @@ File routes use the same workspace prefix and bearer credentials as objects. To 
 | GET /files/{id}/content | Downloads the current version |
 | GET /files/{id}/versions/{versionId}/content | Downloads the exact immutable version |
 
-For both upload routes, send the raw file bytes (up to 32 MiB), a media type in `Content-Type`, a percent-encoded filename in `X-Klac-Filename`, the SHA-256 hex digest in `X-Klac-SHA256`, and an `Idempotency-Key`. Reuse the key after a lost response. Downloads include the digest in `X-Klac-SHA256`. Attach notes to the stable Object ID through its document endpoint. The storage endpoint, private bucket and credentials are configured as shown in the [local development guide](../README.md).
+For both upload routes, send the raw file bytes (up to 32 MiB), a media type in `Content-Type`, a percent-encoded filename in `X-Zorid-Filename`, the SHA-256 hex digest in `X-Zorid-SHA256`, and an `Idempotency-Key`. Reuse the key after a lost response. Uploads also accept the legacy `X-Klac-Filename` and `X-Klac-SHA256` headers. Downloads include the digest under both header names, `X-Zorid-SHA256` and `X-Klac-SHA256`. Attach notes to the stable Object ID through its document endpoint. The storage endpoint, private bucket and credentials are configured as shown in the [local development guide](../README.md).
 
 ## Workspace search
 
 Use `GET /v1/workspaces/{workspace}/search?q=…` with the same bearer token as the object API. Matches include their source reference. Exact titles take priority, and reciprocal rank fusion combines case-insensitive substring matches with multilingual E5 passage similarity. PostgreSQL scores candidate vectors in the authorized workspace using exact cosine similarity. Query cost grows with the number of indexed passages.
 
-The API runs the indexing worker by default. To run it separately, start the API with `KLAC_SEARCH_WORKER=off` and run `go run ./backend search-worker` with the same database, object storage, Bun document helper and embedding configuration. The default embedding endpoint is `http://127.0.0.1:8274`. Set `KLAC_EMBEDDING_URL` on both processes for another address. The file worker uses Poppler's `pdftotext`. The first model download requires network access. Embedding inference runs locally.
+The API runs the indexing worker by default. To run it separately, start the API with `ZORID_SEARCH_WORKER=off` and run `go run ./backend search-worker` with the same database, object storage, Bun document helper and embedding configuration. The default embedding endpoint is `http://127.0.0.1:8274`. Set `ZORID_EMBEDDING_URL` on both processes for another address. The file worker uses Poppler's `pdftotext`. The first model download requires network access. Embedding inference runs locally.
 
-Run `go run ./backend search-rebuild -workspace demo` to clear that workspace's derived search data and queue a rebuild from original documents and file versions. Use `klac search jobs` to monitor progress. The CLI's `search retry` command and the Web indexing panel can requeue individual jobs.
+Run `go run ./backend search-rebuild -workspace demo` to clear that workspace's derived search data and queue a rebuild from original documents and file versions. Use `zorid search jobs` to monitor progress. The CLI's `search retry` command and the Web indexing panel can requeue individual jobs.

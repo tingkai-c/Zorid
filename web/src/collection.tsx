@@ -1,6 +1,6 @@
 import { Button } from "./ui/button";
 import { useState } from "react";
-import type { WorkspaceApi, PropertyDefinition, WorkspaceObject } from "@klac/core";
+import type { WorkspaceApi, PropertyDefinition, WorkspaceObject } from "@zorid/core";
 import { FieldOptions, useAction } from "./fields";
 import { ObjectPicker, Results } from "./results";
 

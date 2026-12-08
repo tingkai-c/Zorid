@@ -24,6 +24,8 @@ func TestFileUpload(t *testing.T) {
 		}
 		if r.Header.Get(fileNameHeader) != "%E7%B0%A1%20%E5%A0%B1.pdf" ||
 			r.Header.Get(fileDigestHeader) != fmt.Sprintf("%x", sha256.Sum256([]byte(original))) ||
+			r.Header.Get(legacyFileNameHeader) != r.Header.Get(fileNameHeader) ||
+			r.Header.Get(legacyFileDigestHeader) != r.Header.Get(fileDigestHeader) ||
 			r.Header.Get("Idempotency-Key") != "revision" ||
 			r.Header.Get("Content-Type") != "application/pdf" ||
 			r.ContentLength != int64(len(original)) {
@@ -53,7 +55,7 @@ func TestFileDownloadPublishesAfterDigestCheck(t *testing.T) {
 			if r.Method != http.MethodGet || r.URL.Path != "/v1/workspaces/w1/files/file-id/versions/version-id/content" {
 				t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 			}
-			w.Header().Set(fileDigestHeader, fmt.Sprintf("%x", sha256.Sum256([]byte(expected))))
+			w.Header().Set(legacyFileDigestHeader, fmt.Sprintf("%x", sha256.Sum256([]byte(expected))))
 			io.WriteString(w, download)
 		}, args...)
 	}

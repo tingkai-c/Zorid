@@ -10,7 +10,7 @@ import {
   type ValueType,
   type WorkspaceApi,
   type WorkspaceObject,
-} from "@klac/core";
+} from "@zorid/core";
 
 import { ObjectPicker } from "./results";
 import { ValueText } from "./value-text";

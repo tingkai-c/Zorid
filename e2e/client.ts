@@ -7,12 +7,12 @@ function requireEnv(name: string) {
   return value;
 }
 
-export const workspace = requireEnv("KLAC_WORKSPACE");
-const apiUrl = requireEnv("KLAC_API_URL");
-const baseUrl = requireEnv("KLAC_WEB_URL");
-const userToken = requireEnv("KLAC_USER_TOKEN");
-const agentToken = requireEnv("KLAC_AGENT_TOKEN");
-const cliBinary = requireEnv("KLAC_CLI");
+export const workspace = requireEnv("ZORID_WORKSPACE");
+const apiUrl = requireEnv("ZORID_API_URL");
+const baseUrl = requireEnv("ZORID_WEB_URL");
+const userToken = requireEnv("ZORID_USER_TOKEN");
+const agentToken = requireEnv("ZORID_AGENT_TOKEN");
+const cliBinary = requireEnv("ZORID_CLI");
 if (userToken === agentToken) throw new Error("The test requires separate user and agent credentials");
 
 export interface TestObject {
@@ -25,7 +25,7 @@ export interface TestObject {
 
 export function cli<T = TestObject>(...args: string[]): T {
   const proc = spawnSync(cliBinary, args, {
-    env: { PATH: process.env.PATH, KLAC_API_URL: apiUrl, KLAC_WORKSPACE: workspace, KLAC_TOKEN: agentToken },
+    env: { PATH: process.env.PATH, ZORID_API_URL: apiUrl, ZORID_WORKSPACE: workspace, ZORID_TOKEN: agentToken },
     stdio: ["ignore", "pipe", "pipe"],
     maxBuffer: Number.POSITIVE_INFINITY,
   });

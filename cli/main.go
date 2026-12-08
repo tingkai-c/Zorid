@@ -1,4 +1,4 @@
-// Command klac gives agents a non-interactive client for the Klac API.
+// Command zorid gives agents a non-interactive client for the Zorid API.
 package main
 
 import (
@@ -15,32 +15,32 @@ import (
 	"time"
 )
 
-const usage = `klac object create --title TITLE [--kind document|file|collection] --key KEY
-klac object get --id ID
-klac object update --id ID --version N --key KEY [--title TITLE] [--properties JSON] [--collections JSON] [--columns JSON]
-klac property list
-klac property create --name NAME --type text|number|date|boolean|reference [--multiple] --key KEY
-klac property rename --id ID --name NAME --version N --key KEY
-klac query run --json QUERY [--limit N] [--offset N]
-klac view create --title TITLE --query QUERY [--layout list|table] [--columns JSON] --key KEY
-klac view get --id ID
-klac view update --id ID --title TITLE --query QUERY [--layout list|table] [--columns JSON] --version N --key KEY
-klac view run --id ID [--limit N] [--offset N]
-klac block list --object OBJECT_ID
-klac block get --id OBJECT_ID --block BLOCK_ID
-klac block edit --id OBJECT_ID --block BLOCK_ID --operation replace|append|insertAfter --text TEXT [--expected-text OLD_TEXT] --key KEY
-klac block edit --id OBJECT_ID --operation appendSource --source JSON [--block BLOCK_ID] [--expected-text OLD_TEXT] --key KEY
-klac file list [--limit N] [--offset N]
-klac file get --id FILE_ID
-klac file upload --file PATH --key KEY [--id FILE_ID] [--content-type MIME]
-klac file versions --id FILE_ID
-klac file download --id FILE_ID --out PATH [--version VERSION_ID]
-klac search run --query TEXT [--limit N] [--kind document|file|collection|view]
-klac search jobs [--limit N] [--offset N]
-klac search retry --id JOB_ID --key KEY
+const usage = `zorid object create --title TITLE [--kind document|file|collection] --key KEY
+zorid object get --id ID
+zorid object update --id ID --version N --key KEY [--title TITLE] [--properties JSON] [--collections JSON] [--columns JSON]
+zorid property list
+zorid property create --name NAME --type text|number|date|boolean|reference [--multiple] --key KEY
+zorid property rename --id ID --name NAME --version N --key KEY
+zorid query run --json QUERY [--limit N] [--offset N]
+zorid view create --title TITLE --query QUERY [--layout list|table] [--columns JSON] --key KEY
+zorid view get --id ID
+zorid view update --id ID --title TITLE --query QUERY [--layout list|table] [--columns JSON] --version N --key KEY
+zorid view run --id ID [--limit N] [--offset N]
+zorid block list --object OBJECT_ID
+zorid block get --id OBJECT_ID --block BLOCK_ID
+zorid block edit --id OBJECT_ID --block BLOCK_ID --operation replace|append|insertAfter --text TEXT [--expected-text OLD_TEXT] --key KEY
+zorid block edit --id OBJECT_ID --operation appendSource --source JSON [--block BLOCK_ID] [--expected-text OLD_TEXT] --key KEY
+zorid file list [--limit N] [--offset N]
+zorid file get --id FILE_ID
+zorid file upload --file PATH --key KEY [--id FILE_ID] [--content-type MIME]
+zorid file versions --id FILE_ID
+zorid file download --id FILE_ID --out PATH [--version VERSION_ID]
+zorid search run --query TEXT [--limit N] [--kind document|file|collection|view]
+zorid search jobs [--limit N] [--offset N]
+zorid search retry --id JOB_ID --key KEY
 
-Set KLAC_API_URL to the API base URL, KLAC_WORKSPACE to the workspace ID,
-and KLAC_TOKEN to the actor's bearer token. --workspace overrides KLAC_WORKSPACE.
+Set ZORID_API_URL to the API base URL, ZORID_WORKSPACE to the workspace ID,
+and ZORID_TOKEN to the actor's bearer token. --workspace overrides ZORID_WORKSPACE.
 Reuse the same --key for retries of the same write. Use a fresh key for a new write.
 Success returns JSON on stdout. Errors return JSON on stderr.
 `
@@ -63,13 +63,20 @@ func validSegment(value string) bool {
 	return value != "" && value != "." && value != ".." && !strings.ContainsAny(value, "/\\%?#\r\n\t ")
 }
 
+func zoridEnv(getenv func(string) string, key string) string {
+	if value := getenv("ZORID_" + key); value != "" {
+		return value
+	}
+	return getenv("KLAC_" + key)
+}
+
 func run(ctx context.Context, args []string, getenv func(string) string, client *http.Client, out, errOut io.Writer) int {
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		fmt.Fprint(out, usage)
 		return 0
 	}
 	invalid := func(message string) int { return fail(errOut, 2, "invalid_arguments", message) }
-	cmd, help, err := parseCommand(args, getenv("KLAC_WORKSPACE"))
+	cmd, help, err := parseCommand(args, zoridEnv(getenv, "WORKSPACE"))
 	if help {
 		fmt.Fprint(out, usage)
 		return 0
@@ -77,13 +84,13 @@ func run(ctx context.Context, args []string, getenv func(string) string, client 
 	if err != nil {
 		return invalid(err.Error())
 	}
-	token := getenv("KLAC_TOKEN")
+	token := zoridEnv(getenv, "TOKEN")
 	if token == "" {
-		return invalid("set KLAC_TOKEN to an actor credential")
+		return invalid("set ZORID_TOKEN to an actor credential")
 	}
-	base, err := url.Parse(getenv("KLAC_API_URL"))
+	base, err := url.Parse(zoridEnv(getenv, "API_URL"))
 	if err != nil || (base.Scheme != "https" && base.Scheme != "http") || base.Host == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" {
-		return invalid("set KLAC_API_URL to an HTTP(S) base URL")
+		return invalid("set ZORID_API_URL to an HTTP(S) base URL")
 	}
 	endpoint := base.JoinPath("v1", "workspaces", cmd.workspace)
 	endpoint = endpoint.JoinPath(cmd.path...)

@@ -85,7 +85,7 @@ func TestWorkspaceSearch(t *testing.T) {
 		json.NewEncoder(w).Encode(map[string]any{"profile": embeddingProfile, "vectors": [][]float32{vector}})
 	}))
 	defer service.Close()
-	t.Setenv("KLAC_EMBEDDING_URL", service.URL)
+	t.Setenv("ZORID_EMBEDDING_URL", service.URL)
 	api := newAPI(db)
 	call := func(method, path, token, key string, status int, target any) {
 		t.Helper()

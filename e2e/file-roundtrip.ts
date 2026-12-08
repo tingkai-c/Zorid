@@ -54,7 +54,7 @@ async function assertBrowserDownload(page: Page, filename: string, bytes: Buffer
 }
 
 async function capture(page: Page, filename: string, preview?: "full-page" | "viewport") {
-  const directory = process.env.KLAC_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SCRATCH_DIR;
+  const directory = process.env.ZORID_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SCRATCH_DIR;
   if (!directory) return;
   await mkdir(directory, { recursive: true });
   // Chrome draws its embedded PDF outside the page DOM. Give the viewer time to paint for capture.
@@ -107,12 +107,12 @@ function interruptUpload(url: URL, headers: Record<string, string>, bytes: Buffe
 }
 
 async function verifyUploadRecovery(filename: string, bytes: Buffer) {
-  const url = new URL(`/v1/workspaces/${encodeURIComponent(workspace)}/files`, process.env.KLAC_API_URL);
+  const url = new URL(`/v1/workspaces/${encodeURIComponent(workspace)}/files`, process.env.ZORID_API_URL);
   const headers = {
-    Authorization: `Bearer ${process.env.KLAC_AGENT_TOKEN}`,
+    Authorization: `Bearer ${process.env.ZORID_AGENT_TOKEN}`,
     "Content-Type": "application/octet-stream",
-    "X-Klac-Filename": encodeURIComponent(filename),
-    "X-Klac-SHA256": digest(bytes),
+    "X-Zorid-Filename": encodeURIComponent(filename),
+    "X-Zorid-SHA256": digest(bytes),
     "Idempotency-Key": crypto.randomUUID(),
   };
   const before = new Set(files().map(file => file.id));
@@ -121,7 +121,7 @@ async function verifyUploadRecovery(filename: string, bytes: Buffer) {
   assert.deepEqual(newFiles(), []);
   const badDigest = await fetch(url, {
     method: "POST",
-    headers: { ...headers, "X-Klac-SHA256": "0".repeat(64) },
+    headers: { ...headers, "X-Zorid-SHA256": "0".repeat(64) },
     body: bytes,
   });
   assert.equal(badDigest.status, 400);
@@ -140,14 +140,14 @@ async function verifyUploadRecovery(filename: string, bytes: Buffer) {
 }
 
 async function verifyWorkspaceIsolation(file: FileObject, latest: FileObject) {
-  const token = process.env.KLAC_OTHER_WORKSPACE_TOKEN;
+  const token = process.env.ZORID_OTHER_WORKSPACE_TOKEN;
   if (!token) {
-    console.log("SKIP: cross-workspace credential check requires KLAC_OTHER_WORKSPACE_TOKEN");
+    console.log("SKIP: cross-workspace credential check requires ZORID_OTHER_WORKSPACE_TOKEN");
     return;
   }
   const base = `/v1/workspaces/${encodeURIComponent(workspace)}/files/${file.id}`;
   for (const path of ["/content", `/versions/${file.currentVersion.id}/content`, `/versions/${latest.currentVersion.id}/content`]) {
-    const response = await fetch(new URL(base + path, process.env.KLAC_API_URL), {
+    const response = await fetch(new URL(base + path, process.env.ZORID_API_URL), {
       headers: { Authorization: `Bearer ${token}` },
     });
     assert.ok([403, 404].includes(response.status), `Unexpected download status ${response.status}`);
@@ -155,8 +155,8 @@ async function verifyWorkspaceIsolation(file: FileObject, latest: FileObject) {
   }
 }
 
-const browser = await chromium.launch({ channel: "chromium", headless: process.env.KLAC_HEADED !== "1" });
-const directory = await mkdtemp(join(tmpdir(), "klac-files-"));
+const browser = await chromium.launch({ channel: "chromium", headless: process.env.ZORID_HEADED !== "1" });
+const directory = await mkdtemp(join(tmpdir(), "zorid-files-"));
 try {
   const suffix = crypto.randomUUID().slice(0, 8);
   const pdfName = `研究原稿 ${suffix}.pdf`;
@@ -182,7 +182,7 @@ try {
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Tab");
   assert.ok(await pdfEntry.evaluate(element => element.matches(":focus-visible")));
-  await capture(page, "klac-files-library-desktop.png");
+  await capture(page, "zorid-files-library-desktop.png");
   await pdfEntry.press("Enter");
   await assertPreview(page, pdfBytes);
   const id = new URL(page.url()).searchParams.get("object");
@@ -197,7 +197,7 @@ try {
   await assertPreview(page, pdfBytes);
   await assertNote(page, file);
   await assertPreview(page, pdfBytes);
-  await capture(page, "klac-files-pdf-desktop.png", "full-page");
+  await capture(page, "zorid-files-pdf-desktop.png", "full-page");
 
   await openLibrary();
   const uploadRoute = `**/v1/workspaces/${encodeURIComponent(workspace)}/files`;
@@ -243,7 +243,7 @@ try {
 
   const mobile = await openObject(browser, latest, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
   await assertPreview(mobile, agentBytes);
-  await capture(mobile, "klac-files-pdf-mobile.png", "viewport");
+  await capture(mobile, "zorid-files-pdf-mobile.png", "viewport");
   await verifyUploadRecovery(`重試 ${suffix}.bin`, binary);
   await verifyWorkspaceIsolation(file, latest);
   console.log(`PASS: file library drop, PDF and notes, binary download, upload recovery and pinned versions · file=${file.id}`);

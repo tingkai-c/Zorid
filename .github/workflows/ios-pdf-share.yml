@@ -36,11 +36,11 @@ jobs:
       - name: Verify the Capacitor app and PDF share bridge
         env:
           DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
-          KLAC_IOS_EVIDENCE_DIR: ${{ runner.temp }}/klac-ios-evidence
+          ZORID_IOS_EVIDENCE_DIR: ${{ runner.temp }}/zorid-ios-evidence
         run: bash e2e/ios/pdf-share.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: failure()
         with:
           name: ios-share-diagnostics
-          path: ${{ runner.temp }}/klac-ios-evidence
+          path: ${{ runner.temp }}/zorid-ios-evidence
           if-no-files-found: ignore

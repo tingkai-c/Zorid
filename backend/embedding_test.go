@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
 )
 
@@ -19,15 +18,15 @@ func TestEmbeddingRejectsDifferentModelProfile(t *testing.T) {
 		})
 	}))
 	defer server.Close()
-	t.Setenv("KLAC_EMBEDDING_URL", server.URL)
+	t.Setenv("ZORID_EMBEDDING_URL", server.URL)
 	if _, err := embedText(context.Background(), "query", []string{"campus heating"}); err == nil {
 		t.Fatal("accepted a vector from a different embedding profile")
 	}
 }
 
 func TestEmbeddingMultilingualModel(t *testing.T) {
-	if os.Getenv("KLAC_TEST_EMBEDDING") == "" {
-		t.Skip("set KLAC_TEST_EMBEDDING=1 with the embedding service running")
+	if zoridEnv("TEST_EMBEDDING") == "" {
+		t.Skip("set ZORID_TEST_EMBEDDING=1 with the embedding service running")
 	}
 	ctx := context.Background()
 	passages, err := embedText(ctx, "passage", []string{

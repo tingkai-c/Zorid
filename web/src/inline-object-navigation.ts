@@ -1,5 +1,5 @@
 import { createContext } from "react";
-import type { WorkspaceObject } from "@klac/core";
+import type { WorkspaceObject } from "@zorid/core";
 
 export type OpenInlineObject = (
   item: WorkspaceObject,

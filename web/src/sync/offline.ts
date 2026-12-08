@@ -1,4 +1,4 @@
-import { ApiError, objectApi, type PropertyDefinition, type Session, type WorkspaceObject } from "@klac/core";
+import { ApiError, objectApi, type PropertyDefinition, type Session, type WorkspaceObject } from "@zorid/core";
 
 const sessionKey = "klac.workspace.session";
 let database: Promise<IDBDatabase> | undefined;

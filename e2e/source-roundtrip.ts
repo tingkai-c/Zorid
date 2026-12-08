@@ -71,7 +71,7 @@ async function assertOriginal(iframe: Locator, bytes: Buffer, expectedPage?: num
 }
 
 async function screenshot(page: Page, file: string, pdfPaint = false) {
-  const directory = process.env.KLAC_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SCRATCH_DIR;
+  const directory = process.env.ZORID_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SCRATCH_DIR;
   if (!directory) return;
   await mkdir(directory, { recursive: true });
   // Wait for the native PDF viewer to draw into the iframe for the screenshot.
@@ -118,9 +118,9 @@ async function verifyCachedSourceRequiresServer(browser: Browser, object: TestOb
 }
 
 async function unauthorized(browser: Browser, sources: URL[], secrets: string[]) {
-  const token = process.env.KLAC_OTHER_WORKSPACE_TOKEN;
+  const token = process.env.ZORID_OTHER_WORKSPACE_TOKEN;
   if (!token) {
-    console.log("SKIP: cross-workspace source check requires KLAC_OTHER_WORKSPACE_TOKEN");
+    console.log("SKIP: cross-workspace source check requires ZORID_OTHER_WORKSPACE_TOKEN");
     return;
   }
   for (const url of sources) {
@@ -134,7 +134,7 @@ async function unauthorized(browser: Browser, sources: URL[], secrets: string[])
         version ? `${base}/files/${objectId}/versions/${version}/content` : `${base}/objects/${objectId}/document`,
       ];
       for (const path of attempts) {
-        const response = await fetch(new URL(path, process.env.KLAC_API_URL), {
+        const response = await fetch(new URL(path, process.env.ZORID_API_URL), {
           headers: { Authorization: `Bearer ${token}` },
         });
         assert.equal(response.status, 403, `Authorization for ${path}`);
@@ -154,8 +154,8 @@ async function unauthorized(browser: Browser, sources: URL[], secrets: string[])
   }
 }
 
-const browser = await chromium.launch({ channel: "chromium", headless: process.env.KLAC_HEADED !== "1" });
-const directory = await mkdtemp(join(tmpdir(), "klac-sources-"));
+const browser = await chromium.launch({ channel: "chromium", headless: process.env.ZORID_HEADED !== "1" });
+const directory = await mkdtemp(join(tmpdir(), "zorid-sources-"));
 const options = { viewport: { width: 1440, height: 940 }, permissions: ["clipboard-read", "clipboard-write"] };
 try {
   const suffix = key().slice(0, 8);
@@ -183,12 +183,12 @@ try {
 
   await button(secondNote, "顯示 PDF 預覽").click();
   await assertOriginal(card(secondNote).locator('iframe[title="來源 PDF 預覽"]'), original);
-  await screenshot(secondNote, "klac-sources-embedded-pdf.png", true);
+  await screenshot(secondNote, "zorid-sources-embedded-pdf.png", true);
   const narrow = await openObject(browser, noteB, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
   await button(narrow, "顯示 PDF 預覽").click();
   await assertOriginal(card(narrow).locator('iframe[title="來源 PDF 預覽"]'), original);
   assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await screenshot(narrow, "klac-sources-embedded-pdf-narrow.png", true);
+  await screenshot(narrow, "zorid-sources-embedded-pdf-narrow.png", true);
   await narrow.close();
   await button(firstNote, "移除來源引用").click();
   await card(firstNote).waitFor({ state: "detached" });
@@ -219,7 +219,7 @@ try {
   await assertOriginal(summaryPage.locator('iframe[title="PDF 預覽"]'), original, 3);
   const copiedPdf = await copy(summaryPage, "複製來源連結");
   assert.equal(copiedPdf.pathname + copiedPdf.search, href(file.id, { version: file.currentVersion.id, page: "3" }));
-  await screenshot(summaryPage, "klac-sources-pinned-pdf-page-3.png", true);
+  await screenshot(summaryPage, "zorid-sources-pinned-pdf-page-3.png", true);
   await summaryPage.getByRole("spinbutton", { name: "PDF 頁碼", exact: true }).fill("2");
   await button(summaryPage, "跳至頁面").click();
   await assertOriginal(summaryPage.locator('iframe[title="PDF 預覽"]'), original, 2);
@@ -255,7 +255,7 @@ try {
   await embed(citation, copiedBlock.pathname + copiedBlock.search);
   await sourceLink(citation).click();
   await citation.locator(`[data-block-id="${id}"][data-source-target]`).waitFor();
-  await screenshot(citation, "klac-sources-nested-block.png");
+  await screenshot(citation, "zorid-sources-nested-block.png");
 
   await text.click();
   await sourcePage.keyboard.press("Shift+Tab");
@@ -291,7 +291,7 @@ try {
   await citation.goBack();
   await sourceLink(citation).click();
   await citation.getByText("找不到來源區塊。區塊可能已刪除。", { exact: true }).waitFor();
-  await screenshot(citation, "klac-sources-missing-block.png");
+  await screenshot(citation, "zorid-sources-missing-block.png");
 
   console.log(`PASS: independent PDF embeds, pinned page 3 after reorder, nested block move/delete and source access · file=${file.id} block=${id}`);
 } finally {

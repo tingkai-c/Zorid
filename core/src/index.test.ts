@@ -88,8 +88,10 @@ test("uploads original bytes and downloads a pinned version with workspace crede
     const headers = new Headers(init?.headers);
     expect(headers.get("Authorization")).toBe("Bearer test-only");
     if (init?.method === "POST") {
-      expect(headers.get("X-Klac-Filename")).toBe(encodeURIComponent(file.name));
-      expect(headers.get("X-Klac-SHA256")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+      expect(headers.get("X-Zorid-Filename")).toBe(encodeURIComponent(file.name));
+      expect(headers.get("X-Klac-Filename")).toBe(headers.get("X-Zorid-Filename"));
+      expect(headers.get("X-Klac-SHA256")).toBe(headers.get("X-Zorid-SHA256"));
+      expect(headers.get("X-Zorid-SHA256")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
       expect(headers.get("Content-Type")).toBe("application/octet-stream");
       expect(headers.get("Idempotency-Key")).toBe("retry");
       expect(await new Response(init.body).text()).toBe("abc");

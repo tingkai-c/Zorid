@@ -1,8 +1,8 @@
 import { ArrowUpRight, PanelRight, Search, Terminal, X, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import type { SearchMatch, SearchResponse, WorkspaceApi, WorkspaceObject } from "@klac/core";
-import { sourceHref, type SourceRef } from "@klac/core/source";
+import type { SearchMatch, SearchResponse, WorkspaceApi, WorkspaceObject } from "@zorid/core";
+import { sourceHref, type SourceRef } from "@zorid/core/source";
 import { ObjectIcon } from "./object-links";
 import { Button } from "./ui/button";
 import "./commands.css";

@@ -51,7 +51,7 @@ async function navigatorOnline(page: Page, online: boolean) {
 
 async function reopenOffline(browser: Browser) {
   const fixture = create("離線重開 · 訪談備忘");
-  const profile = await mkdtemp(join(tmpdir(), "klac-offline-profile-"));
+  const profile = await mkdtemp(join(tmpdir(), "zorid-offline-profile-"));
   let device: BrowserContext | undefined;
   try {
     device = await chromium.launchPersistentContext(profile);

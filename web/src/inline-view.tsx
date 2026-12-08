@@ -2,7 +2,7 @@ import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { $getNodeByKey } from "lexical";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { $isInlineViewNode, InlineViewNode } from "@klac/core/inline-view";
+import { $isInlineViewNode, InlineViewNode } from "@zorid/core/inline-view";
 import {
   objectApi,
   type Session,
@@ -10,7 +10,7 @@ import {
   type WorkspaceObject,
   type SavedView,
   type PropertyDefinition,
-} from "@klac/core";
+} from "@zorid/core";
 import { ArrowUpRight, Plus, RefreshCw, Rows3, Search, SlidersHorizontal, Table2 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Results } from "./results";

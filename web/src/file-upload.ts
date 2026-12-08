@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ApiError, type FileRecord, type WorkspaceApi } from "@klac/core";
+import { ApiError, type FileRecord, type WorkspaceApi } from "@zorid/core";
 
 export const maximumFileSize = 32 * 1024 * 1024;
 export const fileTooLarge = "檔案超過 32 MiB，請選擇較小的檔案。";

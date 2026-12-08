@@ -82,7 +82,7 @@ func (indexer searchIndexer) collectPDF(ctx context.Context, job searchIndexJob)
 	if size > fileUploadLimit {
 		return nil, errors.New("PDF exceeds the extraction size limit")
 	}
-	tmp, err := os.CreateTemp("", "klac-search-pdf-*.pdf")
+	tmp, err := os.CreateTemp("", "zorid-search-pdf-*.pdf")
 	if err != nil {
 		return nil, errors.New("unable to stage PDF")
 	}

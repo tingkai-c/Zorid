@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { WorkspaceApi, WorkspaceObject } from "@klac/core";
+import type { WorkspaceApi, WorkspaceObject } from "@zorid/core";
 import { Upload } from "lucide-react";
 import { fileTooLarge, hasFiles, maximumFileSize, useFileUpload } from "./file-upload";
 import { readSharedPDF, useSharedPDFs } from "./pdf-share";

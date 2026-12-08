@@ -159,12 +159,15 @@ export function objectApi(session: Session, transport: typeof fetch = fetch) {
       const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
       signal?.throwIfAborted();
       const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+      const filename = encodeURIComponent(file.name);
       const path = id ? `/files/${encodeURIComponent(id)}/versions` : "/files";
       const response = await send(path, {
         method: "POST", body: file, signal,
         headers: {
           "Content-Type": file.type || "application/octet-stream",
-          "X-Klac-Filename": encodeURIComponent(file.name),
+          "X-Zorid-Filename": filename,
+          "X-Klac-Filename": filename,
+          "X-Zorid-SHA256": sha256,
           "X-Klac-SHA256": sha256,
           "Idempotency-Key": key,
         },

@@ -29,7 +29,7 @@ final class FixtureViewController: UIViewController {
         guard !started else { return }
         started = true
 
-        guard let url = Bundle.main.url(forResource: "Klac fixture", withExtension: "pdf") else {
+        guard let url = Bundle.main.url(forResource: "Zorid fixture", withExtension: "pdf") else {
             fatalError("Missing PDF fixture")
         }
         let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)

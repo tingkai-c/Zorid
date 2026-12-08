@@ -1,13 +1,13 @@
-# Klac 系統架構
+# Zorid 系統架構
 
 ## 一筆資料從哪裡進來
 
-拖入 PDF 時，Klac 建立 File Object 並保存原檔。使用者立刻能引用它，背景工作完成後可以搜尋到頁面中的文字。若在 PDF 旁寫筆記，正文屬於同一個 Object。Agent 透過與使用者相同的公開介面查詢、引用或編輯這些資料，操作記錄保留實際身分。
+拖入 PDF 時，Zorid 建立 File Object 並保存原檔。使用者立刻能引用它，背景工作完成後可以搜尋到頁面中的文字。若在 PDF 旁寫筆記，正文屬於同一個 Object。Agent 透過與使用者相同的公開介面查詢、引用或編輯這些資料，操作記錄保留實際身分。
 
 ```mermaid
 flowchart TD
   UI["Web / 桌面 / 手機 / iPad · React + Lexical"]
-  A["Agent"] --> CLI["klac CLI"]
+  A["Agent"] --> CLI["zorid CLI"]
   EXT["Automation / miniapp"]
   API["Go · Object、Query、檔案與正文操作 API"]
   SY["Bun · Yjs 更新校驗、快照與 block 操作"]
@@ -34,7 +34,7 @@ Go 驗證所有 client 的 workspace 權限，將正文增量和操作收據寫�
 | 桌面 | Electron 承載共享前端，支援檔案拖放與桌面鍵盤操作。 |
 | 手機 | Capacitor 承載共享前端，提供單欄導覽、分享匯入與離線續寫。 |
 | iPad | 共用 Capacitor 與編輯模型，獨立驗收大螢幕導覽、觸控選取及外接鍵盤；手寫編輯預留給 iPad。 |
-| CLI | Agent 以自己的身分執行 `klac`，透過同一公開 API 查詢與修改知識庫。 |
+| CLI | Agent 以自己的身分執行 `zorid`，透過同一公開 API 查詢與修改知識庫。 |
 
 CLI 提供非互動操作，依憑證與指定 workspace 執行命令。成功時可輸出 JSON 至 stdout，失敗時回傳非零退出碼及 stderr 錯誤資訊。後續依 API 進度提供欄位、Query、檔案和 block 操作。Go API 保留實際 agent 身分並執行授權、衝突檢查與重試去重。
 

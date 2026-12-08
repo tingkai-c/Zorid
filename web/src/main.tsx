@@ -8,8 +8,8 @@ import {
   type PropertyDefinition,
   type Session,
   type WorkspaceObject,
-} from "@klac/core";
-import { parseSource, sourceHref, type SourceRef } from "@klac/core/source";
+} from "@zorid/core";
+import { parseSource, sourceHref, type SourceRef } from "@zorid/core/source";
 import { FieldCatalog } from "./fields";
 import { FileLibrary } from "./files";
 import { useSharedPDFs } from "./pdf-share";
@@ -63,7 +63,7 @@ function Connect({ onConnect, share }: {
   }, []);
   return (
     <section className="sheet">
-      <p className="brand" lang="en">Klac</p>
+      <p className="brand" lang="en">Zorid</p>
       <h1>開啟工作空間</h1>
       <SharedPDFNotice share={share} />
       <form

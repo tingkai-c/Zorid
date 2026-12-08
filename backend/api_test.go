@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -16,9 +15,9 @@ import (
 
 // Run against an isolated schema in a disposable Postgres database.
 func TestWorkspaceObjectLifecycle(t *testing.T) {
-	dsn := os.Getenv("KLAC_TEST_DATABASE_URL")
+	dsn := zoridEnv("TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("set KLAC_TEST_DATABASE_URL to run PostgreSQL integration tests")
+		t.Skip("set ZORID_TEST_DATABASE_URL to run PostgreSQL integration tests")
 	}
 	ctx := context.Background()
 	admin, err := sql.Open("postgres", dsn)
@@ -26,7 +25,7 @@ func TestWorkspaceObjectLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer admin.Close()
-	schema := fmt.Sprintf("klac_test_%d", time.Now().UnixNano())
+	schema := fmt.Sprintf("zorid_test_%d", time.Now().UnixNano())
 	if _, err = admin.Exec("CREATE SCHEMA " + schema); err != nil {
 		t.Fatal(err)
 	}

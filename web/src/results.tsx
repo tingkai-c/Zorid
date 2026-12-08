@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight, RotateCw } from "lucide-react";
 import { Button } from "./ui/button";
 import { useEffect, useState } from "react";
-import type { ObjectPage, PropertyDefinition, Query, WorkspaceApi, WorkspaceObject } from "@klac/core";
+import type { ObjectPage, PropertyDefinition, Query, WorkspaceApi, WorkspaceObject } from "@zorid/core";
 import { createPortal } from "react-dom";
 import { ValueText } from "./value-text";
 import type { OpenInlineObject } from "./inline-object-navigation";

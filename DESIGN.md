@@ -1,6 +1,6 @@
-# Klac 介面設計
+# Zorid 介面設計
 
-Klac 是每天用來讀筆記、整理資料、找回來源的工作空間。使用者指定以 [Impeccable](https://impeccable.style/) 作為設計指南，視覺方向為 Notion 式極簡 SaaS。Web 是共享介面的起點。桌面、手機與 iPad 沿用相同元件語意，各自適應輸入方式和畫面寬度。
+Zorid 是每天用來讀筆記、整理資料、找回來源的工作空間。使用者指定以 [Impeccable](https://impeccable.style/) 作為設計指南，視覺方向為 Notion 式極簡 SaaS。Web 是共享介面的起點。桌面、手機與 iPad 沿用相同元件語意，各自適應輸入方式和畫面寬度。
 
 ## 工作畫面
 
