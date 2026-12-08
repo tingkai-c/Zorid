@@ -1,4 +1,5 @@
 import type { Browser, BrowserContextOptions, Page } from "playwright";
+import { spawnSync } from "node:child_process";
 
 function requireEnv(name: string) {
   const value = process.env[name];
@@ -23,13 +24,13 @@ export interface TestObject {
 }
 
 export function cli<T = TestObject>(...args: string[]): T {
-  const proc = Bun.spawnSync([cliBinary, ...args], {
+  const proc = spawnSync(cliBinary, args, {
     env: { PATH: process.env.PATH, KLAC_API_URL: apiUrl, KLAC_WORKSPACE: workspace, KLAC_TOKEN: agentToken },
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
+    stdio: ["ignore", "pipe", "pipe"],
+    maxBuffer: Number.POSITIVE_INFINITY,
   });
-  if (proc.exitCode !== 0) throw new Error(`CLI exited ${proc.exitCode}: ${proc.stderr.toString().trim()}`);
+  if (proc.error) throw proc.error;
+  if (proc.status !== 0) throw new Error(`CLI exited ${proc.status}: ${proc.stderr.toString().trim()}`);
   return JSON.parse(proc.stdout.toString());
 }
 

@@ -40,6 +40,16 @@ The file and source scenarios require the API to have access to its configured S
 
 The search scenario requires the API, search worker, Poppler and the real multilingual embedding service. Set `KLAC_OTHER_WORKSPACE` and `KLAC_OTHER_WORKSPACE_TOKEN` to include workspace isolation. In an isolated fixture, `KLAC_TEST_PDF_FAILURE_FILE` may point to a sentinel that makes the worker's extractor exit unsuccessfully, and `KLAC_TEST_EMBED_FAILURE_FILE` to a sentinel that makes the local embedding gateway return HTTP 503. The embedding sentinel contains `all` to fail every request or `passage` to fail only passage embeddings while queries stay available. The test toggles these files during the respective checks.
 
+### Desktop PDF drag and drop
+
+Run this scenario on a display, or prefix the command with `xvfb-run -a` on Linux. It uses the Electron dependency from the desktop workspace and Node.js 24 to drive the actual app window. Build the Web renderer with `bun run build:web` first. Start the API with S3-compatible storage and provision a dedicated workspace with writer credentials as above.
+
+```sh
+KLAC_WEB_URL=klac://app/ bun run --cwd e2e test:desktop-files
+```
+
+The scenario sends a PDF on disk through Chromium’s file drag input. It opens the PDF from the file library and from a pinned page-two source reference in another note, verifies the original SHA-256 through the CLI, and checks that dropping while offline followed by retry publishes exactly one file, even when the first successful upload loses its response. Set `KLAC_SCREENSHOT_DIR` to retain screenshots.
+
 ### Clean backup and restore
 
 The restore acceptance run uses Bun, Go, PostgreSQL 16 client and server binaries, SeaweedFS 4.57 (`weed`), Poppler (`pdftotext`), and Playwright Chromium. Run it as an unprivileged user so PostgreSQL can initialize its test clusters. Start the repo's embedding service first. For Compose, set `KLAC_POSTGRES_PASSWORD` as in the [local setup](../README.md#啟動本機開發環境), then run `docker compose up -d --build --wait embedding`. Without Compose, install `backend/embedding/requirements.txt` in a Python virtual environment and run `python backend/embedding/server.py`. The default endpoint is `http://127.0.0.1:8274`.

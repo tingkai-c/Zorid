@@ -16,7 +16,8 @@
     "test:inline-view": "bun run inline-view.ts",
     "test:files": "bun run file-roundtrip.ts",
     "test:sources": "bun run source-roundtrip.ts",
-    "test:search": "bun run search-roundtrip.ts"
+    "test:search": "bun run search-roundtrip.ts",
+    "test:desktop-files": "node desktop-file-drop.ts"
   },
   "devDependencies": {
     "playwright": "1.58.2"
