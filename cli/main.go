@@ -29,6 +29,7 @@ klac view run --id ID [--limit N] [--offset N]
 klac block list --object OBJECT_ID
 klac block get --id OBJECT_ID --block BLOCK_ID
 klac block edit --id OBJECT_ID --block BLOCK_ID --operation replace|append|insertAfter --text TEXT [--expected-text OLD_TEXT] --key KEY
+klac block edit --id OBJECT_ID --operation appendSource --source JSON [--block BLOCK_ID] [--expected-text OLD_TEXT] --key KEY
 klac file list [--limit N] [--offset N]
 klac file get --id FILE_ID
 klac file upload --file PATH --key KEY [--id FILE_ID] [--content-type MIME]

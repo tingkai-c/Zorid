@@ -8,11 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -31,15 +33,25 @@ type documentState struct {
 }
 
 type documentEdit struct {
-	Operation    string  `json:"operation"`
-	Text         *string `json:"text"`
-	ExpectedText *string `json:"expectedText,omitempty"`
+	Operation    string           `json:"operation"`
+	Text         *string          `json:"text,omitempty"`
+	ExpectedText *string          `json:"expectedText,omitempty"`
+	Source       *sourceReference `json:"source,omitempty"`
+}
+
+type sourceReference struct {
+	WorkspaceID string  `json:"workspaceId"`
+	ObjectID    string  `json:"objectId"`
+	VersionID   *string `json:"versionId,omitempty"`
+	Page        *int64  `json:"page,omitempty"`
+	BlockID     *string `json:"blockId,omitempty"`
 }
 
 type documentBlock struct {
-	ID   string `json:"id"`
-	Type string `json:"type"`
-	Text string `json:"text"`
+	ID     string           `json:"id"`
+	Type   string           `json:"type"`
+	Text   string           `json:"text"`
+	Source *sourceReference `json:"source,omitempty"`
 }
 
 type documentResult struct {
@@ -66,11 +78,14 @@ func registerDocumentRoutes(mux *http.ServeMux, db *sql.DB, base string) {
 	registerEndpoint(mux, db, "GET "+path+"/blocks", false, 200, listDocumentBlocks)
 	registerEndpoint(mux, db, "GET "+path+"/blocks/{block}", false, 200, getDocumentBlock)
 	registerEndpoint(mux, db, "POST "+path+"/blocks/{block}", true, 200, editDocumentBlock)
+	registerEndpoint(mux, db, "POST "+path+"/blocks", true, 200, editDocumentBlock)
 }
 
 func loadDocument(r *http.Request, tx *sql.Tx, after int64, lock bool) (documentState, error) {
-	ctx := r.Context()
-	ws, id := r.PathValue("workspace"), r.PathValue("id")
+	return loadObjectDocument(r.Context(), tx, r.PathValue("workspace"), r.PathValue("id"), after, lock)
+}
+
+func loadObjectDocument(ctx context.Context, tx *sql.Tx, ws, id string, after int64, lock bool) (documentState, error) {
 	state := documentState{Updates: []documentUpdate{}}
 	if !uuidPattern.MatchString(id) {
 		return state, fail(404, "not_found", "Object not found")
@@ -245,18 +260,31 @@ func editDocumentBlock(r *http.Request, tx *sql.Tx, _ string, raw json.RawMessag
 	if err := decodeInput(raw, &edit); err != nil {
 		return nil, err
 	}
-	if edit.Text == nil || (edit.Operation != "replace" && edit.Operation != "append" && edit.Operation != "insertAfter") {
-		return nil, fail(400, "invalid_block_edit", "Provide text and a supported block edit")
-	}
-	if edit.Operation == "replace" && edit.ExpectedText == nil {
-		return nil, fail(400, "invalid_block_edit", "Replacing a block requires expectedText")
+	blockID := r.PathValue("block")
+	switch edit.Operation {
+	case "appendSource":
+		if edit.Source == nil || edit.Text != nil || (blockID == "" && edit.ExpectedText != nil) {
+			return nil, fail(400, "invalid_block_edit", "Provide a source for appendSource and an anchor if using expectedText")
+		}
+		if err := validateSourceReference(r.Context(), tx, r.PathValue("workspace"), *edit.Source); err != nil {
+			return nil, err
+		}
+	case "replace", "append", "insertAfter":
+		if blockID == "" || edit.Text == nil || edit.Source != nil {
+			return nil, fail(400, "invalid_block_edit", "Provide a block and text for a text edit")
+		}
+		if edit.Operation == "replace" && edit.ExpectedText == nil {
+			return nil, fail(400, "invalid_block_edit", "Replacing a block requires expectedText")
+		}
+	default:
+		return nil, fail(400, "invalid_block_edit", "Provide a supported block edit")
 	}
 	state, err := loadDocument(r, tx, 0, true)
 	if err != nil {
 		return nil, err
 	}
 	result, err := runDocumentHelper(r.Context(), documentHelperInput{
-		Operation: "edit", BlockID: r.PathValue("block"), Updates: state.helperUpdates(), Edit: &edit,
+		Operation: "edit", BlockID: blockID, Updates: state.helperUpdates(), Edit: &edit,
 	})
 	if err != nil {
 		return nil, err
@@ -265,6 +293,53 @@ func editDocumentBlock(r *http.Request, tx *sql.Tx, _ string, raw json.RawMessag
 		return nil, errors.New("document helper returned no block or update")
 	}
 	return appendDocumentUpdate(r, tx, state, result.Update, nil, result.Block)
+}
+
+func validateSourceReference(ctx context.Context, tx *sql.Tx, ws string, source sourceReference) error {
+	if strings.TrimSpace(source.WorkspaceID) == "" || strings.Contains(source.WorkspaceID, "/") ||
+		!uuidPattern.MatchString(source.ObjectID) ||
+		(source.VersionID != nil && !uuidPattern.MatchString(*source.VersionID)) ||
+		(source.BlockID != nil && (!uuidPattern.MatchString(*source.BlockID) || source.VersionID != nil)) ||
+		(source.Page != nil && (source.VersionID == nil || *source.Page < 1 || *source.Page > 1<<53-1)) {
+		return fail(400, "invalid_source", "Provide valid source IDs and a positive page with a file version")
+	}
+	if source.WorkspaceID != ws {
+		return fail(403, "forbidden", "The source must belong to this workspace")
+	}
+	if source.VersionID != nil {
+		version, err := readFileVersion(ctx, tx, ws, source.ObjectID, *source.VersionID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fileNotFound()
+		}
+		if err != nil {
+			return err
+		}
+		if source.Page != nil {
+			mediaType, _, _ := mime.ParseMediaType(version.ContentType)
+			if mediaType != "application/pdf" {
+				return fail(400, "invalid_source", "Page references require a PDF file version")
+			}
+		}
+		return nil
+	}
+	if source.BlockID != nil {
+		state, err := loadObjectDocument(ctx, tx, ws, source.ObjectID, 0, false)
+		if err != nil {
+			return err
+		}
+		_, err = runDocumentHelper(ctx, documentHelperInput{
+			Operation: "read", Updates: state.helperUpdates(), BlockID: *source.BlockID,
+		})
+		return err
+	}
+	var exists bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT FROM objects WHERE workspace_id=$1 AND id=$2)", ws, source.ObjectID).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		return fail(404, "not_found", "Source object not found")
+	}
+	return nil
 }
 
 type documentHelperInput struct {

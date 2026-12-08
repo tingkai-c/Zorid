@@ -66,6 +66,17 @@ klac block edit --id OBJECT_ID --block BLOCK_ID --operation replace --expected-t
 
 `insertAfter` returns the newly created sibling. `append` adds text to the selected text block. `replace` requires the exact text from your read, including whitespace and newlines. When the API returns `block_conflict`, read the block again and submit the revised operation with a new key.
 
+### Source references
+
+```sh
+klac block edit --id NOTE_ID --operation appendSource --key cite-pdf-page \
+  --source '{"workspaceId":"WORKSPACE_ID","objectId":"FILE_ID","versionId":"VERSION_ID","page":3}'
+```
+
+`appendSource` adds a source block to the end of the note, including in an empty note. Pass `--block` to insert it after an existing block. The destination and source must be in the same workspace. Use `versionId` from `file versions` to pin a file version. Add `page` to identify a page in that version, or use `blockId` instead of version fields to cite a block in the source Object. To cite the entire Object, supply only `workspaceId` and `objectId`.
+
+The edit response returns the newly created source block. `block get` and `block list` return its structured reference in `source`.
+
 ## Files
 
 ```sh

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"os/exec"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -172,6 +173,81 @@ func TestDocumentCheckpointRestoresPendingUpdates(t *testing.T) {
 	if err := db.QueryRow(`SELECT count(*) FROM document_updates
 		WHERE workspace_id='a' AND object_id=$1 AND client_digest IS NULL`, id).Scan(&semanticWrites); err != nil || semanticWrites != 2 {
 		t.Fatalf("expected two semantic writes without client digests, got %d (%v)", semanticWrites, err)
+	}
+}
+
+func TestDocumentSourceWrite(t *testing.T) {
+	db := newTestDatabase(t)
+	ctx := context.Background()
+	agent, err := provision(ctx, db, "a", "agent", "agent", "writer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, err := provision(ctx, db, "a", "user", "user", "writer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var note, file, pdfVersion, opaqueVersion string
+	for kind, id := range map[string]*string{"document": &note, "file": &file} {
+		if err := db.QueryRow(`INSERT INTO objects (workspace_id,title,kind) VALUES ('a','Test',$1) RETURNING id`, kind).Scan(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, content := range []struct {
+		contentType string
+		id          *string
+	}{{"application/pdf", &pdfVersion}, {"application/octet-stream", &opaqueVersion}} {
+		err := db.QueryRow(`
+			INSERT INTO file_versions (workspace_id,object_id,sequence,filename,content_type,size_bytes,sha256,storage_key)
+			VALUES ('a',$1,$2,'test',$3,0,repeat('0',64),'test') RETURNING id
+		`, file, i+1, content.contentType).Scan(content.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	api := newAPI(db)
+	path := "/v1/workspaces/a/objects/" + note + "/document/blocks"
+	call := func(method, path, token, key string, edit *documentEdit, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		raw, err := json.Marshal(edit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(method, path, bytes.NewReader(raw))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Idempotency-Key", key)
+		res := httptest.NewRecorder()
+		api.ServeHTTP(res, req)
+		if res.Code != want {
+			t.Fatalf("wanted %d, got %d: %s", want, res.Code, res.Body)
+		}
+		return res
+	}
+	page := int64(3)
+	ref := sourceReference{WorkspaceID: "a", ObjectID: file, VersionID: &pdfVersion, Page: &page}
+	edit := documentEdit{Operation: "appendSource", Source: &ref}
+	first := call("POST", path, agent.Token, "cite", &edit, 200)
+	retry := call("POST", path, agent.Token, "cite", &edit, 200)
+	var result, repeated documentResult
+	if json.Unmarshal(first.Body.Bytes(), &result) != nil ||
+		json.Unmarshal(retry.Body.Bytes(), &repeated) != nil || !reflect.DeepEqual(result, repeated) ||
+		result.Sequence != 1 || result.Block == nil || result.Block.Source == nil ||
+		result.Block.Source.VersionID == nil || *result.Block.Source.VersionID != pdfVersion ||
+		result.Block.Source.Page == nil || *result.Block.Source.Page != page {
+		t.Fatalf("unexpected source edit result: %s", first.Body)
+	}
+	anchor := path + "/" + result.Block.ID
+	call("POST", anchor, user.Token, "cite", &edit, 200)
+	ref.VersionID = &opaqueVersion
+	call("POST", path, agent.Token, "opaque", &edit, 400)
+	ref.WorkspaceID = "b"
+	call("POST", path, agent.Token, "cross-workspace", &edit, 403)
+	var listed documentBlockList
+	res := call("GET", path, user.Token, "", nil, 200)
+	if err := json.Unmarshal(res.Body.Bytes(), &listed); err != nil || listed.Sequence != 2 ||
+		len(listed.Items) != 2 || listed.Items[0].ID != result.Block.ID ||
+		listed.Items[1].Source == nil {
+		t.Fatalf("unexpected persisted source blocks: %s", res.Body)
 	}
 }
 

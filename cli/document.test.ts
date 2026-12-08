@@ -81,6 +81,21 @@ test("agent discovers persisted blocks in document order with nested depths", ()
   doc.destroy();
 });
 
+test("agent can cite a pinned PDF page in an empty note", () => {
+  const source = {
+    workspaceId: "demo",
+    objectId: "11111111-1111-4111-8111-111111111111",
+    versionId: "22222222-2222-4222-8222-222222222222",
+    page: 3,
+  };
+  const inserted = processDocument({ operation: "edit", updates: [], edit: { operation: "appendSource", source } });
+  expect(inserted.block).toMatchObject({ type: "source", source });
+  if (!inserted.update || !inserted.block) throw new Error("Expected a new source block and Yjs update");
+  const updates = [inserted.update];
+  expect(processDocument({ operation: "read", updates, blockId: inserted.block.id })).toEqual({ block: inserted.block });
+  expect(processDocument({ operation: "list", updates })).toEqual({ items: [{ ...inserted.block, depth: 0 }] });
+});
+
 test("agent update survives the live editor undoing its own change", () => {
   const { doc, updates, editor, binding } = fixture();
   const undo = new Y.UndoManager(binding.root.getSharedType(), { trackedOrigins: new Set([binding]) });

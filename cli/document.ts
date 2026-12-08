@@ -1,4 +1,6 @@
 import { $createBodyParagraph, $ensureBlockId, $getBlockId, $isBlockGroup, $isBodyBlock, bodyNodes } from "@klac/core/body";
+import type { SourceRef } from "@klac/core/source";
+import { $createSourceNode, $isSourceNode } from "@klac/core/source-node";
 import { createHeadlessEditor } from "@lexical/headless";
 import { $createListItemNode, $isListNode, registerList } from "@lexical/list";
 import { createYjsBinding, syncLexicalUpdateToYjs, type Provider } from "@lexical/yjs";
@@ -9,16 +11,16 @@ type BlockEdit = {
   operation: "replace" | "append" | "insertAfter";
   text: string;
   expectedText?: string;
-};
+} | { operation: "appendSource"; source: SourceRef; expectedText?: string };
 
 type Request =
   | { operation: "validate"; update: string }
   | { operation: "merge"; updates: string[] }
   | { operation: "list"; updates: string[] }
   | { operation: "read"; updates: string[]; blockId: string }
-  | { operation: "edit"; updates: string[]; blockId: string; edit: BlockEdit };
+  | { operation: "edit"; updates: string[]; blockId?: string; edit: BlockEdit };
 
-type Block = { id: string; type: string; text: string };
+type Block = { id: string; type: string; text: string; source?: SourceRef };
 type ListedBlock = Block & { depth: number };
 type Result = { block?: Block; items?: ListedBlock[]; update?: string; error?: { code: string; message: string } };
 const textBlockTypes = new Set(["paragraph", "quote", "heading", "code", "listitem"]);
@@ -60,7 +62,8 @@ function $findBlock(id: string): LexicalNode | undefined {
 function $describeBlock(block: LexicalNode): Block {
   const id = $getBlockId(block);
   if (!id) throw new Error("Block is missing its persistent ID");
-  return { id, type: block.getType(), text: block.getTextContent() };
+  const source = $isSourceNode(block) ? block.getSource() : null;
+  return { id, type: block.getType(), text: block.getTextContent(), ...(source && { source }) };
 }
 
 function $appendText(block: ElementNode, text: string) {
@@ -80,7 +83,31 @@ function $appendText(block: ElementNode, text: string) {
   }
 }
 
-function $editBlock(block: LexicalNode, edit: BlockEdit) {
+function $appendSource(block: LexicalNode | undefined, edit: Extract<BlockEdit, { operation: "appendSource" }>) {
+  if (edit.expectedText !== undefined && edit.expectedText !== block?.getTextContent()) {
+    throw new DocumentError("block_conflict", "The block text changed. Read it again before retrying");
+  }
+  const source = $createSourceNode(edit.source);
+  $ensureBlockId(source);
+  if (!block) {
+    $getRoot().append(source);
+    return source;
+  }
+  // Lists contain list items, so place a source after the enclosing list.
+  let anchor = block;
+  let parent = anchor.getParent();
+  while ($isListNode(parent) || parent?.getType() === "listitem") {
+    anchor = parent;
+    parent = anchor.getParent();
+  }
+  if (!$isRootNode(parent) && !$isBlockGroup(parent) && parent?.getType() !== "tablecell") {
+    throw new DocumentError("invalid_block_edit", "This block cannot have a source inserted after it");
+  }
+  anchor.insertAfter(source);
+  return source;
+}
+
+function $editBlock(block: LexicalNode, edit: Exclude<BlockEdit, { operation: "appendSource" }>) {
   if (typeof edit.text !== "string" ||
       (edit.expectedText !== undefined && typeof edit.expectedText !== "string")) {
     throw new DocumentError("invalid_block_edit", "Block edit text must be a string");
@@ -176,7 +203,12 @@ function operateOnBody(doc: Y.Doc, request: Extract<Request, { operation: "list"
   });
   let block: Block | undefined;
   editor.update(() => {
-    const target = $findBlock(request.blockId);
+    const target = request.blockId ? $findBlock(request.blockId) : undefined;
+    if (request.edit.operation === "appendSource") {
+      if (request.blockId && !target) throw new DocumentError("block_not_found", "Block does not exist in this document");
+      block = $describeBlock($appendSource(target, request.edit));
+      return;
+    }
     if (!target) throw new DocumentError("block_not_found", "Block does not exist in this document");
     block = $describeBlock($editBlock(target, request.edit));
   }, { discrete: true });

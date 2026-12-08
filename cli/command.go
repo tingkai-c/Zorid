@@ -48,7 +48,7 @@ var commands = map[string]commandSpec{
 	"view run":        {"POST", "views/{id}/run", "items", []string{"id"}, []string{"limit", "offset"}},
 	"block list":      {"GET", "objects/{object}/document/blocks", "items", []string{"object"}, nil},
 	"block get":       {"GET", "objects/{id}/document/blocks/{block}", "block", []string{"id", "block"}, nil},
-	"block edit":      {"POST", "objects/{id}/document/blocks/{block}", "block", []string{"id", "block", "operation", "text", "key"}, []string{"expected-text"}},
+	"block edit":      {"POST", "objects/{id}/document/blocks/{block}", "block", []string{"id", "operation", "key"}, []string{"block", "text", "expected-text", "source"}},
 	"file list":       {"POST", "query", "items", nil, []string{"limit", "offset"}},
 	"file get":        {"GET", "files/{id}", "id", []string{"id"}, nil},
 	"file upload":     {"POST", "files", "id", []string{"file", "key"}, []string{"id", "content-type"}},
@@ -64,12 +64,12 @@ func payloadValue(name, value string) (string, any, error) {
 		return "expectedText", value, nil
 	case "operation":
 		switch value {
-		case "replace", "append", "insertAfter":
+		case "replace", "append", "insertAfter", "appendSource":
 			return name, value, nil
 		default:
-			return "", nil, errors.New("--operation expects replace, append or insertAfter")
+			return "", nil, errors.New("--operation expects replace, append, insertAfter or appendSource")
 		}
-	case "json", "query", "properties":
+	case "json", "query", "properties", "source":
 		raw := strings.TrimSpace(value)
 		if !strings.HasPrefix(raw, "{") || !json.Valid([]byte(raw)) {
 			return "", nil, fmt.Errorf("--%s expects a JSON object", name)
@@ -140,6 +140,16 @@ func parseCommand(args []string, defaultWorkspace string) (command, bool, error)
 		}
 	}
 	switch op {
+	case "block edit":
+		if _, anchored := supplied["block"]; !anchored {
+			if supplied["operation"] != "appendSource" {
+				return cmd, false, errors.New("provide --block for a text edit")
+			}
+			if _, guarded := supplied["expected-text"]; guarded {
+				return cmd, false, errors.New("provide --block when using --expected-text")
+			}
+			cmd.path = cmd.path[:len(cmd.path)-1]
+		}
 	case "file upload":
 		if _, ok := supplied["id"]; ok {
 			cmd.path = []string{"files", "{id}", "versions"}
@@ -208,6 +218,15 @@ func parseCommand(args []string, defaultWorkspace string) (command, bool, error)
 	}
 	if cmd.data["operation"] == "replace" && cmd.data["expectedText"] == nil {
 		return cmd, false, errors.New("provide --expected-text for a replace operation")
+	}
+	if op == "block edit" {
+		if cmd.data["operation"] == "appendSource" {
+			if cmd.data["source"] == nil || cmd.data["text"] != nil {
+				return cmd, false, errors.New("provide --source for appendSource without --text")
+			}
+		} else if cmd.data["text"] == nil || cmd.data["source"] != nil {
+			return cmd, false, errors.New("provide --text for a text edit without --source")
+		}
 	}
 	return cmd, false, nil
 }
