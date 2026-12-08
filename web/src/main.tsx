@@ -9,6 +9,7 @@ import {
   type Session,
   type WorkspaceObject,
 } from "@klac/core";
+import { parseSource, type SourceRef } from "@klac/core/source";
 import { FieldCatalog } from "./fields";
 import { FileLibrary } from "./files";
 import { Results } from "./results";
@@ -27,12 +28,15 @@ import "./style.css";
 import "./shell.css";
 
 const query = () => new URLSearchParams(window.location.search);
+const sourceParams = ["source", "version", "page", "block"];
+const isSourceLocation = (params: URLSearchParams) => sourceParams.some(key => params.has(key));
 
 function setLocation(workspaceId: string, objectId?: string, mode: Mode = "browse", push = false) {
   const url = new URL(window.location.href);
   url.searchParams.set("workspace", workspaceId);
   if (objectId) url.searchParams.set("object", objectId);
   else url.searchParams.delete("object");
+  for (const key of sourceParams) url.searchParams.delete(key);
   if (!objectId && mode !== "browse") url.searchParams.set("section", mode);
   else url.searchParams.delete("section");
   if (url.href === window.location.href) return;
@@ -43,6 +47,14 @@ function setLocation(workspaceId: string, objectId?: string, mode: Mode = "brows
 function Connect({ onConnect }: { onConnect: (session: Session) => void }) {
   const [workspaceId, setWorkspace] = useState(query().get("workspace") ?? "");
   const [token, setToken] = useState("");
+  useEffect(() => {
+    function reset() {
+      setWorkspace(query().get("workspace") ?? "");
+      setToken("");
+    }
+    window.addEventListener("popstate", reset);
+    return () => window.removeEventListener("popstate", reset);
+  }, []);
   return (
     <section className="sheet">
       <p className="brand" lang="en">Klac</p>
@@ -140,6 +152,8 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
 
   const [mode, setMode] = useState<Mode>(readMode);
   const [item, setItem] = useState<WorkspaceObject>();
+  const [source, setSource] = useState<SourceRef>();
+  const [sourceEntry, setSourceEntry] = useState(() => isSourceLocation(query()));
   const [lookup, setLookup] = useState(query().get("object") ?? "");
   const [newTitle, setNewTitle] = useState("");
   const [busy, setBusy] = useState(Boolean(query().get("object")));
@@ -171,12 +185,14 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
     ].slice(0, 12));
   }, []);
 
-  const showObject = useCallback((result: WorkspaceObject, push = true) => {
+  const showObject = useCallback((result: WorkspaceObject, push = true, target?: SourceRef) => {
     setItem(result);
+    setSource(target);
+    setSourceEntry(Boolean(target));
     setMode("open");
     setLookup(result.id);
     recordRecent(result);
-    setLocation(session.workspaceId, result.id, "open", push);
+    if (!target) setLocation(session.workspaceId, result.id, "open", push);
   }, [recordRecent, session.workspaceId]);
 
   function showError(reason: unknown) {
@@ -195,6 +211,8 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
     if (closeDrawer) setNavigationKey(current => current + 1);
     setMode(next);
     setItem(undefined);
+    setSource(undefined);
+    setSourceEntry(false);
     setLookup("");
     setNewTitle("");
     setMessage("");
@@ -205,27 +223,48 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
 
   useEffect(() => {
     function restore(closeDrawer: boolean) {
-      if (query().get("workspace") !== session.workspaceId) return;
+      const params = query();
+      const targetsSource = isSourceLocation(params);
+      const workspace = params.get("workspace");
+      if (workspace !== session.workspaceId && (workspace !== null || !targetsSource)) return;
       clearPage(readMode(), closeDrawer);
-      const id = query().get("object");
+      setSourceEntry(targetsSource);
+      const id = params.get("object");
+      const target = targetsSource ? parseSource(window.location.href) : undefined;
+      if (targetsSource && !target) {
+        setError("來源連結格式不正確。");
+        return;
+      }
       if (!id) return;
       setLookup(id);
       setBusy(true);
       const controller = new AbortController();
       routeLoad.current = controller;
-      void cachedObject(session, id, controller.signal)
+      const signal = controller.signal;
+      void (target ? api.get(id, AbortSignal.any([signal, AbortSignal.timeout(5_000)]))
+        : cachedObject(session, id, signal))
         .then(result => {
-          if (!controller.signal.aborted) showObject(result, false);
+          if (signal.aborted) return;
+          if (result.workspaceId !== session.workspaceId || (target?.versionId && result.kind !== "file")) {
+            setError("找不到來源。");
+            return;
+          }
+          showObject(result, false, target ?? undefined);
         })
         .catch(reason => {
-          if (!controller.signal.aborted) showError(reason);
+          if (signal.aborted) return;
+          if (target && accessDenied(reason)) {
+            setRecent(current => current.filter(entry => entry.id !== id));
+            setObjects(current => current?.filter(entry => entry.id !== id));
+            setError("無法開啟來源。請確認你有此工作空間及來源的存取權限。");
+          } else showError(reason);
         })
         .finally(() => {
           if (!controller.signal.aborted) setBusy(false);
         });
     }
     const onPopState = () => restore(true);
-    if (query().get("object")) restore(false);
+    if (query().get("object") || isSourceLocation(query())) restore(false);
     window.addEventListener("popstate", onPopState);
     return () => {
       routeLoad.current?.abort();
@@ -233,7 +272,7 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
       navigation.current++;
       window.removeEventListener("popstate", onPopState);
     };
-  }, [session, showObject]);
+  }, [api, session, showObject]);
 
   function changeMode(next: Mode) {
     void refreshFields().catch(reason => setFieldError(reason.message));
@@ -283,7 +322,7 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
   }
 
   function openResult(result: WorkspaceObject) {
-    if (item?.id === result.id) {
+    if (item?.id === result.id && !source) {
       closePeek(false);
       setNavigationKey(current => current + 1);
       return;
@@ -349,10 +388,11 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
   };
 
   const destinationIds = Object.keys(destinations) as Mode[];
+  const hideCachedNavigation = sourceEntry && !source;
   return (
     <WorkspaceShell workspaceId={session.workspaceId} leave={leave} navigationKey={navigationKey}
       sidebar={<>
-        <CommandMenu api={api} recent={recent} openObject={openResult} disabled={peek?.open}
+        <CommandMenu api={api} recent={hideCachedNavigation ? [] : recent} openObject={openResult} disabled={peek?.open}
           commands={destinationIds.map(id => ({ id, ...destinations[id], run: () => changeMode(id) }))} />
         <nav className="sidebar-group" aria-label="工作空間">
           <a href={`?${new URLSearchParams({ workspace: session.workspaceId, section: "files" })}`}
@@ -365,20 +405,22 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
             <Files size={18} aria-hidden="true" />檔案庫
           </a>
         </nav>
-        <ObjectLinks label="最近開啟" items={recent} selected={item?.id} open={openResult} />
-        <ObjectLinks label="物件" items={objects} selected={item?.id} open={openResult} reorderKey={session.workspaceId} />
+        {!hideCachedNavigation && <>
+          <ObjectLinks label="最近開啟" items={recent} selected={item?.id} open={openResult} />
+          <ObjectLinks label="物件" items={objects} selected={item?.id} open={openResult} reorderKey={session.workspaceId} />
+        </>}
       </>}>
       <OpenInlineObjectContext value={openPeek}>
         {item ? (
-          <ObjectPage key={item.id} workspace={workspace} item={item} update={updateItem}
+          <ObjectPage key={item.id} workspace={workspace} item={item} update={updateItem} source={source}
             titleSaved={titleSaved} heading={heading} notice={message} loadError={error} />
         ) : (
           <article className="sheet">
             <div className="page-heading">
-              <h1 tabIndex={-1} ref={heading}>{destinations[mode].label}</h1>
+              <h1 tabIndex={-1} ref={heading}>{sourceEntry ? "開啟來源" : destinations[mode].label}</h1>
             </div>
             {error && <p className="error title-error" role="alert">{error}</p>}
-            {fieldError && ["fields", "query"].includes(mode) && (
+            {!sourceEntry && fieldError && ["fields", "query"].includes(mode) && (
               <p className="error" role="alert">
                 {fieldError}{" "}
                 <Button onClick={() => void refreshFields().catch(reason => setFieldError(reason.message))}>
@@ -386,14 +428,15 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
                 </Button>
               </p>
             )}
-            {mode === "browse" && (
+            {sourceEntry && busy && <p role="status">載入來源中…</p>}
+            {!sourceEntry && mode === "browse" && (
               <Results api={api} criteria={{}} fields={fields} open={openResult} name="物件列表" />
             )}
-            {mode === "files" && <FileLibrary api={api} open={openResult}
+            {!sourceEntry && mode === "files" && <FileLibrary api={api} open={openResult}
               published={() => setListingVersion(current => current + 1)} />}
-            {mode === "fields" && <FieldCatalog api={api} fields={fields} refresh={refreshFields} />}
-            {mode === "query" && <QueryEditor api={api} fields={fields} open={openResult} />}
-            {["open", "create", "collection"].includes(mode) && (
+            {!sourceEntry && mode === "fields" && <FieldCatalog api={api} fields={fields} refresh={refreshFields} />}
+            {!sourceEntry && mode === "query" && <QueryEditor api={api} fields={fields} open={openResult} />}
+            {!sourceEntry && ["open", "create", "collection"].includes(mode) && (
               <form className="object-form" onSubmit={event => { event.preventDefault(); void submit(); }}>
                 {mode === "open" ? (
                   <label>Object ID
@@ -430,7 +473,11 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
 }
 
 function App() {
-  const [session, setSession] = useState<Session | undefined>(restoreSession);
+  const [session, setSession] = useState<Session | undefined>(() => {
+    const saved = restoreSession();
+    const workspace = query().get("workspace");
+    return !workspace || saved?.workspaceId === workspace ? saved : undefined;
+  });
   function leave() {
     forgetSession();
     if (session) {
@@ -451,6 +498,10 @@ function App() {
         <Workspace key={session.workspaceId} session={session} leave={leave} />
       ) : (
         <Connect onConnect={next => {
+          const saved = restoreSession();
+          if (saved?.workspaceId !== next.workspaceId || saved.token !== next.token) {
+            try { sessionStorage.removeItem("klac.recent." + next.workspaceId); } catch { /* Optional browser storage. */ }
+          }
           if (query().get("workspace") !== next.workspaceId) setLocation(next.workspaceId);
           rememberSession(next);
           setSession(next);

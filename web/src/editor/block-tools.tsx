@@ -26,6 +26,7 @@ import {
   $renewBlockId,
   bodyNodes,
 } from "@klac/core/body";
+import { sourceHref } from "@klac/core/source";
 import {
   $addUpdateTag,
   $createNodeSelection,
@@ -56,7 +57,7 @@ import {
 } from "lexical";
 import {
   ArrowDown, ArrowUp, ClipboardPaste, Copy, Fingerprint,
-  Redo2, Undo2, type LucideIcon,
+  Link2, Redo2, Undo2, type LucideIcon,
 } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Button } from "../ui/button";
@@ -211,13 +212,14 @@ export function BodySyncIndicator({ status, retry, inline = false, visuallyHidde
 type BlockTools = ReturnType<typeof useBlockTools> & { status: DocumentSyncStatus; retry: () => void };
 const BlockToolsContext = createContext<BlockTools | null>(null);
 
-function useBlockTools() {
+function useBlockTools(workspaceId: string, objectId: string) {
   const [editor] = useLexicalComposerContext();
   const [activeBlock, setActiveBlock] = useState<NodeKey | null>(null);
   const [hasTableCell, setHasTableCell] = useState(false);
   const hasCopy = useSyncExternalStore(subscribeClipboard, hasCopiedBlock, hasCopiedBlock);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
+  const [clipboardNotice, setClipboardNotice] = useState("");
   const lastNode = useRef<NodeKey | null>(null);
 
   useEffect(() => {
@@ -441,6 +443,28 @@ function useBlockTools() {
     if (id) void navigator.clipboard?.writeText(id).catch(() => undefined);
   }
 
+  async function copyLink(target: NodeKey, pointer?: NodeKey) {
+    const id = editor.read(() => {
+      const block = $getNodeByKey(target);
+      if (!block) return null;
+      const last = lastNode.current;
+      const candidate = (pointer ? $getNodeByKey(pointer) : null) ??
+        $activeNode() ?? (last ? $getNodeByKey(last) : null);
+      let node = $gutterBlock(candidate)?.getKey() === target ? candidate : block;
+      while (node) {
+        const id = $getBlockId(node);
+        if (id) return id;
+        if (node.is(block)) break;
+        node = node.getParent();
+      }
+      return null;
+    });
+    if (!id) return;
+    const href = new URL(sourceHref({ workspaceId, objectId, blockId: id }), location.origin).href;
+    const copied = await copyToClipboard(editor, null, { "text/plain": href }).catch(() => false);
+    setClipboardNotice(copied ? "已複製區塊連結。" : "無法複製區塊連結。請重試。");
+  }
+
   function paste(target: NodeKey, focusPasted = false) {
     withAnchor(block => {
       if (!copiedBlock) return;
@@ -473,18 +497,21 @@ function useBlockTools() {
   }
 
   return {
-    activeBlock, hasTableCell, hasCopy, canUndo, canRedo, move, moveBlocks, insert, duplicate, remove, copy, copyId, paste, indent, inTable,
+    activeBlock, hasTableCell, hasCopy, canUndo, canRedo, move, moveBlocks, insert, duplicate, remove,
+    copy, copyId, copyLink, clipboardNotice, paste, indent, inTable,
     undo: () => editor.dispatchCommand(UNDO_COMMAND, undefined),
     redo: () => editor.dispatchCommand(REDO_COMMAND, undefined),
   };
 }
 
-export function BodyBlockToolsProvider({ status, retry, children }: {
+export function BodyBlockToolsProvider({ status, retry, workspaceId, objectId, children }: {
   status: DocumentSyncStatus;
   retry: () => void;
+  workspaceId: string;
+  objectId: string;
   children: ReactNode;
 }) {
-  const controls = useBlockTools();
+  const controls = useBlockTools(workspaceId, objectId);
   return <BlockToolsContext.Provider value={{ ...controls, status, retry }}>{children}</BlockToolsContext.Provider>;
 }
 
@@ -508,6 +535,7 @@ function BlockActions({ controls, target }: { controls: BlockTools; target: Node
       <BlockAction label="下移區塊" icon={ArrowDown} onClick={() => controls.move(1, target)} />
       <BlockAction label="複製區塊" icon={Copy} onClick={() => controls.copy(target)} />
       <BlockAction label="複製區塊 ID" icon={Fingerprint} onClick={() => controls.copyId(target)} />
+      <BlockAction label="複製區塊連結" icon={Link2} onClick={() => void controls.copyLink(target)} />
       <BlockAction label="貼上區塊" icon={ClipboardPaste} disabled={!controls.hasCopy} onClick={() => controls.paste(target)} />
       <BlockAction label="復原" icon={Undo2} disabled={!controls.canUndo} onClick={controls.undo} />
       <BlockAction label="重做" icon={Redo2} disabled={!controls.canRedo} onClick={controls.redo} />
@@ -531,8 +559,11 @@ export function useBodyBlockTools() {
 }
 
 export function BodyEditorStatus() {
-  const { status, retry } = useBodyBlockTools();
-  return <BodySyncIndicator status={status} retry={retry} visuallyHidden={status.state !== "error"} />;
+  const { status, retry, clipboardNotice } = useBodyBlockTools();
+  return <>
+    <BodySyncIndicator status={status} retry={retry} visuallyHidden={status.state !== "error"} />
+    <span className="visually-hidden" role="status">{clipboardNotice}</span>
+  </>;
 }
 
 export const tableActions = [

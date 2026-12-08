@@ -111,6 +111,12 @@
 }
 .body-content .body-table-header { background: var(--panel); font-weight: 650; }
 .body-content .body-table-selected { background: var(--selection-fill); }
+
+.body-content [data-source-target] {
+  background-color: var(--selection-fill);
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
 .body-placeholder {
   position: absolute;
   top: 3px;

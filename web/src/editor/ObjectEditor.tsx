@@ -18,6 +18,7 @@ import { BlockSelectionProvider } from "./block-selection";
 import { BodyBlockGutter } from "./block-gutter";
 import { BodyCollaboration } from "./collaboration";
 import { BodySlashMenu } from "./slash-menu";
+import { SourceReferenceDecorators } from "./source-reference";
 import "./body.css";
 
 const editorConfig = {
@@ -46,11 +47,18 @@ const editorConfig = {
   },
 };
 
-export function ObjectEditor({ session, objectId }: { session: Session; objectId: string }) {
-  return <BodyDocument key={objectId} session={session} objectId={objectId} />;
+interface ObjectEditorProps {
+  session: Session;
+  objectId: string;
+  sourceBlockId?: string;
+  requireOnline?: boolean;
 }
 
-function BodyDocument({ session, objectId }: { session: Session; objectId: string }) {
+export function ObjectEditor(props: ObjectEditorProps) {
+  return <BodyDocument key={JSON.stringify([props.objectId, props.requireOnline])} {...props} />;
+}
+
+function BodyDocument({ session, objectId, sourceBlockId, requireOnline }: ObjectEditorProps) {
   const [sync, setSync] = useState<DocumentSyncSession>();
   const [error, setError] = useState<string>();
   const [retry, setRetry] = useState(0);
@@ -60,7 +68,7 @@ function BodyDocument({ session, objectId }: { session: Session; objectId: strin
     const controller = new AbortController();
     setError(undefined);
     setSync(undefined);
-    openDocumentSync({ session: { workspaceId, token }, objectId, signal: controller.signal }).then(
+    openDocumentSync({ session: { workspaceId, token }, objectId, signal: controller.signal, requireOnline }).then(
       next => {
         if (controller.signal.aborted) next.close();
         else setSync(next);
@@ -72,7 +80,7 @@ function BodyDocument({ session, objectId }: { session: Session; objectId: strin
       },
     );
     return () => controller.abort();
-  }, [workspaceId, token, objectId, retry]);
+  }, [workspaceId, token, objectId, requireOnline, retry]);
 
   if (error) {
     return <section className="object-body" aria-label="正文">
@@ -85,22 +93,48 @@ function BodyDocument({ session, objectId }: { session: Session; objectId: strin
       <p data-body-sync="syncing" role="status">載入正文…</p>
     </section>;
   }
-  return <ConnectedEditor sync={sync} session={session} objectId={objectId} />;
+  return <ConnectedEditor sync={sync} session={session} objectId={objectId} sourceBlockId={sourceBlockId} />;
 }
 
-function ConnectedEditor({ sync, session, objectId }: {
-  sync: DocumentSyncSession;
-  session: Session;
-  objectId: string;
-}) {
+function BlockSourceTarget({ body, blockId }: { body: HTMLElement; blockId: string }) {
+  const [missing, setMissing] = useState(false);
+
+  useEffect(() => {
+    let target: HTMLElement | null = null;
+    function locate() {
+      const next = body.querySelector<HTMLElement>(`.body-content [data-block-id="${CSS.escape(blockId)}"]`);
+      if (next !== target) {
+        target?.removeAttribute("data-source-target");
+        target = next;
+        target?.setAttribute("data-source-target", "");
+        target?.scrollIntoView({ block: "center", behavior: "instant" });
+      }
+      setMissing(!target);
+    }
+    const observer = new MutationObserver(locate);
+    observer.observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-block-id"] });
+    const frame = requestAnimationFrame(locate);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      target?.removeAttribute("data-source-target");
+    };
+  }, [body, blockId]);
+
+  return missing && <p className="error" role="status">找不到來源區塊。區塊可能已刪除。</p>;
+}
+
+function ConnectedEditor({ sync, session, objectId, sourceBlockId }: ObjectEditorProps & { sync: DocumentSyncSession }) {
   const [body, setBody] = useState<HTMLElement | null>(null);
   const status = useSyncExternalStore(sync.subscribe, sync.getStatus);
   const denied = status.error instanceof ApiError && [401, 403, 404].includes(status.error.status);
   return (
     <section className="object-body" aria-label="正文" ref={setBody} tabIndex={-1}>
       {denied ? <BodySyncIndicator status={status} /> : <LexicalComposer initialConfig={editorConfig}>
+        {body && sourceBlockId && <BlockSourceTarget body={body} blockId={sourceBlockId} />}
         <BlockSelectionProvider host={body}>
-          <BodyBlockToolsProvider status={status} retry={sync.retry}>
+          <BodyBlockToolsProvider status={status} retry={sync.retry}
+            workspaceId={session.workspaceId} objectId={objectId}>
             <RichTextPlugin
               contentEditable={<ContentEditable className="body-content" aria-label="正文" role="textbox" spellCheck={false} />}
               placeholder={<div className="body-placeholder">撰寫正文，輸入 / 插入區塊</div>}
@@ -114,6 +148,7 @@ function ConnectedEditor({ sync, session, objectId }: {
             <BodyEditorStatus />
             {body && <BodySlashMenu parent={body} />}
             <InlineViewDecorators session={session} />
+            <SourceReferenceDecorators session={session} />
           </BodyBlockToolsProvider>
         </BlockSelectionProvider>
       </LexicalComposer>}

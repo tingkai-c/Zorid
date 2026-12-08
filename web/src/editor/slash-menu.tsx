@@ -2,6 +2,7 @@ import { $createCodeNode } from "@lexical/code";
 import { $createHorizontalRuleNode } from "@lexical/extension";
 import { $createListItemNode, $createListNode } from "@lexical/list";
 import { $createInlineViewNode } from "@klac/core/inline-view";
+import { $createSourceNode } from "@klac/core/source-node";
 import { $createHeadingNode, $createQuoteNode } from "@lexical/rich-text";
 import { $createTableNodeWithDimensions, $isTableCellNode, $isTableNode } from "@lexical/table";
 import {
@@ -21,7 +22,7 @@ import {
 } from "lexical";
 import {
   CodeXml, Heading1, Heading2, Heading3, LayoutList, List, ListChecks, ListOrdered,
-  Minus, Pilcrow, Quote, Table2, type LucideIcon,
+  Link2, Minus, Pilcrow, Quote, Table2, type LucideIcon,
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useState } from "react";
@@ -55,6 +56,7 @@ export const bodyBlockOptions = [
   new BlockOption("分隔線", Minus, "hr rule divider", $createHorizontalRuleNode),
   new BlockOption("表格", Table2, "table grid", () => $createTableNodeWithDimensions(2, 2, { rows: true, columns: false }), true),
   new BlockOption("內嵌檢視", LayoutList, "view database inline", $createInlineViewNode, true),
+  new BlockOption("來源引用", Link2, "source reference link file PDF embed 檔案 嵌入", () => $createSourceNode(null), true),
 ];
 
 export function matchesBlockOption(option: { label: string; keywords: string }, query: string) {

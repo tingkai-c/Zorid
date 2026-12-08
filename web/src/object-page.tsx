@@ -1,5 +1,6 @@
 import { useRef, useState, type RefObject } from "react";
 import { ApiError, operationKey, type PropertyDefinition, type Session, type WorkspaceApi, type WorkspaceObject } from "@klac/core";
+import type { SourceRef } from "@klac/core/source";
 import { Collection } from "./collection";
 import { ObjectEditor } from "./editor/ObjectEditor";
 import { ObjectFields, ObjectInfo } from "./fields";
@@ -23,7 +24,7 @@ function objectPageClass(item: WorkspaceObject) {
 }
 
 export function ObjectPage({
-  workspace, item, update, titleSaved, heading, notice, loadError,
+  workspace, item, update, titleSaved, heading, notice, loadError, source,
 }: {
   workspace: ObjectPageWorkspace;
   item: WorkspaceObject;
@@ -32,6 +33,7 @@ export function ObjectPage({
   heading?: RefObject<HTMLHeadingElement | null>;
   notice?: string;
   loadError?: string;
+  source?: SourceRef;
 }) {
   const { api, session, fields, fieldError, refreshFields, retryFields, open } = workspace;
   const [draft, setDraft] = useState<string>();
@@ -143,10 +145,10 @@ export function ObjectPage({
         <ViewPanel api={api} fields={fields} open={open} item={item} update={update} />
       ) : null}
       {item.kind === "file" && <>
-        <FileOriginal api={api} item={item} update={update} />
+        <FileOriginal api={api} item={item} update={update} source={source} />
         <h2 className="file-notes">檔案筆記</h2>
       </>}
-      <ObjectEditor session={session} objectId={item.id} />
+      <ObjectEditor session={session} objectId={item.id} sourceBlockId={source?.blockId} requireOnline={Boolean(source)} />
     </article>
   );
 }

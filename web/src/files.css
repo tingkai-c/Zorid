@@ -19,6 +19,20 @@
   gap: 8px 16px;
 }
 
+.file-content-actions p { overflow-wrap: anywhere; }
+.file-actions, .file-page-control {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.file-page-control label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.file-page-control input { width: 5rem; }
+
 .file-library { margin-top: 24px; }
 .file-library-list { list-style: none; padding: 0; margin: 0; }
 .file-library-list li {

@@ -4,7 +4,7 @@ import {
 } from "lexical";
 import {
   ArrowDown, ArrowUp, ClipboardPaste, Copy, Files, Fingerprint, GripVertical,
-  IndentDecrease, IndentIncrease, Plus, Redo2, Search, SquareCheck, Table2, Trash2, Undo2,
+  IndentDecrease, IndentIncrease, Link2, Plus, Redo2, Search, SquareCheck, Table2, Trash2, Undo2,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -51,6 +51,7 @@ export function BodyBlockGutter() {
   const selection = useBlockSelection();
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const [hovered, setHovered] = useState<NodeKey | null>(null);
+  const pointerSource = useRef<NodeKey | undefined>(undefined);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [position, setPosition] = useState<Position | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
@@ -79,7 +80,11 @@ export function BodyBlockGutter() {
     function track(event: globalThis.PointerEvent) {
       if (drag.current || menu || !(event.target instanceof HTMLElement)) return;
       const node = event.target;
-      const block = editor.read("latest", () => $gutterBlock($getNearestNodeFromDOMNode(node))?.getKey());
+      const block = editor.read("latest", () => {
+        const nearest = $getNearestNodeFromDOMNode(node);
+        pointerSource.current = nearest?.getKey();
+        return $gutterBlock(nearest)?.getKey();
+      });
       if (block) setHovered(block);
     }
 
@@ -351,6 +356,9 @@ export function BodyBlockGutter() {
     action("製作區塊副本", "duplicate", Files, () => tools.duplicate(key)),
     action("複製區塊", "copy", Copy, () => tools.copy(key)),
     action("複製區塊 ID", "copy block id", Fingerprint, () => tools.copyId(key)),
+    action("複製區塊連結", "copy block link source 來源", Link2, () => {
+      void tools.copyLink(key, menu?.returnTo === "gutter" ? pointerSource.current : undefined);
+    }),
     action("貼上區塊", "paste", ClipboardPaste, () => tools.paste(key, true), !tools.hasCopy),
     action("上移區塊", "move up", ArrowUp, () => moveFromGrip(-1, key)),
     action("下移區塊", "move down", ArrowDown, () => moveFromGrip(1, key)),

@@ -1,0 +1,54 @@
+.source-reference {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+.source-reference-details {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+  flex: 1;
+  gap: 6px;
+}
+.source-heading {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+  font-weight: 550;
+}
+.source-heading svg {
+  flex-shrink: 0;
+  vertical-align: middle;
+  color: var(--muted);
+}
+.source-picker,
+.source-file-picker {
+  display: grid;
+  width: 100%;
+  gap: 10px;
+}
+.source-picker form { gap: 8px; }
+.source-file-picker ul {
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.source-file-picker .ui-button {
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+}
+.source-pdf {
+  display: block;
+  width: 100%;
+  height: clamp(18rem, 58dvh, 34rem);
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  background: var(--panel);
+}

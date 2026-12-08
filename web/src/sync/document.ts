@@ -33,6 +33,7 @@ interface Options {
   objectId: string;
   doc?: Y.Doc;
   signal?: AbortSignal;
+  requireOnline?: boolean;
 }
 
 const remote = Symbol("remote document update");
@@ -54,7 +55,7 @@ function merge(baseline: Uint8Array | undefined, updates: Uint8Array[]) {
   return Y.mergeUpdates(baseline ? [baseline, ...updates] : updates);
 }
 
-export async function openDocumentSync({ session, objectId, doc: suppliedDoc, signal }: Options): Promise<DocumentSyncSession> {
+export async function openDocumentSync({ session, objectId, doc: suppliedDoc, signal, requireOnline }: Options): Promise<DocumentSyncSession> {
   const key = await cacheKey(session, objectId);
   const path = `/v1/workspaces/${encodeURIComponent(session.workspaceId)}/objects/${encodeURIComponent(objectId)}/document`;
   const controller = new AbortController();
@@ -135,7 +136,7 @@ export async function openDocumentSync({ session, objectId, doc: suppliedDoc, si
   } catch (error) {
     startupSignal.throwIfAborted();
     await handleFailure(error);
-    if (!connectionUnavailable(error) || !record.authorized) throw error;
+    if (requireOnline || !connectionUnavailable(error) || !record.authorized) throw error;
   }
   startupSignal.throwIfAborted();
   doc = suppliedDoc ?? new Y.Doc();

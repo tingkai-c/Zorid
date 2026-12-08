@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, type FileRecord, type FileVersion, type WorkspaceApi, type WorkspaceObject } from "@klac/core";
-import { Download, Upload } from "lucide-react";
+import { sourceHref, type SourceRef } from "@klac/core/source";
+import { Download, Link, Upload } from "lucide-react";
 import { ObjectIcon } from "./object-links";
 import { Button } from "./ui/button";
 import "./files.css";
@@ -167,13 +168,22 @@ function isPDF(version: FileVersion) {
   return version.contentType.split(";")[0].trim().toLowerCase() === "application/pdf";
 }
 
-function FileContent({ api, objectId, version }: { api: WorkspaceApi; objectId: string; version: FileVersion }) {
+function FileContent({ api, item, version, initialPage }: {
+  api: WorkspaceApi;
+  item: WorkspaceObject;
+  version: FileVersion;
+  initialPage?: number;
+}) {
   const [preview, setPreview] = useState("");
   const [previewError, setPreviewError] = useState("");
   const [previewAttempt, setPreviewAttempt] = useState(0);
   const [downloadError, setDownloadError] = useState("");
   const [downloading, setDownloading] = useState(false);
+  const [page, setPage] = useState(initialPage ?? 1);
+  const [pageInput, setPageInput] = useState(String(initialPage ?? 1));
+  const [copyStatus, setCopyStatus] = useState<"copied" | "failed">();
   const downloadRequest = useRef<AbortController | null>(null);
+  const objectId = item.id;
   const versionId = version.id;
   const pdf = isPDF(version);
 
@@ -222,28 +232,62 @@ function FileContent({ api, objectId, version }: { api: WorkspaceApi; objectId: 
     }
   }
 
+  async function copySource() {
+    setCopyStatus(undefined);
+    try {
+      const href = sourceHref({
+        workspaceId: item.workspaceId, objectId, versionId, page: pdf ? page : undefined,
+      });
+      await navigator.clipboard.writeText(new URL(href, window.location.origin).href);
+      setCopyStatus("copied");
+    } catch {
+      setCopyStatus("failed");
+    }
+  }
+
   return <>
     <div className="file-content-actions">
       <p className="hint">{version.filename}</p>
-      <Button disabled={downloading} onClick={() => void download()}>
-        <Download size={16} aria-hidden="true" />{downloading ? "下載中…" : "下載原檔"}
-      </Button>
+      <div className="file-actions">
+        <Button onClick={() => void copySource()}><Link size={16} aria-hidden="true" />複製來源連結</Button>
+        <Button disabled={downloading} onClick={() => void download()}>
+          <Download size={16} aria-hidden="true" />{downloading ? "下載中…" : "下載原檔"}
+        </Button>
+      </div>
     </div>
     {downloadError && <p role="alert">{downloadError}</p>}
+    {copyStatus === "copied" && <p role="status">已複製來源連結。</p>}
+    {copyStatus === "failed" && <p role="alert">無法複製來源連結。請檢查剪貼簿權限後重試。</p>}
+    {pdf && <form className="file-page-control" onSubmit={event => {
+      event.preventDefault();
+      const next = Number(pageInput);
+      if (!Number.isSafeInteger(next) || next < 1) return;
+      setPage(next);
+      setPageInput(String(next));
+      setCopyStatus(undefined);
+    }}>
+      <label>PDF 頁碼
+        <input type="number" inputMode="numeric" min={1} max={Number.MAX_SAFE_INTEGER} required
+          value={pageInput} onChange={event => setPageInput(event.currentTarget.value)} />
+      </label>
+      <Button type="submit" disabled={Number(pageInput) === page}>跳至頁面</Button>
+    </form>}
     {pdf ? (
       previewError ? <div className="actions">
         <p role="alert">{previewError}</p>
         <Button onClick={() => setPreviewAttempt(current => current + 1)}>重試預覽</Button>
-      </div> : preview ? <iframe className="file-pdf" src={`${preview}#toolbar=0&navpanes=0&view=FitH`} title="PDF 預覽" />
+      </div> : preview ? <iframe key={page} className="file-pdf"
+        src={`${preview}#page=${page}&toolbar=0&navpanes=0&view=FitH`} title="PDF 預覽" />
         : <p role="status">載入 PDF 預覽中…</p>
     ) : <p className="hint">此格式可下載原檔查看。</p>}
   </>;
 }
 
-export function FileOriginal({ api, item, update }: {
+export function FileOriginal({ api, item, update, source }: {
   api: WorkspaceApi;
   item: WorkspaceObject;
   update: (item: WorkspaceObject) => void;
+  source?: SourceRef;
 }) {
   const [versions, setVersions] = useState<FileVersion[]>();
   const [versionId, setVersionId] = useState("");
@@ -263,26 +307,38 @@ export function FileOriginal({ api, item, update }: {
     return () => controller.abort();
   }, [api, objectId, revision]);
 
-  const version = versions?.find(entry => entry.id === versionId) ?? versions?.[0];
+  const pinnedVersionId = source?.versionId;
+  const version = pinnedVersionId
+    ? versions?.find(entry => entry.id === pinnedVersionId)
+    : versions?.find(entry => entry.id === versionId) ?? versions?.[0];
+  const unavailable = pinnedVersionId && versions && (!version || (source?.page && !isPDF(version)));
   return <section className="file-original panel" aria-label="原檔">
     <h2>原檔</h2>
     {error && <div className="actions">
       <p role="alert">{error}</p>
       <Button onClick={() => setRevision(current => current + 1)}>重新載入版本</Button>
     </div>}
-    {version && <div className="file-version">
+    {unavailable && <p role="alert">找不到來源指定的檔案版本或 PDF 頁面。</p>}
+    {version && !unavailable && <div className="file-version">
       <div className="file-version-control">
         <label htmlFor={versionSelectId}>檔案版本</label>
         <select id={versionSelectId} value={version.id}
-          onChange={event => setVersionId(event.currentTarget.value)}>
+          onChange={event => {
+            const nextId = event.currentTarget.value;
+            if (pinnedVersionId) window.location.assign(sourceHref({
+              workspaceId: item.workspaceId, objectId, versionId: nextId,
+            }));
+            else setVersionId(nextId);
+          }}>
           {versions?.map((entry, index) => <option key={entry.id} value={entry.id}>
             {`第 ${entry.sequence} 版${index === 0 ? "（最新）" : ""}`}
           </option>)}
         </select>
       </div>
-      <FileContent key={version.id} api={api} objectId={objectId} version={version} />
+      <FileContent key={`${version.id}:${source?.page ?? ""}`} api={api}
+        item={item} version={version} initialPage={source?.page} />
     </div>}
-    {versions?.length === 0 && <p className="hint">這個物件尚未上傳原檔。</p>}
+    {!pinnedVersionId && versions?.length === 0 && <p className="hint">這個物件尚未上傳原檔。</p>}
     {!error && !versions && <p role="status">載入檔案版本中…</p>}
     <UploadFile api={api} objectId={objectId} onUpload={result => {
       if (result.currentVersion) {
