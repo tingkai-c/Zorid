@@ -65,3 +65,18 @@ These paths are relative to `/v1/workspaces/{workspace}/objects/{id}/document`. 
 Use the document URL without a trailing slash. Each `update` is a standard base64-encoded Yjs V1 binary payload. Apply a checkpoint first when present, followed by the returned updates. Commit `through` locally only after persisting those bytes. A fresh document starts at 0. Updates, checkpoints and receipts commit atomically in PostgreSQL. Clients can retry the same request with its original idempotency key. Sending identical update bytes for the same document also reuses the previous sequence. Every 32 committed updates, the service checkpoints the encoded updates, including any waiting on dependencies. The log retains the prior updates for deduplication and history.
 
 Block operations support `append`, `replace` and `insertAfter`. The service compares provided `expectedText` with the latest block text under the document lock. `replace` always requires this condition, and a mismatch returns `409 block_conflict`. For `insertAfter` the response describes the new sibling. The operation receipt records the authenticated actor, document and resulting sequence.
+
+## File objects and versions
+
+File routes use the same workspace prefix and bearer credentials as objects. To list files, use the paginated query endpoint with `{"query":{"kind":"file"}}`.
+
+| Method and path | Result |
+| --- | --- |
+| POST /files | Creates a standalone file Object and publishes version 1 |
+| POST /files/{id}/versions | Publishes another version of the same Object |
+| GET /files/{id} | Object metadata with its current version, or null for an empty file Object |
+| GET /files/{id}/versions | Versions in descending sequence order |
+| GET /files/{id}/content | Downloads the current version |
+| GET /files/{id}/versions/{versionId}/content | Downloads the exact immutable version |
+
+For both upload routes, send the raw file bytes (up to 32 MiB), a media type in `Content-Type`, a percent-encoded filename in `X-Klac-Filename`, the SHA-256 hex digest in `X-Klac-SHA256`, and an `Idempotency-Key`. Reuse the key after a lost response. Downloads include the digest in `X-Klac-SHA256`. Attach notes to the stable Object ID through its document endpoint. The storage endpoint, private bucket and credentials are configured as shown in the [local development guide](../README.md).

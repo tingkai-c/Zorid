@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, Filter, FolderPlus, LayoutGrid, Plus, SlidersHorizontal } from "lucide-react";
+import { ArrowUpRight, Files, Filter, FolderPlus, LayoutGrid, Plus, SlidersHorizontal } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import {
   ApiError,
@@ -10,6 +10,7 @@ import {
   type WorkspaceObject,
 } from "@klac/core";
 import { FieldCatalog } from "./fields";
+import { FileLibrary } from "./files";
 import { Results } from "./results";
 import { QueryEditor } from "./views";
 import { CommandMenu } from "./commands";
@@ -86,6 +87,7 @@ function Connect({ onConnect }: { onConnect: (session: Session) => void }) {
 
 const destinations = {
   browse: { label: "所有物件", icon: LayoutGrid },
+  files: { label: "檔案庫", icon: Files },
   create: { label: "新增物件", icon: Plus },
   open: { label: "依 ID 開啟", icon: ArrowUpRight },
   fields: { label: "欄位目錄", icon: SlidersHorizontal },
@@ -352,6 +354,17 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
       sidebar={<>
         <CommandMenu api={api} recent={recent} openObject={openResult} disabled={peek?.open}
           commands={destinationIds.map(id => ({ id, ...destinations[id], run: () => changeMode(id) }))} />
+        <nav className="sidebar-group" aria-label="工作空間">
+          <a href={`?${new URLSearchParams({ workspace: session.workspaceId, section: "files" })}`}
+            aria-current={mode === "files" ? "page" : undefined}
+            onClick={event => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              changeMode("files");
+            }}>
+            <Files size={18} aria-hidden="true" />檔案庫
+          </a>
+        </nav>
         <ObjectLinks label="最近開啟" items={recent} selected={item?.id} open={openResult} />
         <ObjectLinks label="物件" items={objects} selected={item?.id} open={openResult} reorderKey={session.workspaceId} />
       </>}>
@@ -376,6 +389,8 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
             {mode === "browse" && (
               <Results api={api} criteria={{}} fields={fields} open={openResult} name="物件列表" />
             )}
+            {mode === "files" && <FileLibrary api={api} open={openResult}
+              published={() => setListingVersion(current => current + 1)} />}
             {mode === "fields" && <FieldCatalog api={api} fields={fields} refresh={refreshFields} />}
             {mode === "query" && <QueryEditor api={api} fields={fields} open={openResult} />}
             {["open", "create", "collection"].includes(mode) && (

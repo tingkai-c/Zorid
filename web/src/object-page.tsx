@@ -3,6 +3,7 @@ import { ApiError, operationKey, type PropertyDefinition, type Session, type Wor
 import { Collection } from "./collection";
 import { ObjectEditor } from "./editor/ObjectEditor";
 import { ObjectFields, ObjectInfo } from "./fields";
+import { FileOriginal } from "./files";
 import { cachedObject, cacheObject } from "./sync/offline";
 import { Button } from "./ui/button";
 import { ViewPanel } from "./views";
@@ -141,6 +142,10 @@ export function ObjectPage({
       ) : item.kind === "view" ? (
         <ViewPanel api={api} fields={fields} open={open} item={item} update={update} />
       ) : null}
+      {item.kind === "file" && <>
+        <FileOriginal api={api} item={item} update={update} />
+        <h2 className="file-notes">檔案筆記</h2>
+      </>}
       <ObjectEditor session={session} objectId={item.id} />
     </article>
   );

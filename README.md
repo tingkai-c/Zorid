@@ -26,12 +26,11 @@ Klac 是供個人和 AI agent 共用的知識庫。使用者可以直接存下�
 
 ```sh
 export KLAC_POSTGRES_PASSWORD='klac-local-dev'
-export KLAC_S3_ENDPOINT=http://127.0.0.1:9000
+export KLAC_S3_ENDPOINT=http://127.0.0.1:8333
 export KLAC_S3_BUCKET=klac-files
 export KLAC_S3_ACCESS_KEY_ID=klac-local
 export KLAC_S3_SECRET_ACCESS_KEY=klac-local-storage
 docker compose up -d --wait postgres object-storage
-docker compose run --rm object-storage-init
 export KLAC_DATABASE_URL="postgres://klac:${KLAC_POSTGRES_PASSWORD}@127.0.0.1:5432/klac?sslmode=disable"
 go run ./backend migrate
 go run ./backend provision -workspace demo -actor me -kind user -role writer
@@ -39,7 +38,7 @@ go run ./backend provision -workspace demo -actor assistant -kind agent -role wr
 KLAC_DOCUMENT_HELPER="$PWD/cli/document.ts" go run ./backend serve
 ```
 
-PostgreSQL 保存物件、版本及筆記，原始檔案存於 S3 相容的 bucket。本機 Compose 使用 MinIO 與獨立的持久化 volume。備份工作區時需同時保存資料庫與 bucket。
+PostgreSQL 保存物件、版本及筆記，原始檔案存於 S3 相容的 bucket。本機 Compose 使用 SeaweedFS 與獨立的持久化 volume。備份工作區時需同時保存資料庫與 bucket。
 
 共編 API 會呼叫 Bun 的 Yjs helper，先在 repo 根目錄執行 `bun install --frozen-lockfile`。兩次 provision 分別輸出使用者和 agent 的憑證。API 預設在 `127.0.0.1:8080` 監聽。在另一個終端從 repo 根目錄啟動 Web，使用 `demo` 和使用者 token 連線。CLI 使用 agent token，操作方式見 [CLI 說明](cli/README.md)。
 
