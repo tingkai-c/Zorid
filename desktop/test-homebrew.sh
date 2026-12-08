@@ -51,7 +51,7 @@ verify_app() {
   test -n "$expected_version"
   test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")" = "$expected_version"
   executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$plist")
-  lipo -verify_arch "$(uname -m)" "$app/Contents/MacOS/$executable"
+  lipo "$app/Contents/MacOS/$executable" -verify_arch "$(uname -m)"
   codesign --verify --deep --strict "$app"
   signature=$(codesign --display --verbose=2 "$app" 2>&1)
   if ! grep -Fxq 'Signature=adhoc' <<< "$signature"; then

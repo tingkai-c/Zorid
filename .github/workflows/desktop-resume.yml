@@ -1,0 +1,27 @@
+name: Resume desktop publication
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing desktop release with uploaded installers
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency: desktop-release-publication
+jobs:
+  publish:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - name: Verify already uploaded installers and finish publication
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          HOMEBREW_GITHUB_API_TOKEN: ${{ github.token }}
+          TAP_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          [[ "$TAG" =~ ^desktop-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          mkdir out
+          gh release download "$TAG" --dir out --pattern '*.dmg' --pattern '*.deb'
+          GITHUB_REF_NAME="$TAG" bash desktop/publish-release.sh
