@@ -16,9 +16,9 @@ import {
   $isTableCellNode,
   $isTableSelection,
 } from "@lexical/table";
-import { InlineViewNode } from "@klac/core/inline-view";
 import {
   $createBlockGroup,
+  $createBodyParagraph,
   $getBlockId,
   $isBlockGroup,
   $isBodyBlock,
@@ -32,6 +32,7 @@ import {
   $getNearestNodeFromDOMNode,
   $getNodeByKey,
   $getSelection,
+  $getRoot,
   $isElementNode,
   $isNodeSelection,
   $isRangeSelection,
@@ -48,15 +49,16 @@ import {
   ParagraphNode,
   PASTE_COMMAND,
   REDO_COMMAND,
+  SKIP_DOM_SELECTION_TAG,
   UNDO_COMMAND,
   type LexicalNode,
   type NodeKey,
 } from "lexical";
 import {
-  ArrowDown, ArrowUp, ChevronDown, ClipboardPaste, Copy, Fingerprint,
-  IndentDecrease, IndentIncrease, Redo2, Undo2, type LucideIcon,
+  ArrowDown, ArrowUp, ClipboardPaste, Copy, Fingerprint,
+  Redo2, Undo2, type LucideIcon,
 } from "lucide-react";
-import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../ui/button";
 import type { DocumentSyncStatus } from "../sync/document";
 import { bodyUndoManagers } from "./collaboration";
@@ -101,6 +103,15 @@ function $topBlock(node: LexicalNode | null) {
   if (!node || $isRootNode(node)) return null;
   const top = node.getTopLevelElement() ?? node;
   return $isBodyBlock(top) ? top : null;
+}
+
+export function $gutterBlock(node: LexicalNode | null) {
+  while (node && !$isRootNode(node)) {
+    const parent = node.getParent();
+    if (($isRootNode(parent) || $isBlockGroup(parent)) && $isBodyBlock(node)) return node;
+    node = parent;
+  }
+  return null;
 }
 
 function $indentNode(anchor: LexicalNode, outdent: boolean) {
@@ -168,9 +179,8 @@ const BlockToolsContext = createContext<BlockTools | null>(null);
 
 function useBlockTools() {
   const [editor] = useLexicalComposerContext();
-  const [hasBlock, setHasBlock] = useState(false);
+  const [activeBlock, setActiveBlock] = useState<NodeKey | null>(null);
   const [hasTableCell, setHasTableCell] = useState(false);
-  const [hasInlineView, setHasInlineView] = useState(false);
   const [hasCopy, setHasCopy] = useState(Boolean(copiedBlock));
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
@@ -186,15 +196,7 @@ function useBlockTools() {
     for (const event of stackEvents) undo?.on(event, updateUndo);
     updateUndo();
 
-    const inlineViews = new Set<NodeKey>();
     const unregister = mergeRegister(
-      editor.registerMutationListener(InlineViewNode, changes => {
-        for (const [key, mutation] of changes) {
-          if (mutation === "destroyed") inlineViews.delete(key);
-          else inlineViews.add(key);
-        }
-        setHasInlineView(inlineViews.size > 0);
-      }),
       ...[ParagraphNode, ...bodyNodes].map(Node => editor.registerMutationListener(Node, (mutations) => {
         editor.read("latest", () => {
           for (const [key, mutation] of mutations) {
@@ -211,7 +213,7 @@ function useBlockTools() {
           const anchor = $activeNode();
           if (anchor && !$isRootNode(anchor)) lastNode.current = anchor.getKey();
           const node = anchor ?? (lastNode.current ? $getNodeByKey(lastNode.current) : null);
-          setHasBlock(Boolean($topBlock(node)));
+          setActiveBlock($gutterBlock(node)?.getKey() ?? $getRoot().getFirstChild()?.getKey() ?? null);
           setHasTableCell(Boolean(node && $findCellNode(node)));
         });
       }),
@@ -277,14 +279,16 @@ function useBlockTools() {
     };
   }, [editor]);
 
-  function $anchor(target?: NodeKey) {
-    if (target) return $getNodeByKey(target);
-    return $activeNode() ?? (lastNode.current ? $getNodeByKey(lastNode.current) : null);
+  function $anchor(target?: NodeKey, preferSelection = false) {
+    const selected = $activeNode() ?? (lastNode.current ? $getNodeByKey(lastNode.current) : null);
+    if (!target) return selected;
+    if (preferSelection && $gutterBlock(selected)?.getKey() === target) return selected;
+    return $getNodeByKey(target);
   }
 
-  function withAnchor(action: (anchor: LexicalNode) => void, target?: NodeKey) {
+  function withAnchor(action: (anchor: LexicalNode) => void, target?: NodeKey, preferSelection = false) {
     editor.update(() => {
-      const anchor = $anchor(target);
+      const anchor = $anchor(target, preferSelection);
       if (!anchor) return;
       $addUpdateTag(HISTORY_PUSH_TAG);
       action(anchor);
@@ -294,7 +298,7 @@ function useBlockTools() {
 
   function move(direction: -1 | 1, target?: NodeKey) {
     withAnchor(anchor => {
-      const block = $topBlock(anchor);
+      const block = target ? anchor : $topBlock(anchor);
       if (!block) return;
       if (direction < 0) block.getPreviousSibling()?.insertBefore(block);
       else block.getNextSibling()?.insertAfter(block);
@@ -302,10 +306,65 @@ function useBlockTools() {
     }, target);
   }
 
+  function moveRelative(target: NodeKey, neighbor: NodeKey, before: boolean) {
+    if (target === neighbor) return;
+    editor.update(() => {
+      const block = $getNodeByKey(target);
+      const sibling = $getNodeByKey(neighbor);
+      if (!block || !sibling) return;
+      const parent = block.getParent();
+      if (!parent?.is(sibling.getParent()) || (!$isRootNode(parent) && !$isBlockGroup(parent))) return;
+      const alreadyAdjacent = before ? sibling.getPreviousSibling() : sibling.getNextSibling();
+      if (alreadyAdjacent?.is(block)) return;
+      $addUpdateTag(HISTORY_PUSH_TAG);
+      if (before) sibling.insertBefore(block);
+      else sibling.insertAfter(block);
+      $preserveAdjacentListBlocks(block);
+    }, { tag: SKIP_DOM_SELECTION_TAG });
+  }
+
+  function insert(target: NodeKey, create: (anchor: LexicalNode) => LexicalNode, selectFollowing = false) {
+    withAnchor(anchor => {
+      const block = create(anchor);
+      anchor.insertAfter(block);
+      $preserveAdjacentListBlocks(block);
+      if (selectFollowing && !$isElementNode(block)) {
+        const paragraph = $createBodyParagraph();
+        block.insertAfter(paragraph);
+        $selectBlock(paragraph);
+      } else {
+        $selectBlock(block);
+      }
+    }, target);
+    editor.focus();
+  }
+
+  function duplicate(target: NodeKey) {
+    insert(target, source => {
+      const [duplicate] = $generateNodesFromSerializedNodes([$serializeTree(source)]);
+      $renewTree(duplicate);
+      return duplicate;
+    });
+  }
+
+  function remove(target: NodeKey) {
+    withAnchor(block => {
+      const next = block.getNextSibling() ?? block.getPreviousSibling();
+      block.remove();
+      if (next) $selectBlock(next);
+      else {
+        const paragraph = $createBodyParagraph();
+        $getRoot().append(paragraph);
+        $selectBlock(paragraph);
+      }
+    }, target);
+    editor.focus();
+  }
+
   function copy(target?: NodeKey) {
     editor.read(() => {
       const anchor = $anchor(target);
-      const block = anchor && $topBlock(anchor);
+      const block = target ? anchor : $topBlock(anchor);
       if (!block) return;
       copiedBlock = { namespace: bodyNamespace, nodes: [$serializeTree(block)], wholeBlock: true };
       setHasCopy(true);
@@ -325,38 +384,40 @@ function useBlockTools() {
     if (id) void navigator.clipboard?.writeText(id).catch(() => undefined);
   }
 
-  function paste(target?: NodeKey) {
+  function paste(target?: NodeKey, focusPasted = false) {
     withAnchor(anchor => {
-      const block = $topBlock(anchor);
+      const block = target ? anchor : $topBlock(anchor);
       if (!block || !copiedBlock) return;
       const [copy] = $generateNodesFromSerializedNodes(copiedBlock.nodes);
       $renewTree(copy);
       block.insertAfter(copy);
       $preserveAdjacentListBlocks(copy);
-      if (!target) $selectBlock(copy);
+      if (!target || focusPasted) $selectBlock(copy);
     }, target);
   }
 
-  function indent(outdent: boolean) {
+  function indent(outdent: boolean, target: NodeKey) {
     withAnchor(anchor => {
       if ($indentNode(anchor, outdent)) return;
-      if (!$findCellNode(anchor)) {
+      const selection = $activeNode();
+      if (selection && $gutterBlock(selection)?.getKey() === target && !$findCellNode(anchor)) {
         editor.dispatchCommand(outdent ? OUTDENT_CONTENT_COMMAND : INDENT_CONTENT_COMMAND, undefined);
       }
-    });
+    }, target, true);
   }
 
-  function inTable(action: () => void) {
+  function inTable(target: NodeKey, action: () => void) {
     withAnchor(anchor => {
       const cell = $findCellNode(anchor);
       if (!cell) return;
-      if (!$getSelection()) cell.selectStart();
+      const selected = $activeNode();
+      if (!selected || $findCellNode(selected) !== cell) cell.selectStart();
       action();
-    });
+    }, target, true);
   }
 
   return {
-    hasBlock, hasTableCell, hasInlineView, hasCopy, canUndo, canRedo, move, copy, copyId, paste, indent, inTable,
+    activeBlock, hasTableCell, hasCopy, canUndo, canRedo, move, moveRelative, insert, duplicate, remove, copy, copyId, paste, indent, inTable,
     undo: () => editor.dispatchCommand(UNDO_COMMAND, undefined),
     redo: () => editor.dispatchCommand(REDO_COMMAND, undefined),
   };
@@ -384,34 +445,16 @@ function BlockAction({ label, icon: Icon, disabled, onClick }: {
   </Button>;
 }
 
-function BlockActions({ controls, target, id, hidden }: {
-  controls: BlockTools;
-  target?: NodeKey;
-  id?: string;
-  hidden?: boolean;
-}) {
-  const { hasBlock, hasTableCell, hasCopy, canUndo, canRedo, move, copy, copyId, paste, indent, inTable } = controls;
-  const hasTarget = target || hasBlock;
+function BlockActions({ controls, target }: { controls: BlockTools; target: NodeKey }) {
   return (
-    <div id={id} className="body-tools" role="toolbar" aria-label="正文工具" hidden={hidden}
-      onMouseDown={preserveSelection}>
-      <BlockAction label="上移區塊" icon={ArrowUp} disabled={!hasTarget} onClick={() => move(-1, target)} />
-      <BlockAction label="下移區塊" icon={ArrowDown} disabled={!hasTarget} onClick={() => move(1, target)} />
-      <BlockAction label="複製區塊" icon={Copy} disabled={!hasTarget} onClick={() => copy(target)} />
-      <BlockAction label="複製區塊 ID" icon={Fingerprint} disabled={!hasTarget} onClick={() => copyId(target)} />
-      <BlockAction label="貼上區塊" icon={ClipboardPaste} disabled={!hasTarget || !hasCopy} onClick={() => paste(target)} />
-      {!target && <>
-        <BlockAction label="縮排區塊" icon={IndentIncrease} disabled={!hasTarget} onClick={() => indent(false)} />
-        <BlockAction label="減少縮排" icon={IndentDecrease} disabled={!hasTarget} onClick={() => indent(true)} />
-      </>}
-      <BlockAction label="復原" icon={Undo2} disabled={!canUndo} onClick={controls.undo} />
-      <BlockAction label="重做" icon={Redo2} disabled={!canRedo} onClick={controls.redo} />
-      {!target && hasTableCell && <div className="body-table-tools" role="group" aria-label="表格操作">
-        <Button variant="ghost" onClick={() => inTable(() => { $insertTableRowAtSelection(); })}>新增列</Button>
-        <Button variant="ghost" onClick={() => inTable($deleteTableRowAtSelection)}>刪除列</Button>
-        <Button variant="ghost" onClick={() => inTable(() => { $insertTableColumnAtSelection(); })}>新增欄</Button>
-        <Button variant="ghost" onClick={() => inTable($deleteTableColumnAtSelection)}>刪除欄</Button>
-      </div>}
+    <div className="body-tools" role="toolbar" aria-label="正文工具" onMouseDown={preserveSelection}>
+      <BlockAction label="上移區塊" icon={ArrowUp} onClick={() => controls.move(-1, target)} />
+      <BlockAction label="下移區塊" icon={ArrowDown} onClick={() => controls.move(1, target)} />
+      <BlockAction label="複製區塊" icon={Copy} onClick={() => controls.copy(target)} />
+      <BlockAction label="複製區塊 ID" icon={Fingerprint} onClick={() => controls.copyId(target)} />
+      <BlockAction label="貼上區塊" icon={ClipboardPaste} disabled={!controls.hasCopy} onClick={() => controls.paste(target)} />
+      <BlockAction label="復原" icon={Undo2} disabled={!controls.canUndo} onClick={controls.undo} />
+      <BlockAction label="重做" icon={Redo2} disabled={!controls.canRedo} onClick={controls.redo} />
     </div>
   );
 }
@@ -425,32 +468,20 @@ export function InlineBlockTools({ nodeKey }: { nodeKey: NodeKey }) {
   </>;
 }
 
-export function BodyBlockTools() {
+export function useBodyBlockTools() {
   const controls = useContext(BlockToolsContext);
-  const [expanded, setExpanded] = useState(false);
-  const controlsId = useId();
-  const disclosure = useRef<HTMLButtonElement>(null);
-  if (!controls) return null;
-  const { status, retry, hasInlineView } = controls;
-  return <>
-    <div className={`body-tools-panel${hasInlineView ? " body-tools-contextual" : ""}`} onKeyDown={event => {
-      if (event.key === "Escape" && expanded) {
-        event.stopPropagation();
-        setExpanded(false);
-        disclosure.current?.focus();
-      }
-    }}>
-      <Button
-        variant="ghost"
-        className="body-tools-toggle"
-        aria-expanded={expanded}
-        aria-controls={controlsId}
-        ref={disclosure}
-        onMouseDown={preserveSelection}
-        onClick={() => setExpanded(open => !open)}
-      >區塊操作 <ChevronDown aria-hidden="true" /></Button>
-      <BlockActions controls={controls} id={controlsId} hidden={!expanded} />
-    </div>
-    <BodySyncIndicator status={status} retry={retry} visuallyHidden={hasInlineView} />
-  </>;
+  if (!controls) throw new Error("Block tools are unavailable outside the document editor.");
+  return controls;
 }
+
+export function BodyEditorStatus() {
+  const { status, retry } = useBodyBlockTools();
+  return <BodySyncIndicator status={status} retry={retry} visuallyHidden={status.state !== "error"} />;
+}
+
+export const tableActions = [
+  { label: "新增列", action: () => { $insertTableRowAtSelection(); } },
+  { label: "刪除列", action: $deleteTableRowAtSelection },
+  { label: "新增欄", action: () => { $insertTableColumnAtSelection(); } },
+  { label: "刪除欄", action: $deleteTableColumnAtSelection },
+];

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { ObjectPage, PropertyDefinition, Query, WorkspaceApi, WorkspaceObject } from "@klac/core";
 import { createPortal } from "react-dom";
 import { ValueText } from "./value-text";
+import type { OpenInlineObject } from "./inline-object-navigation";
 
 export function ObjectPicker({
   api,
@@ -85,6 +86,7 @@ export function Results({
   name = "查詢結果",
   refresh = 0,
   open,
+  openRow,
   remove,
   layout = "table",
   compact = false,
@@ -100,6 +102,7 @@ export function Results({
   name?: string;
   refresh?: number;
   open: (o: WorkspaceObject) => void;
+  openRow?: OpenInlineObject;
   remove?: (o: WorkspaceObject) => void;
   layout?: "table" | "list";
   compact?: boolean;
@@ -139,10 +142,20 @@ export function Results({
     return (
       <a
         href={"?" + new URLSearchParams({ workspace: o.workspaceId, object: o.id })}
+        aria-haspopup={openRow ? "dialog" : undefined}
         onClick={(e) => {
           if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
             e.preventDefault();
-            open(o);
+            if (openRow) {
+              openRow(o, e.currentTarget, updated => {
+                setPage(current => current && {
+                  ...current,
+                  items: current.items.map(item =>
+                    item.id === updated.id && item.version <= updated.version ? updated : item,
+                  ),
+                });
+              });
+            } else open(o);
           }
         }}
       >

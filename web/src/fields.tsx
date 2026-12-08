@@ -1,8 +1,11 @@
 import { Button } from "./ui/button";
-import { useEffect, useRef, useState } from "react";
+import { Popover } from "@base-ui/react/popover";
+import { useEffect, useId, useRef, useState } from "react";
+import { CalendarDays, ChevronDown, ChevronUp, Copy, Hash, Info, Link2, Pencil, Plus, Square, SquareCheck, Type } from "lucide-react";
 import {
   operationKey,
   type PropertyDefinition,
+  type PropertyValue,
   type Session,
   type ValueType,
   type WorkspaceApi,
@@ -11,6 +14,7 @@ import {
 
 import { ObjectPicker } from "./results";
 import { ValueText } from "./value-text";
+import "./properties.css";
 import { queuePropertyEdit, resolvePropertyEdit, watchPropertyQueue, type PropertyEdit } from "./sync/property-queue";
 
 export const types: Record<ValueType, string> = {
@@ -207,6 +211,24 @@ export function scalar(text: string, type: ValueType) {
   }
   return text;
 }
+
+function PropertyValueText({ api, field, value }: {
+  api: WorkspaceApi;
+  field: PropertyDefinition;
+  value: PropertyValue;
+}) {
+  if (field.valueType !== "boolean") return <ValueText api={api} field={field} value={value} />;
+  const values = Array.isArray(value) ? value : [value];
+  return (
+    <span className="object-property-booleans">
+      {values.map((entry, index) => {
+        const Icon = entry ? SquareCheck : Square;
+        return <span key={index}><Icon size={14} aria-hidden="true" />{entry ? "是" : "否"}</span>;
+      })}
+    </span>
+  );
+}
+
 function FieldEditor({
   api,
   session,
@@ -238,7 +260,7 @@ function FieldEditor({
   }
   if (pending) {
     const pendingValue = (value: PropertyEdit["value"]) =>
-      value == null ? "（清除值）" : <ValueText api={api} field={field} value={value} />;
+      value == null ? "（清除值）" : <PropertyValueText api={api} field={field} value={value} />;
     return (
       <div className="subform">
         {pending.conflict ? (
@@ -339,6 +361,48 @@ function FieldEditor({
     </form>
   );
 }
+const fieldIcons = {
+  text: Type,
+  number: Hash,
+  date: CalendarDays,
+  boolean: SquareCheck,
+  reference: Link2,
+};
+
+export function ObjectInfo({ item }: { item: WorkspaceObject }) {
+  const [message, setMessage] = useState("");
+  return (
+    <Popover.Root onOpenChange={() => setMessage("")}>
+      <Popover.Trigger render={<Button className="object-info-trigger" iconOnly variant="ghost"
+        aria-label="物件資訊" title="物件資訊" />}>
+        <Info aria-hidden="true" />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner className="object-info-positioner" align="end" sideOffset={5}>
+          <Popover.Popup className="object-info-popup">
+            <Popover.Title>物件資訊</Popover.Title>
+            <dl>
+              <dt>Object ID</dt>
+              <dd><code>{item.id}</code></dd>
+              <dt>版本</dt>
+              <dd>{item.version}</dd>
+            </dl>
+            <Button variant="ghost" onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(item.id);
+                setMessage("已複製 ID");
+              } catch {
+                setMessage("無法複製 ID");
+              }
+            }}><Copy aria-hidden="true" />複製物件 ID</Button>
+            {message && <p role="status">{message}</p>}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
 export function ObjectFields({
   api,
   session,
@@ -357,6 +421,9 @@ export function ObjectFields({
   open: (o: WorkspaceObject) => void;
 }) {
   const [selected, setSelected] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const id = useId();
   const [edits, setEdits] = useState<PropertyEdit[]>([]);
   const [queueError, setQueueError] = useState("");
   const updateItem = useRef(update);
@@ -379,59 +446,138 @@ export function ObjectFields({
       stop?.();
     };
   }, [session, item.id]);
-  const field = fields.find((f) => f.id === selected);
+  const pendingByField = new Map(edits.map((edit) => [edit.fieldId, edit]));
+  const rows = fields.filter((field) =>
+    field.id === selected || item.properties?.[field.id] != null || pendingByField.has(field.id),
+  );
+  const compactRows = rows.filter((field, index) =>
+    index < 5 || field.id === selected || pendingByField.has(field.id),
+  );
+  const hiddenCount = rows.length - compactRows.length;
+  const visibleFields = showAll ? rows : compactRows;
+  const hiddenEdits = edits.filter((edit) => !fields.some((field) => edit.fieldId === field.id));
+  useEffect(() => {
+    if (selected) document.getElementById(id + "-" + selected)
+      ?.querySelector<HTMLElement>("input,select,textarea,button")?.focus();
+  }, [id, selected]);
+
+  function chooseField(fieldId: string) {
+    setSelected(fieldId);
+    setAdding(false);
+  }
+
   return (
-    <section className="panel" aria-label="物件屬性">
-      <h2>屬性</h2>
+    <section className="object-properties" aria-label="物件屬性">
       {queueError && <p role="alert" className="error">{queueError}</p>}
-      {edits.length > 0 && (
-        <ul className="property-queue" aria-label="待同步的欄位">
-          {edits.map((edit) => (
-            <li key={edit.id}>
-              <Button type="button" variant="ghost" onClick={() => setSelected(edit.fieldId)}>
-                {fields.find((field) => field.id === edit.fieldId)?.name ?? edit.fieldId}
-                {" · "}{edit.conflict ? "有衝突" : edit.error ? "同步失敗" : "待同步"}
-              </Button>
-            </li>
-          ))}
-        </ul>
+      {hiddenEdits.map((edit) => (
+        <p key={edit.id} role="status">欄位 {edit.fieldId} 有待處理的本機修改。</p>
+      ))}
+      {visibleFields.length > 0 && (
+        <dl id={id + "-list"} className="object-property-list">
+          {visibleFields.map((field) => {
+            const FieldIcon = fieldIcons[field.valueType];
+            const pending = pendingByField.get(field.id);
+            const active = selected === field.id;
+            const value = pending ? pending.value : item.properties?.[field.id];
+            const editorId = id + "-" + field.id;
+            const status = pending && (pending.conflict ? "有衝突" : pending.error ? "同步失敗" : "待同步");
+            const edit = () => setSelected(active ? "" : field.id);
+            return (
+              <div className="object-property-row" key={field.id}>
+                <dt title={field.id}>
+                  <FieldIcon size={16} strokeWidth={1.65} aria-hidden="true" />
+                  <span>{field.name}</span>
+                  {fields.some((other) => other.id !== field.id && other.name === field.name) &&
+                    <small>{field.id.slice(0, 8)}</small>}
+                </dt>
+                <dd className="object-property-value">
+                  {field.valueType === "reference" && value != null ? (
+                    <div className="object-property-reference">
+                      <span><ValueText open={open} api={api} field={field} value={value} /></span>
+                      <Button
+                        variant="ghost"
+                        iconOnly
+                        aria-label={`編輯 ${field.name}`}
+                        aria-expanded={active}
+                        aria-controls={editorId}
+                        onClick={edit}
+                      ><Pencil aria-hidden="true" /></Button>
+                    </div>
+                  ) : (
+                    <Button
+                      className="object-property-value-button"
+                      variant="ghost"
+                      aria-label={`編輯 ${field.name}`}
+                      aria-describedby={editorId + "-value"}
+                      aria-expanded={active}
+                      aria-controls={editorId}
+                      onClick={edit}
+                    >
+                      <span id={editorId + "-value"}>
+                        {value == null ? "空白" : <PropertyValueText api={api} field={field} value={value} />}
+                      </span>
+                    </Button>
+                  )}
+                  {status && <span className="object-property-status" role="status">{status}</span>}
+                </dd>
+                <dd id={editorId} className="object-property-editor" hidden={!active}>
+                  {active && (
+                    <FieldEditor
+                      key={item.propertyVersions?.[field.id]}
+                      {...{ api, session, field, item, pending }}
+                    />
+                  )}
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
       )}
-      <dl>
-        {fields
-          .filter((f) => item.properties?.[f.id] != null)
-          .map((f) => (
-            <div className="prop" key={f.id}>
-              <dt title={f.id}>{f.name}</dt>
-              <dd>
-                <ValueText open={open} api={api} field={f} value={item.properties?.[f.id]} />
-              </dd>
-            </div>
-          ))}
-      </dl>
-      <label>
-        物件欄位
-        <select value={selected} onChange={(e) => setSelected(e.target.value)}>
-          <option value="">選擇欄位</option>
-          <FieldOptions fields={fields} />
-        </select>
-      </label>
-      <details>
-        <summary>建立新欄位</summary>
-        <DefineField
-          api={api}
-          onCreated={async (f) => {
-            await refresh();
-            setSelected(f.id);
-          }}
-        />
-      </details>
-      {field && (
-        <FieldEditor
-          key={JSON.stringify([item.id, field.id, item.propertyVersions?.[field.id]])}
-          {...{ api, session, field, item }}
-          pending={edits.find((edit) => edit.fieldId === field.id)}
-        />
+      {hiddenCount > 0 && (
+        <Button
+          className="object-property-add"
+          variant="ghost"
+          aria-expanded={showAll}
+          aria-controls={id + "-list"}
+          onClick={() => setShowAll(!showAll)}
+        >
+          {showAll ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+          {showAll ? "顯示較少屬性" : `另外 ${hiddenCount} 個屬性`}
+        </Button>
       )}
+      <Button
+        className="object-property-add"
+        variant="ghost"
+        aria-expanded={adding}
+        aria-controls={id + "-add"}
+        onClick={() => setAdding(!adding)}
+      >
+        <Plus aria-hidden="true" />
+        新增屬性
+      </Button>
+      <div id={id + "-add"} className="object-property-add-panel" hidden={!adding}>
+        {adding && (
+          <>
+            <label>
+              物件欄位
+              <select value="" onChange={(event) => chooseField(event.target.value)}>
+                <option value="">選擇欄位</option>
+                <FieldOptions fields={fields} />
+              </select>
+            </label>
+            <details>
+              <summary>建立新欄位</summary>
+              <DefineField
+                api={api}
+                onCreated={async (field) => {
+                  await refresh();
+                  chooseField(field.id);
+                }}
+              />
+            </details>
+          </>
+        )}
+      </div>
     </section>
   );
 }

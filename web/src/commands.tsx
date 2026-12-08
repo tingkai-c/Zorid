@@ -112,7 +112,7 @@ export function CommandMenu({
   useEffect(() => {
     if (openRef) openRef.current = open;
     function shortcut(e: KeyboardEvent) {
-      if (e.defaultPrevented || e.isComposing || e.repeat || document.querySelector("dialog[open]")) return;
+      if (disabled || e.defaultPrevented || e.isComposing || e.repeat || document.querySelector("dialog[open]")) return;
       const modifier = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k";
       if (
         !modifier &&

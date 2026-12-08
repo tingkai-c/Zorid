@@ -1,0 +1,116 @@
+.object-properties {
+  --property-label-width: clamp(92px, 28%, 158px);
+  margin-block: 0 24px;
+}
+
+.object-properties .object-property-list {
+  display: block;
+  margin: 0 0 4px;
+}
+
+.object-property-row {
+  display: grid;
+  grid-template-columns: var(--property-label-width) minmax(0, 1fr);
+  column-gap: 4px;
+  align-items: center;
+  min-height: 34px;
+}
+
+.object-property-row > dt {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 4px 7px;
+  overflow-wrap: anywhere;
+}
+
+.object-property-row > dt svg { flex: none; }
+.object-property-row > dt span { min-width: 0; }
+.object-property-row > dt small { font-size: 0.72rem; }
+.object-property-value {
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.object-property-reference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding-inline-start: 7px;
+  overflow-wrap: anywhere;
+  font-size: .85rem;
+}
+
+.object-property-value-button.ui-button {
+  justify-content: flex-start;
+  padding-inline: 7px;
+  text-align: start;
+  white-space: normal;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.object-property-value-button.ui-button span { min-width: 0; }
+.object-property-booleans,
+.object-property-booleans > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.object-property-booleans { flex-wrap: wrap; gap: 4px 9px; }
+
+.object-property-status {
+  flex: none;
+  padding-inline: 4px;
+  color: var(--muted);
+  font-size: .72rem;
+}
+
+.object-property-editor {
+  grid-column: 2;
+  margin: 0 0 10px;
+  padding-inline: 7px;
+}
+
+.object-property-editor > div,
+.object-property-add-panel {
+  border-inline-start: 1px solid var(--rule);
+  padding-inline-start: 10px;
+}
+
+.object-properties .object-property-add { padding-inline: 7px; color: var(--muted); }
+.object-properties .object-property-add-panel { margin: 6px 7px 10px; }
+.object-property-add-panel > label,
+.object-property-add-panel form,
+.object-property-editor form { max-width: 440px; }
+.object-property-add-panel > details { margin-top: 6px; }
+
+@media (max-width: 480px) {
+  .object-properties { --property-label-width: clamp(102px, 34%, 136px); }
+  .object-property-row > dt { gap: 4px; }
+  .object-property-editor { grid-column: 1 / -1; }
+}
+
+.page-heading:has(.object-info-trigger) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+.page-heading .object-info-trigger { margin-top: 4px; color: var(--muted); }
+
+.object-info-positioner { z-index: 40; }
+.object-info-popup {
+  width: min(275px, calc(100vw - 24px));
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 20px rgb(28 32 29 / 9%);
+  font-size: .85rem;
+}
+.object-info-popup dl { gap: 4px 12px; margin-block: 8px 4px; }
+.object-info-popup [role="status"] { margin: 3px 7px; }

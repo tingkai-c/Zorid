@@ -42,7 +42,7 @@ class BlockOption extends MenuOption {
   }
 }
 
-const blocks = [
+export const bodyBlockOptions = [
   new BlockOption("段落", Pilcrow, "p paragraph text", $createBodyParagraph),
   new BlockOption("大標題", Heading1, "h1 heading heading1", () => $createHeadingNode("h1")),
   new BlockOption("中標題", Heading2, "h2 heading heading2", () => $createHeadingNode("h2")),
@@ -56,6 +56,10 @@ const blocks = [
   new BlockOption("表格", Table2, "table grid", () => $createTableNodeWithDimensions(2, 2, { rows: true, columns: false }), true),
   new BlockOption("內嵌檢視", LayoutList, "view database inline", $createInlineViewNode, true),
 ];
+
+export function matchesBlockOption(option: { label: string; keywords: string }, query: string) {
+  return (option.label + " " + option.keywords).toLowerCase().includes(query.trim().toLowerCase());
+}
 
 function $currentParagraph() {
   const selection = $getSelection();
@@ -71,15 +75,14 @@ const matchSlash: TriggerFn = (text, editor) => {
   return { leadOffset: 0, matchingString: text.slice(1), replaceableString: text };
 };
 
-export function BodySlashMenu() {
+export function BodySlashMenu({ parent }: { parent: HTMLElement }) {
   const [query, setQuery] = useState<string | null>(null);
-  const options = query === null ? [] : blocks.filter(option =>
-    (option.label + " " + option.keywords).toLowerCase().includes(query.toLowerCase()),
-  );
+  const options = query === null ? [] : bodyBlockOptions.filter(option => matchesBlockOption(option, query));
 
   return (
     <LexicalTypeaheadMenuPlugin
       anchorClassName="body-slash-anchor"
+      parent={parent}
       triggerFn={matchSlash}
       options={options}
       onQueryChange={setQuery}

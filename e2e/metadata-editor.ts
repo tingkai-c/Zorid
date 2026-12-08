@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { cli, openObject, runWorkspaceCommand, type TestObject } from "./client";
 
@@ -11,6 +13,14 @@ const field = (name: string, type: string, multiple = false) =>
     ...(multiple ? ["--multiple"] : []), "--key", key());
 const read = (id: string) =>
   cli<TestObject & { collections: string[]; columns: string[] }>("object", "get", "--id", id);
+const properties = (page: Page) => page.getByRole("region", { name: "物件屬性", exact: true });
+
+async function capture(page: Page, name: string) {
+  const dir = process.env.KLAC_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SCRATCH_DIR;
+  if (!dir) return;
+  await mkdir(dir, { recursive: true });
+  await page.screenshot({ path: join(dir, `klac-properties-${name}.png`), animations: "disabled" });
+}
 
 async function patch(page: Page, id: string, act: () => Promise<unknown>) {
   const [response] = await Promise.all([
@@ -47,8 +57,15 @@ try {
   const one = field("負責人", "reference");
   const many = field("夥伴", "reference", true);
   const personPage = await openObject(browser, lin);
-  await personPage.getByText("物件屬性", { exact: true }).click();
-  const selectField = (id: string) => personPage.getByRole("combobox", { name: /^物件欄位/ }).selectOption(id);
+  await properties(personPage).waitFor();
+  assert.ok(await properties(personPage).evaluate(element => {
+    const editor = document.querySelector('[aria-label="正文"]');
+    return editor && Boolean(element.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING);
+  }));
+  const selectField = async (id: string) => {
+    await properties(personPage).getByRole("button", { name: "新增屬性", exact: true }).click();
+    await personPage.getByRole("combobox", { name: /^物件欄位/ }).selectOption(id);
+  };
   const saveValue = () => patch(personPage, lin.id, () =>
     personPage.getByRole("button", { name: "儲存欄位值", exact: true }).click());
   await selectField(text.id);
@@ -66,6 +83,9 @@ try {
   assert.deepEqual(read(lin.id).properties?.[many.id], [peer.id, lin.id]);
   await patch(personPage, lin.id, () => personPage.getByRole("button", { name: "清除值" }).click());
   assert.equal(read(lin.id).properties?.[many.id], undefined);
+  await properties(personPage).getByRole("button", { name: `編輯 ${prefix}夥伴`, exact: true, expanded: true }).click();
+  await properties(personPage).getByText("資工二甲", { exact: true }).waitFor();
+  await capture(personPage, "desktop");
 
   await runWorkspaceCommand(personPage, "欄位目錄");
   await personPage.getByRole("combobox", { name: /^既有欄位/ }).selectOption(text.id);
@@ -115,6 +135,16 @@ try {
   assert.equal(persisted.properties?.[one.id], peer.id);
   await addLin(classPage);
   await table.getByRole("cell", { name: "資工二甲", exact: true }).waitFor();
+  const mobile = await openObject(browser, lin, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const mobileProperties = properties(mobile);
+  await mobileProperties.getByRole("button", { name: `編輯 ${renamed}`, exact: true }).tap();
+  await mobileProperties.getByLabel("欄位值", { exact: true }).fill("資工三甲");
+  await capture(mobile, "mobile-editing");
+  await patch(mobile, lin.id, () => mobileProperties.getByRole("button", { name: "儲存欄位值", exact: true }).tap());
+  await mobileProperties.getByText("資工三甲", { exact: true }).waitFor();
+  assert.equal(read(lin.id).properties?.[text.id], "資工三甲");
+  assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await capture(mobile, "mobile");
   console.log("PASS: Web field rename / values / reference pickers / membership / column layout verified against CLI");
 } finally {
   await browser.close();

@@ -12,8 +12,9 @@ import { Button } from "../ui/button";
 import { InlineViewDecorators } from "../inline-view";
 import { openDocumentSync, type DocumentSyncSession } from "../sync/document";
 import {
-  BodyBlockTools, BodyBlockToolsProvider, BodySyncIndicator, bodyNamespace,
+  BodyBlockToolsProvider, BodyEditorStatus, BodySyncIndicator, bodyNamespace,
 } from "./block-tools";
+import { BodyBlockGutter } from "./block-gutter";
 import { BodyCollaboration } from "./collaboration";
 import { BodySlashMenu } from "./slash-menu";
 import "./body.css";
@@ -91,10 +92,11 @@ function ConnectedEditor({ sync, session, objectId }: {
   session: Session;
   objectId: string;
 }) {
+  const [body, setBody] = useState<HTMLElement | null>(null);
   const status = useSyncExternalStore(sync.subscribe, sync.getStatus);
   const denied = status.error instanceof ApiError && [401, 403, 404].includes(status.error.status);
   return (
-    <section className="object-body" aria-label="正文">
+    <section className="object-body" aria-label="正文" ref={setBody}>
       {denied ? <BodySyncIndicator status={status} /> : <LexicalComposer initialConfig={editorConfig}>
         <BodyBlockToolsProvider status={status} retry={sync.retry}>
           <RichTextPlugin
@@ -106,8 +108,9 @@ function ConnectedEditor({ sync, session, objectId }: {
           <ListPlugin />
           <CheckListPlugin />
           <TablePlugin hasHorizontalScroll />
-          <BodyBlockTools />
-          <BodySlashMenu />
+          <BodyBlockGutter />
+          <BodyEditorStatus />
+          {body && <BodySlashMenu parent={body} />}
           <InlineViewDecorators session={session} />
         </BodyBlockToolsProvider>
       </LexicalComposer>}

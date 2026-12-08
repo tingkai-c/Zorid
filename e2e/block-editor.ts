@@ -10,6 +10,7 @@ const menu = (page: Page) => page.getByRole("listbox", { name: "插入區塊" })
 const status = (page: Page) => page.locator('[data-body-sync="synced"]');
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const nodeIDs = (nodes: Locator) => nodes.evaluateAll(elements => elements.map(el => el.getAttribute("data-block-id")));
+const actions = (page: Page) => page.getByRole("dialog", { name: "區塊操作", exact: true });
 
 async function capture(page: Page, suffix: string) {
   const dir = process.env.KLAC_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SCRATCH_DIR;
@@ -31,6 +32,13 @@ async function choose(page: Page, name: string) {
   await openSlash(page);
   await option(page, name).click();
   await menu(page).waitFor({ state: "hidden" });
+}
+
+async function runBlockAction(page: Page, block: Locator, name: string) {
+  await block.hover();
+  await button(page, "區塊操作").click();
+  await actions(page).getByRole("button", { name, exact: true }).click();
+  await actions(page).waitFor({ state: "hidden" });
 }
 
 async function keyboardChoose(page: Page, name: string) {
@@ -126,18 +134,17 @@ async function richBlocks(browser: Browser) {
   const rows = table.getByRole("row");
   const count = await rows.count();
   const columns = await rows.first().locator("td, th").count();
-  await button(richPage, "區塊操作").click();
   await rows.last().locator("td, th").last().click();
-  await button(richPage, "新增列").click();
+  await runBlockAction(richPage, rows.last().locator("td, th").last(), "新增列");
   await rows.nth(count).waitFor();
   await rows.last().locator("td, th").last().click();
-  await button(richPage, "刪除列").click();
+  await runBlockAction(richPage, rows.last().locator("td, th").last(), "刪除列");
   await rows.nth(count).waitFor({ state: "detached" });
   await rows.last().locator("td, th").last().click();
-  await button(richPage, "新增欄").click();
+  await runBlockAction(richPage, rows.last().locator("td, th").last(), "新增欄");
   await rows.first().locator("td, th").nth(columns).waitFor();
   await rows.last().locator("td, th").last().click();
-  await button(richPage, "刪除欄").click();
+  await runBlockAction(richPage, rows.last().locator("td, th").last(), "刪除欄");
   await rows.first().locator("td, th").nth(columns).waitFor({ state: "detached" });
   await table.getByText("訪談對象", { exact: true }).waitFor();
   await richEditor.locator(":scope > p").last().click();
@@ -159,6 +166,77 @@ async function richBlocks(browser: Browser) {
   await richPage.setViewportSize({ width: 390, height: 844 });
   assert.ok(await richPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await capture(richPage, "rich-editor-mobile");
+}
+
+async function contextualBlocks(browser: Browser, mobile: boolean) {
+  const fixture = cli("object", "create", "--title", "區塊操作驗收", "--key", key());
+  const page = await openObject(browser, fixture, mobile
+    ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
+    : { viewport: { width: 1440, height: 900 } });
+  const editor = body(page);
+  const paragraphs = editor.locator(":scope > p");
+  const grip = button(page, "區塊操作");
+  const plus = button(page, "插入區塊");
+  const activate = (locator: Locator) => mobile ? locator.tap() : locator.click();
+  const reveal = (locator: Locator) => mobile ? locator.tap() : locator.hover();
+  const device = mobile ? "mobile" : "desktop";
+  await status(page).waitFor({ state: "attached" });
+  await activate(editor);
+  await page.keyboard.insertText("第一段訪談記錄");
+  await editor.press("Enter");
+  await page.keyboard.insertText("第二段訪談記錄");
+  await textIn(paragraphs.nth(1), "第二段訪談記錄");
+  const original = await nodeIDs(paragraphs);
+  await reveal(paragraphs.first());
+  await grip.waitFor();
+  await capture(page, `block-gutter-${device}`);
+  const from = await grip.boundingBox();
+  const to = await paragraphs.nth(1).boundingBox();
+  assert.ok(from && to);
+  const start = { x: from.x + from.width / 2, y: from.y + from.height / 2 };
+  const target = { x: to.x + 10, y: to.y + to.height - 2 };
+  const line = page.locator("[data-block-drop-indicator]");
+  if (mobile) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [target] });
+    await line.waitFor();
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach();
+  } else {
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(target.x, target.y, { steps: 8 });
+    await line.waitFor();
+    await page.mouse.up();
+  }
+  await textIn(paragraphs.first(), "第二段訪談記錄");
+  assert.deepEqual(await nodeIDs(paragraphs), original.toReversed());
+
+  await reveal(paragraphs.first());
+  await activate(plus);
+  await capture(page, `block-insert-${device}`);
+  await activate(button(page, "大標題"));
+  await page.keyboard.insertText("調整後的標題");
+  await textIn(editor.locator(":scope > h1:nth-child(2)"), "調整後的標題");
+
+  await reveal(editor.locator(":scope > h1"));
+  await activate(grip);
+  const blockMenu = actions(page);
+  await blockMenu.waitFor();
+  await capture(page, `block-actions-${device}`);
+  await blockMenu.getByLabel("搜尋區塊操作", { exact: true }).fill("製作區塊副本");
+  await activate(blockMenu.getByRole("button", { name: "製作區塊副本", exact: true }));
+  await blockMenu.waitFor({ state: "hidden" });
+  await textIn(editor.locator(":scope > h1:nth-child(3)"), "調整後的標題");
+  const headings = editor.locator(":scope > h1");
+  assert.equal(new Set(await nodeIDs(headings)).size, 2);
+  await reveal(headings.last());
+  await activate(grip);
+  await activate(blockMenu.getByRole("button", { name: "刪除區塊", exact: true }));
+  await headings.nth(1).waitFor({ state: "detached" });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.close();
 }
 
 const browser = await chromium.launch();
@@ -255,19 +333,18 @@ try {
   const leaf = listBlocks.filter({ hasText: "在開頭說明用途" }).last();
   const leafId = await leaf.getAttribute("data-block-id");
   assert.ok(leafId);
-  await button(page, "區塊操作").click();
-  await button(page, "上移區塊").click();
+  await runBlockAction(page, leaf, "上移區塊");
   assert.equal(await topLists.evaluate(el => el === el.parentElement?.firstElementChild), true);
   assert.deepEqual(await nodeIDs(listBlocks), original);
-  await button(page, "複製區塊").click();
+  await runBlockAction(page, leaf, "複製區塊");
   await editor.locator(":scope > p").click();
-  await button(page, "貼上區塊").click();
+  await runBlockAction(page, editor.locator(":scope > p"), "貼上區塊");
   await topLists.nth(1).waitFor();
   const copied = await nodeIDs(listBlocks);
   assert.equal(copied.length, original.length * 2);
   assert.equal(new Set(copied).size, copied.length);
   assert.deepEqual(await topLists.allInnerTexts(), [originalText, originalText]);
-  await button(page, "復原").click();
+  await runBlockAction(page, topLists.last(), "復原");
   await topLists.nth(1).waitFor({ state: "detached" });
   assert.deepEqual(await nodeIDs(listBlocks), original);
   await status(page).waitFor({ state: "attached" });
@@ -278,7 +355,9 @@ try {
     "在開頭說明用途");
   await capture(page, "nested-blocks");
 
-  console.log("PASS: editor types, block identity, slash interactions, IME, nesting, duplicate/undo, table structure and persistence");
+  await contextualBlocks(browser, false);
+  await contextualBlocks(browser, true);
+  console.log("PASS: editor types, block identity, slash interactions, IME, nesting, duplicate/undo, table structure, persistence and desktop/mobile contextual block controls");
 } finally {
   await browser.close();
 }

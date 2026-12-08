@@ -23,7 +23,7 @@ try {
   const otherClass = field("班級", "text");
   let lin = object("小林");
   const person = await openObject(browser, lin);
-  await person.getByText("物件屬性", { exact: true }).click();
+  await person.getByRole("region", { name: "物件屬性" }).getByRole("button", { name: "新增屬性", exact: true }).click();
   await person.getByText("建立新欄位", { exact: true }).click();
   await person.getByLabel("欄位名稱", { exact: true }).fill("班級");
   const [defined] = await Promise.all([
@@ -33,8 +33,8 @@ try {
   assert.ok(defined.ok(), `Web property creation returned ${defined.status()}`);
   const classField: Field = await defined.json();
   assert.notEqual(classField.id, otherClass.id);
-  await person.getByText("已建立欄位。", { exact: true }).waitFor();
-  assert.equal(await person.getByRole("combobox", { name: /^物件欄位/ }).inputValue(), classField.id);
+  const classEditor = person.getByRole("button", { name: "編輯 班級", exact: true, expanded: true });
+  await classEditor.waitFor();
   await person.getByLabel("欄位值", { exact: true }).fill("資工二甲");
   const [saved] = await Promise.all([
     person.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith("/objects/" + lin.id)),

@@ -1,5 +1,11 @@
+@import "@fontsource-variable/source-sans-3/wght.css";
+@import "@fontsource-variable/source-sans-3/wght-italic.css";
+@import "@fontsource-variable/noto-sans-tc/wght.css";
+
 :root {
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --ui-font: "Source Sans 3 Variable", "Noto Sans TC Variable", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --reading-font: var(--ui-font);
+  font-family: var(--ui-font);
   color: #282c29;
   background: #fff;
   font-synthesis: none;
@@ -14,7 +20,7 @@
 body { margin: 0; }
 ::selection { background: #d6e7d7; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.brand { font: 650 1.42rem/1.2 Georgia, "Times New Roman", serif; letter-spacing: -.04em; }
+.brand { font: 680 1.4rem/1.15 var(--ui-font); letter-spacing: -.025em; }
 .actions, .pager, .page-heading {
   display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
 }
@@ -23,7 +29,7 @@ body { margin: 0; }
 .login-main .sheet { padding: 0; }
 .login-main .brand { margin-bottom: 16px; }
 h1, h2, h3 { color: var(--ink); overflow-wrap: anywhere; text-wrap: balance; }
-h1 { font-size: clamp(1.8rem, 3vw, 2.5rem); line-height: 1.23; letter-spacing: -.035em; margin: 0 0 28px; }
+h1 { font-size: clamp(1.8rem, 3vw, 2.5rem); line-height: 1.23; letter-spacing: -.022em; font-weight: 670; margin: 0 0 28px; }
 h2 { font-size: 1.14rem; letter-spacing: -.018em; margin: 0 0 18px; }
 h3 { font-size: 1rem; margin: 16px 0 8px; }
 p { margin: 0; line-height: 1.65; overflow-wrap: anywhere; }
@@ -52,8 +58,6 @@ button:disabled { opacity: .54; cursor: default; }
 .panel form, .sheet > form, .panel > label { max-width: 640px; }
 .panel label + form, .actions + label, .panel form + .actions { margin-top: 14px; }
 dl { margin: 0 0 20px; display: grid; grid-template-columns: max-content minmax(0,1fr); gap: 6px 20px; }
-dl:has(.prop) { display: block; }
-.prop { display: grid; grid-template-columns: minmax(72px, 26%) 1fr; gap: 12px; padding: 7px 0; }
 dd { margin: 0; overflow-wrap: anywhere; }
 code { font-family: ui-monospace, monospace; font-size: .81em; }
 .table-wrap { max-width: 100%; overflow-x: auto; margin: 12px 0; }
@@ -89,8 +93,6 @@ legend { padding: 0 0 8px; color: var(--muted); font-size: .86rem; }
 details > summary { cursor: pointer; width: fit-content; color: #454d45; font-size: .9rem; font-weight: 550; padding: 6px 4px; }
 details > summary:hover { color: var(--accent); }
 details[open] > summary { margin-bottom: 10px; }
-.object-info { margin-top: 28px; border-top: 1px solid var(--rule); padding-top: 12px; }
-.object-info dl { margin-top: 8px; }
 .collection-columns { padding-left: 24px; }
 .collection-columns li { margin: 5px 0; }
 .collection-columns button { margin-left: 8px; }

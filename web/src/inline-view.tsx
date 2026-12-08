@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { $getNodeByKey } from "lexical";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
@@ -14,6 +14,7 @@ import {
 import { ArrowUpRight, Plus, RefreshCw, Rows3, Search, SlidersHorizontal, Table2 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Results } from "./results";
+import { OpenInlineObjectContext } from "./inline-object-navigation";
 import "./inline-view.css";
 import { InlineBlockTools } from "./editor/block-tools";
 
@@ -37,6 +38,7 @@ function InlineView({
   api: WorkspaceApi;
   change: (action: (ids: string[]) => string[]) => void;
 }) {
+  const openRow = useContext(OpenInlineObjectContext);
   const [selected, setSelected] = useState("");
   const [tools, setTools] = useState<"search" | "group" | null>(null);
   const [titleFilter, setTitleFilter] = useState("");
@@ -291,6 +293,7 @@ function InlineView({
           layout={view.layout}
           api={api}
           open={openObject}
+          openRow={openRow ?? undefined}
           refresh={version}
         />
       )}

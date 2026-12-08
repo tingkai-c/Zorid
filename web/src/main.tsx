@@ -9,18 +9,19 @@ import {
   type Session,
   type WorkspaceObject,
 } from "@klac/core";
-import { FieldCatalog, ObjectFields } from "./fields";
-import { Collection } from "./collection";
+import { FieldCatalog } from "./fields";
 import { Results } from "./results";
-import { QueryEditor, ViewPanel } from "./views";
+import { QueryEditor } from "./views";
 import { CommandMenu } from "./commands";
-import { ObjectEditor } from "./editor/ObjectEditor";
 import { accessDenied, cachedFields, cachedObject, cacheObject, forgetSession, rememberSession, restoreSession } from "./sync/offline";
 import { startPropertySync } from "./sync/property-queue";
 import { registerOfflineShell } from "./sync/shell";
 import { Button } from "./ui/button";
 import { WorkspaceShell } from "./workspace-shell";
 import { ObjectLinks } from "./object-links";
+import { ObjectPage, type ObjectPageWorkspace } from "./object-page";
+import { ObjectPeek } from "./object-peek";
+import { OpenInlineObjectContext, type OpenInlineObject } from "./inline-object-navigation";
 import "./style.css";
 import "./shell.css";
 
@@ -139,16 +140,22 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
   const [item, setItem] = useState<WorkspaceObject>();
   const [lookup, setLookup] = useState(query().get("object") ?? "");
   const [newTitle, setNewTitle] = useState("");
-  const [draft, setDraft] = useState<string>();
   const [busy, setBusy] = useState(Boolean(query().get("object")));
-  const [savingTitle, setSavingTitle] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [conflict, setConflict] = useState(false);
   const keys = useRef(operationKey());
   const navigation = useRef(0);
   const [navigationKey, setNavigationKey] = useState(0);
   const routeLoad = useRef<AbortController>(null);
+  const peekLoad = useRef<AbortController>(null);
+  const [peek, setPeek] = useState<{
+    item: WorkspaceObject;
+    trigger: HTMLAnchorElement;
+    error: string;
+    open: boolean;
+    restoreFocus: boolean;
+    updateRow: Parameters<OpenInlineObject>[2];
+  }>();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
@@ -174,7 +181,13 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
     setError(reason instanceof ApiError ? reason.message : "無法連線至 API。請檢查網路連線後重試。");
   }
 
+  function closePeek(restoreFocus: boolean) {
+    peekLoad.current?.abort();
+    setPeek(current => current?.open ? { ...current, open: false, restoreFocus } : current);
+  }
+
   function clearPage(next: Mode, closeDrawer = true) {
+    closePeek(false);
     routeLoad.current?.abort();
     navigation.current++;
     if (closeDrawer) setNavigationKey(current => current + 1);
@@ -182,12 +195,9 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
     setItem(undefined);
     setLookup("");
     setNewTitle("");
-    setDraft(undefined);
     setMessage("");
     setError("");
     setBusy(false);
-    setSavingTitle(false);
-    setConflict(false);
     keys.current = operationKey();
   }
 
@@ -217,6 +227,7 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
     window.addEventListener("popstate", onPopState);
     return () => {
       routeLoad.current?.abort();
+      peekLoad.current?.abort();
       navigation.current++;
       window.removeEventListener("popstate", onPopState);
     };
@@ -261,52 +272,6 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
     }
   }
 
-  async function saveTitle(title: string) {
-    if (!item || savingTitle || conflict || title === item.title) return;
-    const requestedAt = navigation.current;
-    setDraft(title);
-    setSavingTitle(true);
-    setMessage("");
-    setError("");
-    try {
-      const result = await api.update(item.id, title, item.version,
-        keys.current(["update", item.id, title, item.version]));
-      setListingVersion(current => current + 1);
-      void cacheObject(session, result).catch(() => {});
-      if (requestedAt !== navigation.current) return;
-      updateItem(result);
-      setDraft(undefined);
-      setMessage("已儲存。");
-    } catch (reason) {
-      if (requestedAt !== navigation.current) return;
-      if (reason instanceof ApiError && reason.status === 409) {
-        setConflict(true);
-        setError("物件版本有更新。請載入最新版本，核對標題後再儲存。");
-      } else showError(reason);
-    } finally {
-      if (requestedAt === navigation.current) setSavingTitle(false);
-    }
-  }
-
-  async function reload() {
-    if (!item) return;
-    const requestedAt = navigation.current;
-    setSavingTitle(true);
-    setError("");
-    setMessage("");
-    try {
-      const latest = await cachedObject(session, item.id);
-      if (requestedAt !== navigation.current) return;
-      updateItem(latest);
-      setConflict(false);
-      setMessage("已載入最新版本。");
-    } catch (reason) {
-      if (requestedAt === navigation.current) showError(reason);
-    } finally {
-      if (requestedAt === navigation.current) setSavingTitle(false);
-    }
-  }
-
   function updateItem(result: WorkspaceObject) {
     setItem(current => (current?.id === result.id && current.version <= result.version ? result : current));
     recordRecent(result);
@@ -317,6 +282,7 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
 
   function openResult(result: WorkspaceObject) {
     if (item?.id === result.id) {
+      closePeek(false);
       setNavigationKey(current => current + 1);
       return;
     }
@@ -338,116 +304,112 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
       });
   }
 
+  const openPeek: OpenInlineObject = (result, trigger, updateRow) => {
+    if (item?.id === result.id) {
+      openResult(result);
+      return;
+    }
+    if (peek?.open && peek.item.id === result.id) return;
+    peekLoad.current?.abort();
+    const controller = new AbortController();
+    peekLoad.current = controller;
+    setPeek({ item: result, trigger: peek?.open ? peek.trigger : trigger, error: "", open: true, restoreFocus: true, updateRow });
+    recordRecent(result);
+    void cachedObject(session, result.id, controller.signal).then(latest => {
+      if (!controller.signal.aborted) applyPeekUpdate(latest, updateRow);
+    }, reason => {
+      if (controller.signal.aborted) return;
+      if (accessDenied(reason)) {
+        setRecent(current => current.filter(entry => entry.id !== result.id));
+        setObjects(current => current?.filter(entry => entry.id !== result.id));
+      }
+      setPeek(current => current?.item.id === result.id ? { ...current, error:
+        reason instanceof ApiError ? reason.message : "無法載入物件。請檢查網路連線後重試。",
+      } : current);
+    });
+  };
+
+  function applyPeekUpdate(result: WorkspaceObject, updateRow: Parameters<OpenInlineObject>[2]) {
+    updateItem(result);
+    updateRow(result);
+    setPeek(current => current?.item.id === result.id && current.item.version <= result.version
+      ? { ...current, item: result } : current);
+  }
+
+  function titleSaved(result: WorkspaceObject) {
+    updateItem(result);
+    setListingVersion(current => current + 1);
+  }
+
+  const workspace: ObjectPageWorkspace = {
+    api, session, fields, fieldError, refreshFields, open: openResult,
+    retryFields: () => { void refreshFields().catch(reason => setFieldError(reason.message)); },
+  };
+
   const destinationIds = Object.keys(destinations) as Mode[];
   return (
     <WorkspaceShell workspaceId={session.workspaceId} leave={leave} navigationKey={navigationKey}
       sidebar={<>
-        <CommandMenu api={api} recent={recent} openObject={openResult}
+        <CommandMenu api={api} recent={recent} openObject={openResult} disabled={peek?.open}
           commands={destinationIds.map(id => ({ id, ...destinations[id], run: () => changeMode(id) }))} />
         <ObjectLinks label="最近開啟" items={recent} selected={item?.id} open={openResult} />
         <ObjectLinks label="物件" items={objects} selected={item?.id} open={openResult} reorderKey={session.workspaceId} />
       </>}>
-      <article className={item?.kind === "collection" || item?.kind === "view" || !item ? "sheet" : "sheet document-sheet"}>
-        <div className="page-heading">
-          <h1 tabIndex={-1} ref={heading}>
-            {item ? (
-              <span key={item.id} className="inline-title" role="textbox" aria-label="標題"
-                aria-readonly={savingTitle || conflict} contentEditable={savingTitle || conflict ? false : "plaintext-only"}
-                suppressContentEditableWarning
-                onBlur={event => {
-                  if (savingTitle || conflict) return;
-                  const next = event.currentTarget.innerText.trim().replace(/[\r\n]+/g, " ") || item.title;
-                  event.currentTarget.textContent = next;
-                  if (next !== draft) void saveTitle(next);
-                }}
-                onKeyDown={event => {
-                  if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-                  if (event.key === "Escape") {
-                    event.currentTarget.textContent = draft ?? item.title;
-                    event.currentTarget.blur();
-                  }
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    event.currentTarget.blur();
-                  }
-                }}>{draft ?? item.title}</span>
-            ) : destinations[mode].label}
-          </h1>
-        </div>
-        {error && <p className="error title-error" role="alert">{error}</p>}
-        {draft !== undefined && !savingTitle && (
-          <div className="actions title-recovery">
-            <Button type="button" disabled={conflict} onClick={() => void saveTitle(draft)}>儲存標題</Button>
-            <Button type="button" onClick={() => void reload()}>載入最新版本</Button>
-            <Button type="button" onClick={() => {
-              setDraft(undefined);
-              setConflict(false);
-              setError("");
-            }}>放棄修改</Button>
-          </div>
-        )}
-        {(message || savingTitle) && <p className="visually-hidden" role="status">{savingTitle ? "儲存標題中…" : message}</p>}
-        {fieldError && ["fields", "query"].includes(mode) && (
-          <p className="error" role="alert">
-            {fieldError}{" "}
-            <Button onClick={() => void refreshFields().catch(reason => setFieldError(reason.message))}>
-              重新載入欄位
-            </Button>
-          </p>
-        )}
-        {mode === "browse" && (
-          <Results api={api} criteria={{}} fields={fields} open={openResult} name="物件列表" />
-        )}
-        {mode === "fields" && <FieldCatalog api={api} fields={fields} refresh={refreshFields} />}
-        {mode === "query" && <QueryEditor api={api} fields={fields} open={openResult} />}
-        {!item && ["open", "create", "collection"].includes(mode) && (
-          <form className="object-form" onSubmit={event => { event.preventDefault(); void submit(); }}>
-            {mode === "open" ? (
-              <label>Object ID
-                <input name="objectId" required disabled={busy} value={lookup}
-                  onChange={event => setLookup(event.target.value)} />
-              </label>
-            ) : (
-              <label>標題
-                <input name="title" required disabled={busy} value={newTitle}
-                  onChange={event => setNewTitle(event.target.value)} />
-              </label>
-            )}
-            <Button type="submit" variant="solid" disabled={busy || !(mode === "open" ? lookup.trim() : newTitle.trim())}>
-              {busy ? "處理中…" : mode === "open" ? "開啟" : mode === "collection" ? "建立集合" : "建立"}
-            </Button>
-          </form>
-        )}
-        {item && (
-          <>
-            {item.kind === "collection" ? (
-              <Collection key={item.id} api={api} fields={fields} open={openResult} item={item} update={updateItem} />
-            ) : item.kind === "view" ? (
-              <ViewPanel key={item.id} api={api} fields={fields} open={openResult} item={item} update={updateItem} />
-            ) : null}
-            <ObjectEditor key={"body:" + item.id} session={session} objectId={item.id} />
-            <details className="object-metadata" key={"metadata:" + item.id}>
-              <summary>物件屬性</summary>
-              {fieldError && <p className="error" role="alert">
+      <OpenInlineObjectContext value={openPeek}>
+        {item ? (
+          <ObjectPage key={item.id} workspace={workspace} item={item} update={updateItem}
+            titleSaved={titleSaved} heading={heading} notice={message} loadError={error} />
+        ) : (
+          <article className="sheet">
+            <div className="page-heading">
+              <h1 tabIndex={-1} ref={heading}>{destinations[mode].label}</h1>
+            </div>
+            {error && <p className="error title-error" role="alert">{error}</p>}
+            {fieldError && ["fields", "query"].includes(mode) && (
+              <p className="error" role="alert">
                 {fieldError}{" "}
                 <Button onClick={() => void refreshFields().catch(reason => setFieldError(reason.message))}>
                   重新載入欄位
                 </Button>
-              </p>}
-              <ObjectFields session={session} open={openResult} refresh={refreshFields} api={api} fields={fields} item={item} update={updateItem} />
-              <details className="object-info">
-                <summary>物件資訊</summary>
-                <dl>
-                  <dt>Object ID</dt>
-                  <dd><code>{item.id}</code></dd>
-                  <dt>版本</dt>
-                  <dd>{item.version}</dd>
-                </dl>
-              </details>
-            </details>
-          </>
+              </p>
+            )}
+            {mode === "browse" && (
+              <Results api={api} criteria={{}} fields={fields} open={openResult} name="物件列表" />
+            )}
+            {mode === "fields" && <FieldCatalog api={api} fields={fields} refresh={refreshFields} />}
+            {mode === "query" && <QueryEditor api={api} fields={fields} open={openResult} />}
+            {["open", "create", "collection"].includes(mode) && (
+              <form className="object-form" onSubmit={event => { event.preventDefault(); void submit(); }}>
+                {mode === "open" ? (
+                  <label>Object ID
+                    <input name="objectId" required disabled={busy} value={lookup}
+                      onChange={event => setLookup(event.target.value)} />
+                  </label>
+                ) : (
+                  <label>標題
+                    <input name="title" required disabled={busy} value={newTitle}
+                      onChange={event => setNewTitle(event.target.value)} />
+                  </label>
+                )}
+                <Button type="submit" variant="solid" disabled={busy || !(mode === "open" ? lookup.trim() : newTitle.trim())}>
+                  {busy ? "處理中…" : mode === "open" ? "開啟" : mode === "collection" ? "建立集合" : "建立"}
+                </Button>
+              </form>
+            )}
+          </article>
         )}
-      </article>
+        {peek && <ObjectPeek workspace={workspace} item={peek.item} trigger={peek.trigger} open={peek.open}
+          error={peek.error} restoreFocus={peek.restoreFocus} close={() => closePeek(true)} expand={openResult}
+          closed={() => {
+            if (!peek.restoreFocus) heading.current?.focus();
+            setPeek(current => current?.open ? current : undefined);
+          }}
+          update={result => applyPeekUpdate(result, peek.updateRow)}
+          titleSaved={result => {
+            applyPeekUpdate(result, peek.updateRow);
+            setListingVersion(current => current + 1);
+          }} />}
+      </OpenInlineObjectContext>
     </WorkspaceShell>
   );
 }

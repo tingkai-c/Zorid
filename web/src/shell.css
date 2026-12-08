@@ -66,8 +66,8 @@
   background: transparent;
   text-align: start;
   color: var(--muted);
-  font-weight: 500;
-  font-size: .86rem;
+  font-weight: 450;
+  font-size: .9375rem;
   text-decoration: none;
 }
 
@@ -84,8 +84,8 @@
   margin: 0 0 4px;
   padding: 0 8px;
   color: var(--muted);
-  font-size: .77rem;
-  font-weight: 600;
+  font-size: .8125rem;
+  font-weight: 540;
 }
 
 .sidebar-group ul { list-style: none; margin: 0; padding: 0; }
@@ -143,7 +143,7 @@
 }
 
 .document-sheet .page-heading h1 {
-  font-size: clamp(1.85rem, 4.1vw, 2.85rem);
+  font-size: clamp(2rem, 3.4vw, 2.625rem);
   margin-bottom: 23px;
 }
 
@@ -165,8 +165,6 @@
   outline-offset: 5px;
 }
 .inline-title[aria-readonly="true"] { cursor: default; }
-.object-metadata { margin-top: 30px; border-top: 1px solid var(--rule); padding-top: 8px; }
-.object-metadata > summary { color: var(--muted); }
 .title-error { margin-bottom: 12px; }
 .title-recovery { margin-bottom: 20px; }
 .visually-hidden {

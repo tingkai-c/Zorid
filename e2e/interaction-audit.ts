@@ -133,8 +133,7 @@ try {
   await buttons("開啟").click();
   await heading(fixture.title).waitFor();
   assert.equal(await page.getByRole("alert").count(), 0);
-  await page.getByText("物件屬性", { exact: true }).click();
-  await page.getByText("物件資訊", { exact: true }).click();
+  await buttons("物件資訊").click();
   await page.getByText(fixture.id, { exact: true }).waitFor();
 
   await runWorkspaceCommand(page, "所有物件");

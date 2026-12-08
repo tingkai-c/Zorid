@@ -38,8 +38,8 @@ try {
   await page.evaluate(() => window.klacIPad.agentArrived());
   await page.keyboard.insertText("補充");
   await page.getByText("訪談提綱補充", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "區塊操作", exact: true }).click();
-  await page.getByRole("button", { name: "復原", exact: true }).click();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("dialog", { name: "區塊操作", exact: true }).getByRole("button", { name: "復原", exact: true }).click();
   await page.getByText("訪談提綱", { exact: true }).waitFor();
   assert.equal(await page.locator(`[data-block-id="${inserted.block.id}"]`).textContent(), "代理摘要");
   console.log("PASS: iPad-profile WebKit received a CLI insertion, preserved the caret and kept the insertion after local undo");

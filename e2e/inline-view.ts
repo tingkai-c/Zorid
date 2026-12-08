@@ -127,6 +127,24 @@ try {
   await other.reload();
   await mirror.getByRole("tab", { name: completed.title }).waitFor();
   assert.equal(await mirror.getByRole("tab").count(), 2);
+  const inlineUrl = other.url();
+  const row = mirror.getByRole("link", { name: tasks[1], exact: true });
+  await row.press("Enter");
+  const peek = other.getByRole("dialog", { name: tasks[1], exact: true });
+  const peekEditor = peek.getByRole("textbox", { name: "正文", exact: true });
+  await peekEditor.waitFor();
+  assert.equal(other.url(), inlineUrl);
+  await peek.locator('[data-body-sync="synced"]').waitFor({ state: "attached" });
+  await peekEditor.click();
+  await other.keyboard.press("/");
+  await peek.getByRole("listbox", { name: "插入區塊", exact: true }).getByRole("option", { name: "大標題", exact: true }).click();
+  await other.keyboard.insertText("小組討論提綱");
+  await peekEditor.getByRole("heading", { name: "小組討論提綱", exact: true, level: 1 }).waitFor();
+  await peek.locator('[data-body-sync="synced"]').waitFor({ state: "attached" });
+  await capture(other, "object-peek");
+  await other.keyboard.press("Escape");
+  await peek.waitFor({ state: "hidden" });
+  assert.ok(await row.evaluate(el => el === document.activeElement));
   const mobile = await openObject(browser, note, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const mobileView = mobile.getByRole("region", { name: "內嵌檢視" });
   await mobileView.getByRole("link", { name: tasks[1] }).waitFor();
@@ -140,7 +158,17 @@ try {
   assert.ok(settings && settings.x >= 0 && settings.x + settings.width <= width.viewport, JSON.stringify(settings));
   console.log(`Mobile inline settings ${JSON.stringify({ ...width, settings })}`);
   await capture(mobile, "inline-settings-mobile");
-  console.log("PASS: inline View tabs, shared block, persisted references and refreshed CLI values");
+  await mobileSettings.getByRole("button", { name: "完成", exact: true }).tap();
+  await mobileView.getByRole("link", { name: tasks[1], exact: true }).tap();
+  const mobilePeek = mobile.getByRole("dialog", { name: tasks[1], exact: true });
+  await mobilePeek.getByRole("heading", { name: "小組討論提綱", exact: true, level: 1 }).waitFor();
+  assert.equal(new URL(mobile.url()).searchParams.get("object"), note.id);
+  await capture(mobile, "object-peek-mobile");
+  await mobilePeek.getByRole("button", { name: "開啟完整頁面", exact: true }).tap();
+  await mobilePeek.waitFor({ state: "hidden" });
+  await mobile.getByRole("heading", { name: tasks[1], exact: true }).waitFor();
+  assert.equal(new URL(mobile.url()).searchParams.get("object"), records[1].id);
+  console.log("PASS: inline View tabs, shared block, persisted references, refreshed CLI values and desktop/mobile row peek");
 } finally {
   await browser.close();
 }

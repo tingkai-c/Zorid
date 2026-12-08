@@ -17,6 +17,7 @@
 }
 .body-content:focus-visible { outline: none; }
 .body-content p { line-height: inherit; }
+.body-content > p { max-inline-size: 72ch; }
 .body-content p + p { margin-top: .65em; }
 .body-content > * + * { margin-top: .72em; }
 .body-content h1,
@@ -118,44 +119,118 @@
   color: var(--muted);
   pointer-events: none;
 }
-.body-tools-panel { margin-block: 4px; }
-.body-tools-contextual {
-  display: none;
+.object-body:has(> .body-content) {
+  --gutter-button: 26px;
+  --gutter-inset: max(0px, calc(59px - 5vw));
+}
+.object-body > .body-content {
+  width: calc(100% - var(--gutter-inset));
+  margin-inline-start: var(--gutter-inset);
+}
+.object-body > .body-placeholder { inset-inline-start: var(--gutter-inset); }
+.body-gutter {
   position: absolute;
-  inset-inline-end: 0;
-  bottom: 100%;
   z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 100ms ease;
 }
-.object-body:has(.body-content:focus, .body-tools-contextual:focus-within) .body-tools-contextual {
-  display: block;
+.object-body:hover > .body-gutter,
+.object-body:focus-within > .body-gutter,
+.body-gutter[data-open],
+.body-gutter[data-dragging] {
+  opacity: 1;
+  pointer-events: auto;
 }
-.body-tools-contextual .body-tools {
+.body-gutter button.ui-button[data-icon-only] {
+  min-width: var(--gutter-button);
+  width: var(--gutter-button);
+  min-height: var(--gutter-button);
+  touch-action: none;
+}
+.body-gutter button.body-gutter-grip { cursor: grab; }
+.body-gutter[data-dragging] button.body-gutter-grip { cursor: grabbing; }
+.body-content [data-block-chrome-active] {
+  background-color: color-mix(in srgb, var(--selected) 65%, transparent);
+  border-radius: 5px;
+}
+.body-gutter-menu {
   position: absolute;
-  inset-inline-end: 0;
-  top: 100%;
-  width: max-content;
-  max-width: min(360px, calc(100vw - 40px));
-  padding: 6px;
+  z-index: 8;
+  inset-inline-start: calc(var(--gutter-inset) + var(--gutter-offset));
+  width: min(250px, calc(100% - var(--gutter-inset) - var(--gutter-offset)));
+  display: flex;
+  flex-direction: column;
   border: 1px solid var(--rule);
-  border-radius: 8px;
+  border-radius: 9px;
   background: #fff;
+  color: var(--ink);
   box-shadow: 0 8px 24px #272c2423;
+  transform: translateY(calc(var(--gutter-button) + 4px));
 }
-.body-tools-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.body-gutter-menu[data-above] { transform: translateY(calc(-100% - 4px)); }
+.body-gutter-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--muted);
+}
+.body-gutter-search input {
+  min-width: 0;
+  min-height: 34px;
+  width: 100%;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  padding: 4px;
+  font-size: .88rem;
+}
+.body-gutter-search input:focus-visible { outline-offset: -1px; }
+.body-gutter-options {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+}
+.body-gutter-options button.ui-button[data-variant] {
+  justify-content: flex-start;
+  width: 100%;
+  gap: 8px;
+}
+.body-gutter-options p {
+  padding: 7px 8px;
+  color: var(--muted);
+  font-size: .86rem;
+}
+.body-drop-indicator {
+  position: absolute;
+  z-index: 4;
+  height: 2px;
+  inset-inline: var(--gutter-inset) 0;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+@media (max-width: 720px) {
+  .object-body:has(> .body-content) { --gutter-inset: 43px; }
+}
+@media (pointer: coarse) {
+  .object-body:has(> .body-content) {
+    --gutter-button: 31px;
+    --gutter-inset: max(47px, calc(69px - 5vw));
+  }
+  .body-gutter { opacity: 1; pointer-events: auto; }
+}
 .body-tools {
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
   margin-block: 4px 2px;
-}
-.body-tools[hidden] { display: none; }
-.body-table-tools {
-  display: flex;
-  flex-basis: 100%;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding-top: 4px;
-  border-top: 1px solid var(--rule);
 }
 .body-status {
   display: flex;
@@ -205,5 +280,5 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .body-slash-menu { animation: none; }
-  .body-slash-menu li { transition: none; }
+  .body-slash-menu li, .body-gutter { transition: none; }
 }
