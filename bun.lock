@@ -44,7 +44,7 @@
     },
     "desktop": {
       "name": "@zorid/desktop",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "devDependencies": {
         "@electron/osx-sign": "2.7.2",
         "electron": "45.6.1",

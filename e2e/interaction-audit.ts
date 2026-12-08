@@ -195,7 +195,7 @@ try {
   await menu.getByRole("option", { name: "新增集合" }).click();
   await heading("新增集合").waitFor();
   if (await mobileToggle.getAttribute("aria-expanded") === "false") await mobileToggle.click();
-  await buttons("離開").click();
+  await buttons("登出").click();
   await page.getByLabel("存取權杖").waitFor();
   assert.equal(await sidebar.count(), 0);
   console.log("PASS: keyboard focus, cursor, hover, reduced motion, command search and navigation, lookup recovery, pagination, narrow viewport and logout");

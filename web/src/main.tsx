@@ -540,7 +540,7 @@ function App() {
   if (!session) return <PasskeyAccess device={device} onConnect={connectPasskey}
     fallback={!device && <TokenAccess onConnect={next => {
       try { sessionStorage.removeItem(recentKey(next)); } catch { /* Optional browser storage. */ }
-      setLocation(next.workspaceId);
+      if (query().get("workspace") !== next.workspaceId) setLocation(next.workspaceId);
       rememberSession(next);
       connect(next);
     }} />}>

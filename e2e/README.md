@@ -4,7 +4,7 @@ The tests drive Chromium with Playwright and run the compiled Zorid CLI against 
 
 ### Passkey and CLI sign-in
 
-Start the authenticated stack with a fresh database and a configured bootstrap code. Serve the production Web build and the authentication endpoints on the same localhost or HTTPS origin. The browser and the auth service must agree on the WebAuthn origin and relying party.
+Install workspace dependencies with `bun install --frozen-lockfile` and Chromium with `bunx playwright install chromium` from `e2e`. Start the authenticated stack with a fresh database and a configured bootstrap code. Serve the production Web build and the authentication endpoints on the same localhost or HTTPS origin. The browser and the auth service must agree on the WebAuthn origin and relying party.
 
 ```sh
 (cd cli && go build -o /tmp/zorid-e2e .)

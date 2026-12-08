@@ -19,13 +19,12 @@ const bootstrapCode = requireEnv("ZORID_BOOTSTRAP_CODE");
 const screenshots = process.env.ZORID_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SCRATCH_DIR;
 
 function runCLI(configHome: string, ...args: string[]) {
-  // Use only locally saved credentials for subsequent CLI requests.
+  // Subsequent commands use the locally saved server and credentials.
   const child = spawn(cli, args, {
     env: {
       PATH: process.env.PATH,
       XDG_CONFIG_HOME: configHome,
-      ZORID_API_URL: apiURL,
-      ZORID_AUTH_URL: authURL,
+      ...(args[0] === "login" && { ZORID_API_URL: apiURL, ZORID_AUTH_URL: authURL }),
     },
     stdio: ["ignore", "pipe", "pipe"],
     timeout: 75_000,
@@ -58,11 +57,16 @@ async function cliJSON<T>(configHome: string, ...args: string[]) {
 async function capture(page: Page, name: string, mask: Locator[] = []) {
   if (!screenshots) return;
   await mkdir(screenshots, { recursive: true });
-  await page.screenshot({ path: join(screenshots, `zorid-auth-${name}.png`), animations: "disabled", mask });
+  await page.screenshot({
+    path: join(screenshots, `zorid-auth-${name}.png`),
+    animations: "disabled",
+    mask,
+    maskColor: "#d4d4d4",
+  });
 }
 
 async function withDeviceLogin(page: Page, configHome: string, approve: boolean) {
-  const login = runCLI(configHome, "login");
+  const login = runCLI(configHome, "login", "--no-browser");
   try {
     let verificationURL: string | undefined;
     let code: string | undefined;
@@ -83,7 +87,7 @@ async function withDeviceLogin(page: Page, configHome: string, approve: boolean)
     await deviceCode.fill(code);
     await page.getByRole("button", { name: "查看授權請求", exact: true }).click();
     const decision = page.getByRole("button", { name: approve ? "授權裝置" : "拒絕", exact: true });
-    await decision.waitFor();
+    await page.getByText("zorid-cli", { exact: true }).waitFor();
     await page.locator("h2:focus", { hasText: "確認授權請求" }).waitFor();
     await capture(page, approve ? "device-approval" : "device-denial-narrow", [page.locator("dd code")]);
     if (approve) {

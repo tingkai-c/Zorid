@@ -9,13 +9,13 @@ go test ./...
 
 ## Sign in
 
-Set `ZORID_API_URL` to the API base URL. When Better Auth runs at a separate URL, also set `ZORID_AUTH_URL`.
+First-time login defaults to the local Compose server at `http://localhost:8088`. Later logins reuse the saved server URLs. Set `ZORID_API_URL` to choose a server and `ZORID_AUTH_URL` when Better Auth runs at a separate URL.
 
 ```sh
 /tmp/zorid login
 ```
 
-Open the URL printed by the CLI, sign in, and approve the displayed code. The command prints the workspace and actor IDs as JSON when it completes. The CLI stores the session in `zorid/session.json` under your user configuration directory and exchanges it for a fresh API token on each command. Subsequent commands use the saved URLs and workspace by default. Run `zorid login` again when the session expires or you change servers.
+The CLI prints a verification link and code, and tries to open your browser from an interactive local terminal. Use the printed link over SSH, in headless environments, or with `zorid login --no-browser`. Sign in and approve the displayed code. The command prints the workspace and actor IDs as JSON when it completes. The CLI stores the session in `zorid/session.json` under your user configuration directory and exchanges it for a fresh API token on each command. Subsequent commands use the saved URLs and workspace by default. Run `zorid login` again when the session expires or you change servers.
 
 ## Agent credentials
 

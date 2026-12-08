@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const usage = `zorid login
+const usage = `zorid login [--no-browser]
 zorid object create --title TITLE [--kind document|file|collection] --key KEY
 zorid object get --id ID
 zorid object update --id ID --version N --key KEY [--title TITLE] [--properties JSON] [--collections JSON] [--columns JSON]
@@ -39,7 +39,7 @@ zorid search run --query TEXT [--limit N] [--kind document|file|collection|view]
 zorid search jobs [--limit N] [--offset N]
 zorid search retry --id JOB_ID --key KEY
 
-Set ZORID_API_URL to the API base URL and run zorid login for browser authorization.
+Run zorid login for browser authorization. Set ZORID_API_URL to choose a server.
 For agent credentials, set ZORID_TOKEN and ZORID_WORKSPACE in the environment.
 --workspace overrides the default workspace.
 Reuse the same --key for retries of the same write. Use a fresh key for a new write.

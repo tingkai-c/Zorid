@@ -13,13 +13,17 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
 )
 
-const deviceClientID = "zorid-cli"
+const (
+	deviceClientID  = "zorid-cli"
+	defaultLoginURL = "http://localhost:8088"
+)
 
 type identity struct {
 	WorkspaceID string `json:"workspaceId"`
@@ -43,6 +47,61 @@ func baseURL(raw string) (*url.URL, error) {
 
 func secureLoginURL(u *url.URL) bool {
 	return u.Scheme == "https" || (u.Scheme == "http" && (strings.EqualFold(u.Hostname(), "localhost") || net.ParseIP(u.Hostname()).IsLoopback()))
+}
+
+func loginURLs(getenv func(string) string, saved loginSession) (*url.URL, *url.URL, error) {
+	rawAPI := zoridEnv(getenv, "API_URL")
+	if rawAPI == "" {
+		rawAPI = saved.APIURL
+		if rawAPI == "" {
+			rawAPI = defaultLoginURL
+		}
+	}
+	api, err := baseURL(rawAPI)
+	if err != nil || !secureLoginURL(api) {
+		return nil, nil, errors.New("set ZORID_API_URL to an HTTPS or loopback HTTP base URL")
+	}
+	rawAuth := zoridEnv(getenv, "AUTH_URL")
+	if rawAuth == "" && api.String() == saved.APIURL {
+		rawAuth = saved.AuthURL
+	}
+	if rawAuth == "" {
+		return api, api, nil
+	}
+	auth, err := baseURL(rawAuth)
+	if err != nil || !secureLoginURL(auth) {
+		return nil, nil, errors.New("set ZORID_AUTH_URL to an HTTPS or loopback HTTP base URL")
+	}
+	return api, auth, nil
+}
+
+func isTerminal(file *os.File) bool {
+	info, err := file.Stat()
+	if err != nil || info.Mode()&os.ModeCharDevice == 0 {
+		return false
+	}
+	null, err := os.Stat(os.DevNull)
+	return err != nil || !os.SameFile(info, null)
+}
+
+func browserCommand(goos string, getenv func(string) string, interactive, noBrowser bool, target string) []string {
+	if noBrowser || !interactive || getenv("SSH_CONNECTION") != "" || getenv("SSH_CLIENT") != "" || getenv("SSH_TTY") != "" {
+		return nil
+	}
+	switch goos {
+	case "darwin":
+		return []string{"open", target}
+	case "windows":
+		if strings.EqualFold(getenv("SESSIONNAME"), "Services") {
+			return nil
+		}
+		return []string{"rundll32.exe", "url.dll,FileProtocolHandler", target}
+	case "linux", "freebsd", "openbsd", "netbsd", "dragonfly":
+		if getenv("DISPLAY") != "" || getenv("WAYLAND_DISPLAY") != "" {
+			return []string{"xdg-open", target}
+		}
+	}
+	return nil
 }
 
 func validUserCode(code string) bool {
@@ -202,22 +261,17 @@ func pollDevice(ctx context.Context, client *http.Client, auth *url.URL, code st
 func runLogin(ctx context.Context, args []string, getenv func(string) string, client *http.Client, out, errOut io.Writer) int {
 	flags := flag.NewFlagSet("login", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
+	noBrowser := flags.Bool("no-browser", false, "print the verification link without launching a browser")
 	if err := flags.Parse(args); err == flag.ErrHelp {
-		fmt.Fprintln(out, "zorid login\n\nSet ZORID_API_URL and, if separate, ZORID_AUTH_URL.")
+		fmt.Fprintln(out, "zorid login [--no-browser]\n\nDefaults to the saved server or http://localhost:8088. Set ZORID_API_URL and ZORID_AUTH_URL to override.")
 		return 0
 	} else if err != nil || flags.NArg() != 0 {
-		return fail(errOut, 2, "invalid_arguments", "usage: zorid login")
+		return fail(errOut, 2, "invalid_arguments", "usage: zorid login [--no-browser]")
 	}
-	api, err := baseURL(zoridEnv(getenv, "API_URL"))
-	if err != nil || !secureLoginURL(api) {
-		return fail(errOut, 2, "invalid_arguments", "set ZORID_API_URL to an HTTPS or loopback HTTP base URL")
-	}
-	auth := api
-	if raw := zoridEnv(getenv, "AUTH_URL"); raw != "" {
-		auth, err = baseURL(raw)
-		if err != nil || !secureLoginURL(auth) {
-			return fail(errOut, 2, "invalid_arguments", "set ZORID_AUTH_URL to an HTTPS or loopback HTTP base URL")
-		}
+	saved, _ := readSession(getenv)
+	api, auth, err := loginURLs(getenv, saved)
+	if err != nil {
+		return fail(errOut, 2, "invalid_arguments", err.Error())
 	}
 	var device struct {
 		DeviceCode      string `json:"device_code"`
@@ -236,6 +290,14 @@ func runLogin(ctx context.Context, args []string, getenv func(string) string, cl
 	}
 	if _, err := fmt.Fprintf(errOut, "Open %s\nEnter code %s\n", verify, device.UserCode); err != nil {
 		return fail(errOut, 1, "output_error", "could not print the device login instructions")
+	}
+	terminal, ok := errOut.(*os.File)
+	interactive := ok && isTerminal(os.Stdin) && isTerminal(terminal)
+	if command := browserCommand(runtime.GOOS, getenv, interactive, *noBrowser, verify.String()); len(command) > 0 {
+		browser := exec.Command(command[0], command[1:]...)
+		if err := browser.Start(); err == nil {
+			go browser.Wait()
+		}
 	}
 	interval := time.Duration(device.Interval) * time.Second
 	if interval == 0 {

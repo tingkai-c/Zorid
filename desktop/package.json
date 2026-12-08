@@ -2,7 +2,7 @@
   "name": "@zorid/desktop",
   "productName": "Zorid",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "main": "main.cjs",
   "scripts": {
     "build": "bun run --cwd ../web build && bun package.cjs",
