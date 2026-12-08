@@ -75,6 +75,9 @@ async function importSigningIdentity(credentials, temp, keychain) {
   const password = randomBytes(24).toString("hex");
   run("security", ["create-keychain", "-p", password, keychain]);
   run("security", ["unlock-keychain", "-p", password, keychain]);
+  const searchList = run("security", ["list-keychains", "-d", "user"])
+    .split("\n").map(line => line.trim().replace(/^"|"$/g, "")).filter(Boolean);
+  run("security", ["list-keychains", "-d", "user", "-s", keychain, ...searchList]);
   run("security", ["import", certificate, "-k", keychain, "-P", credentials.password, "-T", "/usr/bin/codesign"]);
   run("security", ["set-key-partition-list", "-S", "apple-tool:,apple:", "-s", "-k", password, keychain]);
   const identities = run("security", ["find-identity", "-v", "-p", "codesigning", keychain]);
