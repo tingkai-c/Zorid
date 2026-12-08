@@ -1,12 +1,12 @@
 # Klac 實作順序
 
-第一個可用版本要讓使用者先存下一筆資料，之後再為它加上結構。以下是依相依性排序的實作計畫。每個階段都透過使用者或 agent 實際使用的入口驗收。
+五個客戶端是桌面、手機、iPad、Web，以及供 agent 使用的 CLI。第一個可用版本要讓使用者先存下一筆資料，之後再為它加上結構。以下是依相依性排序的實作計畫。每個階段都透過使用者或 agent 實際使用的入口驗收。
 
-## 1. Workspace 與 Object API
+## 1. Workspace、Object API 與 CLI
 
-建立 Go API、PostgreSQL migrations 和 React／TypeScript 客戶端。建立 workspace、使用者與 agent 身分、授權、Object 建立與讀寫；讓人和 agent 共用同一份 API 契約。加入操作識別碼與版本檢查，讓重試和並行更新有明確結果。
+建立 Go API、PostgreSQL migrations、Web 客戶端與可供人和 agent 使用的獨立 CLI。CLI 支援選擇 workspace、建立及讀寫 Object，以結構化 JSON 輸出供腳本串接。建立 workspace、使用者與 agent 身分、授權、Object 建立與讀寫；讓人和 agent 共用同一份 API 契約。加入操作識別碼與版本檢查，讓重試和並行更新有明確結果。
 
-**驗收**　使用者建立一筆標題為「小林」的獨立 Object，agent 經授權後能讀到同一個 ID。重送建立操作只得到一筆資料。另一個 workspace 的憑證無法讀取或修改小林。
+**驗收**　使用者以 CLI 建立「小林」並取得 Object ID；在 Web 開啟同一 ID 並更新標題，再由持有授權憑證的 agent 呼叫 CLI，從 JSON 輸出讀回新標題。重送建立操作只得到一筆資料。另一個 workspace 的憑證無法讀取或修改小林。
 
 ## 2. Property、Collection、Query 與 View
 
@@ -26,11 +26,11 @@
 
 **驗收**　拖入一份未分類的 PDF，隨即能開啟並加筆記。擷取完成後能搜到指定段落；同一 PDF 嵌入兩份筆記，移除一處仍可由檔案庫開啟。上傳新版後，舊的引用仍開啟原版本與頁碼。工作重試或重建索引後沒有重複結果。
 
-## 5. 桌面與手機
+## 5. 桌面、手機與 iPad 整合及五端驗收
 
 以 Electron 和 Capacitor 承載同一套前端，分別處理桌面拖放、行動導覽、軟鍵盤、觸控選取和裝置端儲存。擴充本機快取與待同步操作，顯示離線和衝突狀態。
 
-**驗收**　在桌面上傳講義並編輯正文，在手機打開後離線續寫、關閉並重開 App，再連線驗證桌面收到修改。在 iPad WebView 驗證中文輸入、從嵌入 View 返回正文、觸控選取，以及相同屬性的離線衝突處理。
+**驗收**　在桌面上傳講義並編輯正文，在手機打開後離線續寫、關閉並重開 App，再連線驗證桌面收到修改。在 iPad 驗證中文輸入、嵌入 View 的鍵盤焦點與觸控選取。從 Web 核對已合併的正文，由 agent 用 CLI 查得同一 Object 與引用；驗證五端都遵守同一 workspace 的權限與欄位版本規則。
 
 ## 6. Agent、排程與 miniapp
 

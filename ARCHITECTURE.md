@@ -6,15 +6,17 @@
 
 ```mermaid
 flowchart TD
-  UI["Web / Electron / Capacitor · React + Lexical"]
-  A["Agent / automation / miniapp"]
+  UI["Web / 桌面 / 手機 / iPad · React + Lexical"]
+  A["Agent"] --> CLI["klac CLI"]
+  EXT["Automation / miniapp"]
   API["Go · Object、Query、檔案與正文操作 API"]
   SY["共編服務 · Yjs"]
   PG["PostgreSQL"]
   F["原檔儲存"]
   W["背景 worker"]
   UI --> API
-  A --> API
+  CLI --> API
+  EXT --> API
   UI <-->|授權 WebSocket| SY
   API -->|依 blockId 編輯| SY
   API --> PG
@@ -24,7 +26,19 @@ flowchart TD
   W --> F
 ```
 
-Go 是 workspace 存取規則與資料操作的入口。建議以獨立的 TypeScript 程序承接 Lexical/Yjs 共編，與前端共用節點格式。技術選型已定為 Lexical、Go、PostgreSQL、Yjs；共編傳輸套件、檔案儲存供應商與部署位置留到實作驗證。桌面和手機共享編輯模型，各自處理檔案匯入、觸控、鍵盤與返回操作。
+Go 是 workspace 存取規則與資料操作的入口。建議以獨立的 TypeScript 程序承接 Lexical/Yjs 共編，與前端共用節點格式。技術選型已定為 Lexical、Go、PostgreSQL、Yjs；共編傳輸套件、檔案儲存供應商與部署位置留到實作驗證。
+
+## 五種 client
+
+| Client | 主要操作與平台整合 |
+|---|---|
+| Web | 瀏覽器直接開啟 Object 連結、編輯正文與檢視集合。 |
+| 桌面 | Electron 承載共享前端，支援檔案拖放與桌面鍵盤操作。 |
+| 手機 | Capacitor 承載共享前端，提供單欄導覽、分享匯入與離線續寫。 |
+| iPad | 共用 Capacitor 與編輯模型，獨立驗收大螢幕導覽、觸控選取及外接鍵盤；手寫編輯預留給 iPad。 |
+| CLI | Agent 以自己的身分執行 `klac`，透過同一公開 API 查詢與修改知識庫。 |
+
+CLI 提供非互動操作，依憑證與指定 workspace 執行命令。成功時可輸出 JSON 至 stdout，失敗時回傳非零退出碼及 stderr 錯誤資訊。後續依 API 進度提供欄位、Query、檔案和 block 操作。Go API 保留實際 agent 身分並執行授權、衝突檢查與重試去重。
 
 ## Object 模型
 
