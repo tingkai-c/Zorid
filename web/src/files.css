@@ -74,3 +74,50 @@
 }
 
 .file-notes { margin-top: 32px; }
+
+.workspace-import {
+  display: grid;
+  gap: 8px;
+  max-width: 920px;
+  margin: 62px 16px 0;
+  padding: 12px 16px;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+
+.workspace-drop-overlay {
+  position: fixed;
+  z-index: 5;
+  inset: 0;
+  display: grid;
+  align-items: start;
+  justify-items: center;
+  padding: 20px;
+  border: 2px solid var(--accent);
+  pointer-events: none;
+}
+
+.workspace-drop-overlay span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--selection-fill);
+}
+
+.shared-pdf-login { margin-bottom: 16px; }
+
+@media (min-width: 721px) {
+  .workspace-import {
+    width: calc(100% - clamp(48px, 10vw, 160px));
+    margin: 52px auto 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .workspace-content .workspace-import + .sheet { padding-top: 28px; }
+  .workspace-import button { min-height: 44px; }
+}

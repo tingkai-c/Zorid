@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, Files, Filter, FolderPlus, LayoutGrid, ListChecks, Plus, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Files, Filter, FolderPlus, LayoutGrid, ListChecks, Plus, SlidersHorizontal } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import {
   ApiError,
@@ -12,6 +12,8 @@ import {
 import { parseSource, sourceHref, type SourceRef } from "@klac/core/source";
 import { FieldCatalog } from "./fields";
 import { FileLibrary } from "./files";
+import { useSharedPDFs } from "./pdf-share";
+import { SharedPDFNotice, WorkspaceImport } from "./workspace-import";
 import { Results } from "./results";
 import { QueryEditor } from "./views";
 import { CommandMenu } from "./commands";
@@ -45,7 +47,10 @@ function setLocation(workspaceId: string, objectId?: string, mode: Mode = "brows
   else history.replaceState(null, "", url);
 }
 
-function Connect({ onConnect }: { onConnect: (session: Session) => void }) {
+function Connect({ onConnect, share }: {
+  onConnect: (session: Session) => void;
+  share: ReturnType<typeof useSharedPDFs>;
+}) {
   const [workspaceId, setWorkspace] = useState(query().get("workspace") ?? "");
   const [token, setToken] = useState("");
   useEffect(() => {
@@ -60,6 +65,7 @@ function Connect({ onConnect }: { onConnect: (session: Session) => void }) {
     <section className="sheet">
       <p className="brand" lang="en">Klac</p>
       <h1>開啟工作空間</h1>
+      <SharedPDFNotice share={share} />
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -122,7 +128,11 @@ function readRecent(workspaceId: string): WorkspaceObject[] {
   return [];
 }
 
-function Workspace({ session, leave }: { session: Session; leave: () => void }) {
+function Workspace({ session, leave, share }: {
+  session: Session;
+  leave: () => void;
+  share: ReturnType<typeof useSharedPDFs>;
+}) {
   const api = useMemo(() => objectApi(session), [session]);
   useEffect(() => startPropertySync(session), [session]);
   const [fields, setFields] = useState<PropertyDefinition[]>([]);
@@ -350,9 +360,7 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
   function openSearchSource(target: SourceRef) {
     if (target.workspaceId !== session.workspaceId) return;
     const href = sourceHref(target);
-    if (new URL(href, window.location.origin).href !== window.location.href) {
-      history.pushState(null, "", href);
-    }
+    history.pushState({ fromKlacSearch: true }, "", href);
     window.dispatchEvent(new PopStateEvent("popstate"));
   }
 
@@ -403,7 +411,7 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
   return (
     <WorkspaceShell workspaceId={session.workspaceId} leave={leave} navigationKey={navigationKey}
       sidebar={<>
-        <CommandMenu api={api} recent={hideCachedNavigation ? [] : recent} openObject={openResult}
+        <CommandMenu workspaceId={session.workspaceId} api={api} recent={hideCachedNavigation ? [] : recent} openObject={openResult}
           openSource={openSearchSource} disabled={peek?.open}
           commands={destinationIds.map(id => ({ id, ...destinations[id], run: () => changeMode(id) }))} />
         <nav className="sidebar-group" aria-label="工作空間">
@@ -422,7 +430,20 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
           <ObjectLinks label="物件" items={objects} selected={item?.id} open={openResult} reorderKey={session.workspaceId} />
         </>}
       </>}>
+      <WorkspaceImport api={api} workspaceId={session.workspaceId} share={share} chooseWorkspace={leave}
+        onUpload={result => {
+          void cacheObject(session, result).catch(() => {});
+          setListingVersion(current => current + 1);
+          clearPage("open");
+          showObject(result);
+          setMessage("已匯入檔案。");
+        }} />
       <OpenInlineObjectContext value={openPeek}>
+        {sourceEntry && history.state?.fromKlacSearch && (
+          <Button variant="ghost" className="search-return" onClick={() => history.back()}>
+            <ArrowLeft size={16} aria-hidden="true" />返回搜尋結果
+          </Button>
+        )}
         {item ? (
           <ObjectPage key={item.id} workspace={workspace} item={item} update={updateItem} source={source}
             titleSaved={titleSaved} heading={heading} notice={message} loadError={error} />
@@ -487,6 +508,7 @@ function Workspace({ session, leave }: { session: Session; leave: () => void }) 
 }
 
 function App() {
+  const share = useSharedPDFs();
   const [session, setSession] = useState<Session | undefined>(() => {
     const saved = restoreSession();
     const workspace = query().get("workspace");
@@ -509,9 +531,9 @@ function App() {
   return (
     <main className={session ? "app-main" : "login-main"}>
       {session ? (
-        <Workspace key={session.workspaceId} session={session} leave={leave} />
+        <Workspace key={session.workspaceId} session={session} leave={leave} share={share} />
       ) : (
-        <Connect onConnect={next => {
+        <Connect share={share} onConnect={next => {
           const saved = restoreSession();
           if (saved?.workspaceId !== next.workspaceId || saved.token !== next.token) {
             try { sessionStorage.removeItem("klac.recent." + next.workspaceId); } catch { /* Optional browser storage. */ }

@@ -2,12 +2,12 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, type FileRecord, type FileVersion, type WorkspaceApi, type WorkspaceObject } from "@klac/core";
 import { sourceHref, type SourceRef } from "@klac/core/source";
 import { Download, Link, Upload } from "lucide-react";
+import { hasFiles, useFileUpload } from "./file-upload";
 import { ObjectIcon } from "./object-links";
 import { Button } from "./ui/button";
 import "./files.css";
 
 const pageSize = 25;
-const maximumFileSize = 32 * 1024 * 1024;
 
 function failure(reason: unknown, fallback: string) {
   return reason instanceof ApiError ? reason.message : fallback;
@@ -19,53 +19,12 @@ function UploadFile({ api, objectId, onUpload }: {
   onUpload: (result: FileRecord) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const uploading = useRef<AbortController | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
-  const [announcement, setAnnouncement] = useState("");
-  const [attempt, setAttempt] = useState<{ file: File; key: string }>();
-
-  useEffect(() => () => uploading.current?.abort(), []);
-
-  async function upload(next: NonNullable<typeof attempt>) {
-    if (uploading.current) return;
-    const controller = new AbortController();
-    uploading.current = controller;
-    setAttempt(next);
-    setPending(true);
-    setError("");
-    setAnnouncement(`正在上傳 ${next.file.name}…`);
-    try {
-      const result = await api.uploadFile(next.file, next.key, objectId, controller.signal);
-      if (controller.signal.aborted) return;
-      setAttempt(undefined);
-      setAnnouncement(`已上傳 ${next.file.name}。`);
-      onUpload(result);
-    } catch (reason) {
-      if (controller.signal.aborted) return;
-      setAnnouncement("");
-      setError(failure(reason, "上傳失敗。請檢查網路連線後重試。"));
-    } finally {
-      uploading.current = null;
-      if (!controller.signal.aborted) setPending(false);
-    }
-  }
-
-  function select(files: FileList | null) {
-    if (!files?.length || uploading.current) return;
-    setAnnouncement("");
-    if (files.length !== 1 || files[0].size > maximumFileSize) {
-      setAttempt(undefined);
-      setError(files.length !== 1 ? "請一次上傳一個檔案。" : "檔案超過 32 MiB，請選擇較小的檔案。");
-      return;
-    }
-    void upload({ file: files[0], key: crypto.randomUUID() });
-  }
+  const { pending, error, announcement, attempt, upload, select } = useFileUpload(api, objectId, onUpload);
 
   return <div className="file-drop" data-file-drop data-dragging={dragging || undefined}
     onDragOver={event => {
-      if (!event.dataTransfer.types.includes("Files")) return;
+      if (!hasFiles(event.dataTransfer)) return;
       event.preventDefault();
       event.dataTransfer.dropEffect = pending ? "none" : "copy";
       if (!pending) setDragging(true);
@@ -76,7 +35,7 @@ function UploadFile({ api, objectId, onUpload }: {
       }
     }}
     onDrop={event => {
-      if (!event.dataTransfer.types.includes("Files") && !event.dataTransfer.files.length) return;
+      if (!hasFiles(event.dataTransfer)) return;
       event.preventDefault();
       setDragging(false);
       select(event.dataTransfer.files);

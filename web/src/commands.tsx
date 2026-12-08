@@ -38,6 +38,7 @@ function matchLabel(match: SearchMatch) {
 
 export function CommandMenu({
   commands,
+  workspaceId,
   disabled = false,
   api,
   recent = [],
@@ -46,6 +47,7 @@ export function CommandMenu({
   openRef,
 }: {
   commands: WorkspaceCommand[];
+  workspaceId: string;
   disabled?: boolean;
   api: WorkspaceApi;
   recent?: WorkspaceObject[];
@@ -169,6 +171,26 @@ export function CommandMenu({
       document.removeEventListener("keydown", shortcut);
     };
   }, [disabled, openRef]);
+  useEffect(() => {
+    function restoreSearch(event: PopStateEvent) {
+      const saved = event.state?.klacSearch;
+      if (saved?.workspaceId !== workspaceId || typeof saved.term !== "string" || !Object.hasOwn(kinds, saved.kind)) {
+        dialog.current?.close();
+        return;
+      }
+      reset();
+      setTerm(saved.term);
+      setKind(saved.kind);
+      setActive(saved.active);
+      setPreview(saved.preview);
+      didNavigate.current = false;
+      setShown(true);
+      if (!dialog.current?.open) dialog.current?.showModal();
+      input.current?.focus();
+    }
+    window.addEventListener("popstate", restoreSearch);
+    return () => window.removeEventListener("popstate", restoreSearch);
+  }, [workspaceId]);
   const unique = new Map<string, WorkspaceObject>();
   if (kind !== "command")
     for (const item of [...recent, ...objects]) {
@@ -217,6 +239,9 @@ export function CommandMenu({
   const keywordOnly = fullText && !fullText.semanticAvailable;
   function choose(entry?: Entry) {
     if (!entry || disabled) return;
+    if (entry.sourceLink) {
+      history.replaceState({ ...history.state, klacSearch: { workspaceId, term, kind, active: entry.id, preview } }, "");
+    }
     didNavigate.current = true;
     dialog.current?.close();
     entry.run();
@@ -251,6 +276,11 @@ export function CommandMenu({
             // A queued close event can arrive after the dialog has reopened.
             if (dialog.current?.open) return;
             setShown(false);
+            if (!didNavigate.current && history.state?.klacSearch) {
+              const state = { ...history.state };
+              delete state.klacSearch;
+              history.replaceState(state, "");
+            }
             if (!didNavigate.current && origin.current?.isConnected) origin.current.focus();
           }}
           onClick={(e) => {
