@@ -270,38 +270,54 @@
 .body-status [data-body-sync="error"] { color: #9e362b; }
 .body-slash-anchor { z-index: 20; }
 .body-slash-menu {
-  width: 230px;
-  max-height: min(48vh, 340px);
-  overflow: auto;
+  width: min(310px, calc(100vw - 24px));
+  max-height: min(46dvh, 352px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 5px;
   list-style: none;
-  background: #fff;
-  padding: 4px;
+  background: white;
+  padding: 5px;
   margin: 0;
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 9%);
+  border: 1px solid rgb(32 32 30 / 10%);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgb(28 27 25 / 10%), 0 2px 5px rgb(28 27 25 / 7%);
   animation: body-menu-open 120ms ease-out;
 }
-.body-slash-menu li {
+.body-slash-section, .body-slash-empty {
+  padding: 7px 9px 5px;
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.body-slash-section:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--rule); }
+.body-slash-menu [role="option"] {
   cursor: pointer;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   padding: 4px 8px;
-  min-height: 34px;
-  border-radius: 4px;
+  min-height: 32px;
+  border-radius: 5px;
   color: var(--ink);
-  font-size: .86rem;
-  transition: background-color 100ms ease-out;
+  font-size: .875rem;
+  line-height: 1.35;
 }
-.body-slash-menu li:hover,
-.body-slash-menu li[aria-selected="true"] { background: var(--selected); }
+.body-slash-menu [aria-selected="true"] { background: var(--selected); }
 .body-slash-icon {
   display: grid;
   place-items: center;
-  flex: 0 0 24px;
-  color: var(--muted);
+  flex: 0 0 36px;
+  height: 36px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: #fff;
 }
+.body-slash-icon svg { width: 21px; height: 21px; stroke-width: 1.5; }
+.body-slash-copy { display: grid; gap: 1px; }
+.body-slash-copy small { color: var(--muted); font-size: .75rem; }
+@media (pointer: coarse) { .body-slash-menu [role="option"] { min-height: 40px; } }
 @keyframes body-menu-open {
   from { opacity: 0; transform: translateY(-3px); }
   to { opacity: 1; transform: translateY(0); }

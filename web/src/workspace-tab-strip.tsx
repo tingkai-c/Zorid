@@ -1,5 +1,7 @@
 import { ArrowLeft, ArrowRight, LayoutGrid, Plus, X } from "lucide-react";
 import { useEffect, useRef } from "react";
+import type { WorkspaceApi } from "@zorid/core";
+import { ObjectIcon } from "./object-icon";
 import { Button } from "./ui/button";
 import type { useWorkspaceTabs } from "./workspace-tabs";
 import "./workspace-tabs.css";
@@ -13,7 +15,7 @@ function tabTitle(tab: Tabs["tabs"][number], labels: Record<string, string>) {
   return tab.title || (route.has("object") ? "物件" : labels[route.get("section") ?? "browse"] ?? "新增分頁");
 }
 
-export function WorkspaceTabStrip({ model, labels }: { model: Tabs; labels: Record<string, string> }) {
+export function WorkspaceTabStrip({ api, model, labels }: { api: WorkspaceApi; model: Tabs; labels: Record<string, string> }) {
   const drag = useRef<string | undefined>(undefined);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const active = model.tab.id;
@@ -81,7 +83,9 @@ export function WorkspaceTabStrip({ model, labels }: { model: Tabs; labels: Reco
               else model.switchTo(next.id);
               requestAnimationFrame(() => buttons.current.get(event.shiftKey ? tab.id : next.id)?.focus());
             }}>
-            <LayoutGrid size={14} aria-hidden="true" /><span>{title}</span>
+            {new URLSearchParams(tab.href).has("object")
+              ? <ObjectIcon api={api} kind={tab.appearance?.kind} icon={tab.appearance?.icon} size={14} />
+              : <LayoutGrid size={14} aria-hidden="true" />}<span>{title}</span>
           </Button>
           <Button variant="ghost" iconOnly className="workspace-tab-close" tabIndex={tab.id === active ? 0 : -1}
             aria-label={`關閉分頁：${title}`} title={`關閉分頁：${title}`} onClick={() => model.close(tab.id)}>

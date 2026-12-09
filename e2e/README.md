@@ -58,6 +58,7 @@ To run one scenario, replace `test` with the relevant script.
 | `test:collaboration` | Live browser collaboration, both offline reconnect orders, offline reload and browser restart, agent editing during composition and conditional replacement. |
 | `test:workspace-layout` | Sidebar resize, collapse, persisted width and object order, keyboard palette preview and narrow layout. |
 | `test:workspace-tabs` | Object links, per-tab history, keyboard switching, drag reorder, PDF page and document scroll restoration, reload, and narrow layout. Requires S3-compatible storage. |
+| `test:page-icons` | Emoji, Lucide icons, image uploads, matching page/sidebar/tab icons, reload, and removal. Requires S3-compatible storage. |
 | `test:inline-view` | Embedded query tabs, shared view IDs, pagination and block controls in the settings popover, grouping, title search, and results refreshed after CLI updates. |
 | `test:search` | Keyword and bilingual semantic ranking, source jumps, index status/retry, edits and deletion, degraded search, and workspace isolation. |
 | `test:sources` | Independent PDF embeds, exact page links after a separate upload, nested block links after move and deletion, and workspace isolation. |

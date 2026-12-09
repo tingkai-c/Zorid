@@ -5,12 +5,36 @@ export interface Session {
   token: string;
 }
 
+export interface CommentAnchor {
+  start: string;
+  end: string;
+  quote: string;
+}
+
+export interface Comment {
+  id: string;
+  authorId: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface CommentThread {
+  id: string;
+  anchor?: CommentAnchor;
+  comments: Comment[];
+}
+
+export type ObjectIcon =
+  | { kind: "emoji" | "lucide"; value: string }
+  | { kind: "image"; fileId: string; versionId: string };
+
 export interface WorkspaceObject {
   id: string;
   title: string;
   version: number;
   workspaceId: string;
   kind?: "document" | "collection" | "view" | "file";
+  icon?: ObjectIcon;
   properties?: Record<string, PropertyValue>;
   propertyVersions?: Record<string, number>;
   collections?: string[];
@@ -93,6 +117,7 @@ export interface SavedView extends WorkspaceObject {
   layout: Layout;
 }
 export interface ObjectPatch {
+  icon?: ObjectIcon | null;
   version: number;
   properties?: Record<string, PropertyValue>;
   columns?: string[];
@@ -138,7 +163,16 @@ export function objectApi(session: Session, transport: typeof fetch = fetch) {
     });
     return (await response.json()) as T;
   }
+  const commentThreadsPath = (id: string) => `/objects/${encodeURIComponent(id)}/comment-threads`;
   return {
+    listCommentThreads: (id: string, signal?: AbortSignal) =>
+      request<{ threads: CommentThread[] }>(commentThreadsPath(id), "GET", undefined, undefined, signal),
+    createCommentThread: (id: string, input: { body: string; anchor?: CommentAnchor }, key: string, signal?: AbortSignal) =>
+      request<CommentThread>(commentThreadsPath(id), "POST", input, key, signal),
+    replyToCommentThread: (id: string, threadId: string, input: { body: string }, key: string, signal?: AbortSignal) =>
+      request<CommentThread>(
+        `${commentThreadsPath(id)}/${encodeURIComponent(threadId)}/replies`, "POST", input, key, signal,
+      ),
     search: (query: string, limit = 25, kind?: WorkspaceObject["kind"], signal?: AbortSignal) => {
       const params = new URLSearchParams({ q: query, limit: String(limit) });
       if (kind) params.set("kind", kind);

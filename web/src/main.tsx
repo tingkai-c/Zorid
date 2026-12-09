@@ -166,9 +166,9 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
   }, [mode, item?.id, navigationKey]);
 
   const recordRecent = useCallback((result: WorkspaceObject) => {
-    const { id, title, kind, workspaceId, version } = result;
+    const { id, title, kind, icon, workspaceId, version } = result;
     setRecent(current => [
-      { id, title, kind, workspaceId, version },
+      { id, title, kind, icon, workspaceId, version },
       ...current.filter(entry => entry.id !== id),
     ].slice(0, 12));
   }, []);
@@ -302,6 +302,7 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
   }
 
   function updateItem(result: WorkspaceObject) {
+    tabs.setObjectAppearance(result);
     setItem(current => (current?.id === result.id && current.version <= result.version ? result : current));
     recordRecent(result);
     setObjects(current => current?.map(entry =>
@@ -386,6 +387,9 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
   useEffect(() => {
     if (activeTitle) tabsRef.current.setTitle(activeTitle, tabs.entry.href);
   }, [activeTitle, tabs.entry.href]);
+  useEffect(() => {
+    if (item) tabsRef.current.setObjectAppearance(item);
+  }, [item, tabs.entry.href]);
   const activeFileTab = item?.kind === "file" ? tabs.entry.id : undefined;
   const openTabEntries = tabs.tabs.map(tab => tab.entryId).sort().join(" ");
   useLayoutEffect(() => {
@@ -405,7 +409,7 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
   return (
     <WorkspaceShell workspaceId={session.workspaceId} leave={leave} loggingOut={loggingOut} navigationKey={navigationKey}
       accountSettings={sessionActor(session) && !isNativeSession(session) && <GoogleSettings />}
-      tabs={<WorkspaceTabStrip model={tabs}
+      tabs={<WorkspaceTabStrip api={api} model={tabs}
         labels={Object.fromEntries(destinationIds.map(id => [id, destinations[id].label]))} />}
       sidebar={<>
         <CommandMenu workspaceId={session.workspaceId} api={api} recent={hideCachedNavigation ? [] : recent} openObject={openResult}
@@ -413,8 +417,8 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
           openInTab={href => tabs.navigate(href, true, undefined, true)}
           commands={destinationIds.map(id => ({ id, ...destinations[id], run: () => changeMode(id) }))} />
         {!hideCachedNavigation && <>
-          <ObjectLinks label="最近開啟" items={recent} selected={item?.id} open={openResult} />
-          <ObjectLinks label="物件" items={objects} selected={item?.id} open={openResult} reorderKey={session.workspaceId} />
+          <ObjectLinks api={api} label="最近開啟" items={recent} selected={item?.id} open={openResult} />
+          <ObjectLinks api={api} label="物件" items={objects} selected={item?.id} open={openResult} reorderKey={session.workspaceId} />
         </>}
       </>}>
       <div className="workspace-tab-panel" id={workspaceTabPanelId} role="tabpanel"

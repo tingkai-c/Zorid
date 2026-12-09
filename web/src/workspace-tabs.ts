@@ -1,11 +1,12 @@
 import { createContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Session } from "@zorid/core";
+import type { Session, WorkspaceObject } from "@zorid/core";
 import { sessionActor } from "./workspace-session";
 
 interface TabEntry {
   id: string;
   href: string;
   title?: string;
+  appearance?: Pick<WorkspaceObject, "kind" | "icon" | "version">;
   scroll: number;
   file?: { versionId?: string; page?: number };
 }
@@ -309,11 +310,25 @@ export function useWorkspaceTabs(session: Session) {
     write({ ...stateRef.current });
   }
 
+  function setObjectAppearance({ id, kind, icon, version }: WorkspaceObject) {
+    const model = stateRef.current;
+    let changed = false;
+    for (const tab of model.tabs) {
+      for (const entry of tab.entries) {
+        if (new URLSearchParams(entry.href).get("object") !== id ||
+          (entry.appearance && entry.appearance.version >= version)) continue;
+        entry.appearance = { kind, icon, version };
+        changed = true;
+      }
+    }
+    if (changed) write({ ...model });
+  }
+
   return {
-    tab, entry, searchRequest, switchTo, add, close, reorder, navigate, travel, restoreScroll, setTitle,
+    tab, entry, searchRequest, switchTo, add, close, reorder, navigate, travel, restoreScroll, setTitle, setObjectAppearance,
     tabs: state.tabs.map(candidate => {
-      const { id: entryId, title, href } = entryOf(candidate);
-      return { id: candidate.id, entryId, title, href };
+      const { id: entryId, title, href, appearance } = entryOf(candidate);
+      return { id: candidate.id, entryId, title, href, appearance };
     }),
     filePosition: {
       current: entry.file,

@@ -1,20 +1,9 @@
-import { File, FileText, Folder, GripVertical, Table2 } from "lucide-react";
+import { GripVertical } from "lucide-react";
 import { useRef, useState, type PointerEvent } from "react";
-import type { WorkspaceObject } from "@zorid/core";
+import type { WorkspaceApi, WorkspaceObject } from "@zorid/core";
 
+import { ObjectIcon } from "./object-icon";
 import { Button } from "./ui/button";
-
-const objectIcons = {
-  document: FileText,
-  file: File,
-  collection: Folder,
-  view: Table2,
-};
-
-export function ObjectIcon({ kind, size = 18 }: { kind?: WorkspaceObject["kind"]; size?: number }) {
-  const Icon = objectIcons[kind ?? "document"] ?? FileText;
-  return <Icon size={size} aria-hidden="true" />;
-}
 
 function readOrder(key?: string): string[] {
   if (!key) return [];
@@ -37,7 +26,8 @@ function dropTarget(event: PointerEvent<HTMLButtonElement>): DropTarget | undefi
   return { id: row.dataset.sidebarObject, after: event.clientY >= bounds.top + bounds.height / 2 };
 }
 
-export function ObjectLinks({ label, items, selected, open, reorderKey }: {
+export function ObjectLinks({ api, label, items, selected, open, reorderKey }: {
+  api: WorkspaceApi;
   label: string;
   items: WorkspaceObject[] | undefined;
   selected?: string;
@@ -80,7 +70,7 @@ export function ObjectLinks({ label, items, selected, open, reorderKey }: {
             event.preventDefault();
             open(item);
           }}>
-          <ObjectIcon kind={item.kind} />
+          <ObjectIcon api={api} kind={item.kind} icon={item.icon} />
           <span>{item.title}</span>
         </a>
         {key && sorted.length > 1 && <Button variant="ghost" className="object-order-handle"

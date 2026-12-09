@@ -4,6 +4,7 @@ import {
   createYjsBinding,
   syncLexicalUpdateToYjs,
   syncYjsChangesToLexical,
+  type Binding,
   type Provider,
 } from "@lexical/yjs";
 import {
@@ -34,6 +35,7 @@ import type { DocumentSyncSession } from "../sync/document";
 import { UndoManager, type Transaction, type XmlText, type YEvent } from "yjs";
 
 export const bodyUndoManagers = new WeakMap<LexicalEditor, UndoManager>();
+export const bodyBindings = new WeakMap<LexicalEditor, Binding>();
 
 export const blockMoveTagPrefix = "klac-block-move:";
 const movedBlockIds = Symbol("moved block ids");
@@ -96,6 +98,7 @@ export function BodyCollaboration({ sync, objectId }: { sync: DocumentSyncSessio
     let releaseComposition: (() => void) | undefined;
     undo.trackedOrigins.delete(null);
     bodyUndoManagers.set(editor, undo);
+    bodyBindings.set(editor, binding);
 
     // Wire the binding before enabling typing. The sync session already restored the local and
     // server updates, so hydrate Lexical from the current shared tree before observing deltas.
@@ -217,6 +220,7 @@ export function BodyCollaboration({ sync, objectId }: { sync: DocumentSyncSessio
       unregister();
       shared.unobserveDeep(onRemoteChange);
       bodyUndoManagers.delete(editor);
+      bodyBindings.delete(editor);
       undo.destroy();
       root.destroy(binding);
     };

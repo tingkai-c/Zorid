@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "bun run workspace-tabs.ts && bun run object-roundtrip.ts && bun run knowledge-roundtrip.ts && bun run interaction-audit.ts && bun run view-editor.ts && bun run metadata-editor.ts && bun run block-editor.ts && bun run column-editor.ts && bun run collaboration.ts && bun run workspace-layout.ts && bun run offline-properties.ts && bun run inline-view.ts && bun run file-roundtrip.ts && bun run source-roundtrip.ts && bun run search-roundtrip.ts",
+    "test": "bun run workspace-tabs.ts && bun run page-icons.ts && bun run comment-roundtrip.ts && bun run object-roundtrip.ts && bun run knowledge-roundtrip.ts && bun run interaction-audit.ts && bun run view-editor.ts && bun run metadata-editor.ts && bun run block-editor.ts && bun run column-editor.ts && bun run collaboration.ts && bun run workspace-layout.ts && bun run offline-properties.ts && bun run inline-view.ts && bun run file-roundtrip.ts && bun run source-roundtrip.ts && bun run search-roundtrip.ts",
     "test:objects": "bun run object-roundtrip.ts",
     "test:knowledge": "bun run knowledge-roundtrip.ts",
     "test:interactions": "bun run interaction-audit.ts",
@@ -24,7 +24,9 @@
     "test:android-auth": "bun run android-auth.ts",
     "test:auth": "bun run auth-roundtrip.ts",
     "test:native-signin": "bun run native-signin.ts",
-    "test:google-access": "bun run google-access.ts"
+    "test:google-access": "bun run google-access.ts",
+    "test:page-icons": "bun run page-icons.ts",
+    "test:comments": "bun run comment-roundtrip.ts"
   },
   "devDependencies": {
     "playwright": "1.58.2"

@@ -55,6 +55,7 @@ func newAPIWithSessions(db *sql.DB, sessions *sessionVerifier, stores ...fileSto
 	registerEndpoint(mux, db, "PATCH "+base+"/properties/{property}", true, 200, renameProperty)
 	registerQueryRoutes(mux, db)
 	registerDocumentRoutes(mux, db, base)
+	registerCommentRoutes(mux, db, base)
 	registerSearchRoutes(mux, db, base)
 	var storage fileStorage
 	if len(stores) != 0 {
@@ -198,6 +199,9 @@ func runEndpointWithInput(r *http.Request, db *sql.DB, write bool, fn endpointFu
 				target = info.ID
 			}
 			switch r.Pattern {
+			case "POST /v1/workspaces/{workspace}/objects/{id}/comment-threads",
+				"POST /v1/workspaces/{workspace}/objects/{id}/comment-threads/{thread}/replies":
+				target = r.PathValue("id")
 			case "PATCH /v1/workspaces/{workspace}/objects/{id}":
 				action = "update"
 			case "POST /v1/workspaces/{workspace}/objects":

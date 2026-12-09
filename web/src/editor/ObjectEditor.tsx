@@ -20,6 +20,7 @@ import { BodyCollaboration } from "./collaboration";
 import { ColumnResizePlugin } from "./column-resize";
 import { BodySlashMenu } from "./slash-menu";
 import { SourceReferenceDecorators } from "./source-reference";
+import { TextAnnotations } from "./text-annotations";
 import "./body.css";
 
 const editorConfig = {
@@ -141,6 +142,7 @@ function ConnectedEditor({ sync, session, objectId, sourceBlockId }: ObjectEdito
               ErrorBoundary={LexicalErrorBoundary}
             />
             <BodyCollaboration sync={sync} objectId={objectId} />
+            <TextAnnotations />
             <ListPlugin />
             <CheckListPlugin />
             <TablePlugin hasHorizontalScroll />

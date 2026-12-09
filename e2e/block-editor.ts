@@ -487,6 +487,16 @@ try {
   await option(page, "項目清單").hover();
   await menu(page).getByRole("option", { name: "項目清單", selected: true }).waitFor();
   await capture(page, "slash-menu");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.keyboard.insertText("heading");
+  await option(page, "中標題").waitFor();
+  assert.equal(await menu(page).getByRole("option").count(), 3);
+  await capture(page, "slash-menu-narrow");
+  const bounds = await menu(page).boundingBox();
+  assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 391, "Slash menu must fit a narrow screen");
+  for (let i = 0; i < "heading".length; i++) await page.keyboard.press("Backspace");
+  await page.setViewportSize({ width: 1440, height: 980 });
+  await option(page, "項目清單").hover();
   await page.emulateMedia({ reducedMotion: "reduce" });
   assert.ok(await menu(page).evaluate(el => {
     const computed = getComputedStyle(el);

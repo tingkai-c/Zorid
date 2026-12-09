@@ -18,13 +18,16 @@ type detailedObject struct {
 	Columns          []string        `json:"columns"`
 	Collections      []string        `json:"collections"`
 	PropertyVersions json.RawMessage `json:"propertyVersions"`
+	Icon             json.RawMessage `json:"icon,omitempty"`
 }
 
-const detailFields = "o.id, o.workspace_id, o.title, o.version, o.kind, o.properties, o.columns, o.collections, o.property_versions"
+const detailFields = "o.id, o.workspace_id, o.title, o.version, o.kind, o.properties, o.columns, o.collections, o.property_versions, o.icon"
 
 func scanDetailed(row scanner) (detailedObject, error) {
 	var o detailedObject
-	err := row.Scan(&o.ID, &o.WorkspaceID, &o.Title, &o.Version, &o.Kind, &o.Properties, pq.Array(&o.Columns), pq.Array(&o.Collections), &o.PropertyVersions)
+	var icon []byte
+	err := row.Scan(&o.ID, &o.WorkspaceID, &o.Title, &o.Version, &o.Kind, &o.Properties, pq.Array(&o.Columns), pq.Array(&o.Collections), &o.PropertyVersions, &icon)
+	o.Icon = icon
 	return o, err
 }
 
@@ -72,6 +75,7 @@ func createObject(r *http.Request, tx *sql.Tx, actor string, raw json.RawMessage
 
 type objectPatch struct {
 	Version     int64                      `json:"version"`
+	Icon        json.RawMessage            `json:"icon"`
 	Title       *string                    `json:"title"`
 	Properties  map[string]json.RawMessage `json:"properties"`
 	Columns     *[]string                  `json:"columns"`
@@ -86,7 +90,7 @@ func patchObject(r *http.Request, tx *sql.Tx, actor string, raw json.RawMessage)
 	if in.Version < 1 {
 		return nil, fail(400, "invalid_version", "Provide a positive version")
 	}
-	if in.Title == nil && len(in.Properties) == 0 && in.Columns == nil && in.Collections == nil {
+	if in.Title == nil && len(in.Properties) == 0 && in.Columns == nil && in.Collections == nil && in.Icon == nil {
 		return nil, fail(400, "invalid_request", "Provide fields to update")
 	}
 	if in.Title != nil && !validTitle(*in.Title) {
@@ -108,6 +112,10 @@ func patchObject(r *http.Request, tx *sql.Tx, actor string, raw json.RawMessage)
 	}
 	if version != in.Version {
 		return nil, fail(409, "version_conflict", "Object changed; reload before retrying")
+	}
+	icon, err := validateObjectIcon(ctx, tx, ws, in.Icon)
+	if err != nil {
+		return nil, err
 	}
 	if in.Columns != nil {
 		if kind != "collection" {
@@ -148,7 +156,7 @@ func patchObject(r *http.Request, tx *sql.Tx, actor string, raw json.RawMessage)
 	if err != nil {
 		return nil, err
 	}
-	if _, err = tx.ExecContext(ctx, "UPDATE objects SET title=coalesce($3,title),version=version+1,property_versions=property_versions || $4::jsonb WHERE workspace_id=$1 AND id=$2", ws, id, in.Title, string(revisions)); err != nil {
+	if _, err = tx.ExecContext(ctx, "UPDATE objects SET title=coalesce($3,title),version=version+1,property_versions=property_versions || $4::jsonb,icon=CASE WHEN $5::bool THEN $6::jsonb ELSE icon END WHERE workspace_id=$1 AND id=$2", ws, id, in.Title, string(revisions), in.Icon != nil, icon); err != nil {
 		return nil, err
 	}
 	return readDetailed(ctx, tx, ws, id)

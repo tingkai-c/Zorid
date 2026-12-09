@@ -108,3 +108,26 @@ test("uploads original bytes and downloads a pinned version with workspace crede
     "/files", "/files/a%2Fb?version=v%2F1", "/files/a%2Fb/content", "/files/a%2Fb/versions/v%2F1/content",
   ]);
 });
+
+test("scopes comment threads and retry keys to their object", async () => {
+  const calls: Array<{ path: string; method?: string; body?: unknown; key: string | null }> = [];
+  const api = objectApi(session, (async (url, init) => {
+    calls.push({
+      path: String(url),
+      method: init?.method,
+      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      key: new Headers(init?.headers).get("Idempotency-Key"),
+    });
+    return Response.json(init?.method === "GET" ? { threads: [] } : { id: "thread/1", comments: [] });
+  }) as typeof fetch);
+  const anchor = { start: "start", end: "end", quote: "選取文字" };
+  expect(await api.listCommentThreads("obj/1")).toEqual({ threads: [] });
+  const thread = await api.createCommentThread("obj/1", { body: "小林", anchor }, "create");
+  await api.replyToCommentThread("obj/1", thread.id, { body: "收到" }, "reply");
+  const path = "/v1/workspaces/my%20workspace/objects/obj%2F1/comment-threads";
+  expect(calls).toEqual([
+    { path, method: "GET", key: null },
+    { path, method: "POST", body: { body: "小林", anchor }, key: "create" },
+    { path: path + "/thread%2F1/replies", method: "POST", body: { body: "收到" }, key: "reply" },
+  ]);
+});

@@ -73,12 +73,20 @@ try {
   await db.getByRole("button", { name: "加入檢視分頁" }).click();
   await db.getByRole("button", { name: completed.title, exact: true }).click();
   await db.getByRole("link", { name: tasks[2] }).waitFor();
-  await db.getByRole("tab", { name: progress.title }).click();
+  const completedTab = db.getByRole("tab", { name: completed.title });
+  const progressTab = db.getByRole("tab", { name: progress.title });
+  await completedTab.press("ArrowRight");
+  assert.equal(await progressTab.getAttribute("aria-selected"), "true");
+  assert.ok(await progressTab.evaluate((tab) => tab === document.activeElement));
+  assert.ok(await progressTab.evaluate((tab) => tab.matches(":focus-visible")));
+  assert.equal(await completedTab.evaluate((tab) => getComputedStyle(tab).cursor), "pointer");
   await db.getByRole("link", { name: tasks[1] }).waitFor();
   assert.equal(await db.getByLabel("每頁筆數").count(), 0);
   await capture(p, "inline-view-collapsed");
-  await db.getByRole("button", { name: "內嵌檢視設定", exact: true }).click();
+  const configButton = db.getByRole("button", { name: "內嵌檢視設定", exact: true });
+  await configButton.click();
   const config = db.getByRole("group", { name: "內嵌檢視設定" });
+  assert.ok(await config.evaluate((popover) => popover === document.activeElement));
   await config.getByLabel("每頁筆數").fill("1");
   await config.getByRole("button", { name: "下一頁" }).click();
   await config.getByRole("button", { name: "上一頁" }).click();
@@ -87,6 +95,7 @@ try {
   await capture(p, "inline-settings");
   await p.keyboard.press("Escape");
   assert.equal(await config.count(), 0);
+  assert.ok(await configButton.evaluate((button) => button === document.activeElement));
   await db.getByRole("button", { name: "內嵌檢視設定", exact: true }).click();
   await config.getByRole("button", { name: "完成", exact: true }).click();
   assert.equal(await db.getByLabel("每頁筆數").count(), 0);
@@ -125,8 +134,9 @@ try {
   await mirror.getByRole("tab", { name: completed.title }).click();
   await mirror.getByRole("link", { name: tasks[0] }).waitFor();
   await other.reload();
-  await mirror.getByRole("tab", { name: completed.title }).waitFor();
+  await mirror.getByRole("tab", { name: completed.title, selected: true }).waitFor();
   assert.equal(await mirror.getByRole("tab").count(), 2);
+  await mirror.getByRole("tab", { name: progress.title }).click();
   const inlineUrl = other.url();
   const row = mirror.getByRole("link", { name: tasks[1], exact: true });
   await row.press("Enter");
@@ -150,13 +160,19 @@ try {
   await other.keyboard.press("Escape");
   await peek.waitFor({ state: "hidden" });
   assert.ok(await row.evaluate(el => el === document.activeElement));
-  const mobile = await openObject(browser, note, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const mobile = await openObject(browser, note, {
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: "reduce",
+  });
   const mobileView = mobile.getByRole("region", { name: "內嵌檢視" });
   await mobileView.getByRole("link", { name: tasks[1] }).waitFor();
   await capture(mobile, "inline-view-mobile");
   await mobileView.getByRole("button", { name: "內嵌檢視設定", exact: true }).tap();
   const mobileSettings = mobileView.getByRole("group", { name: "內嵌檢視設定" });
   await mobileSettings.getByLabel("每頁筆數").waitFor();
+  assert.equal(await mobileSettings.evaluate((popover) => getComputedStyle(popover).animationName), "none");
   const width = await mobile.evaluate(() => ({ document: document.documentElement.scrollWidth, viewport: innerWidth }));
   const settings = await mobileSettings.boundingBox();
   assert.ok(width.document <= width.viewport, JSON.stringify(width));

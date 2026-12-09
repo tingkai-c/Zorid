@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { SearchMatch, SearchResponse, WorkspaceApi, WorkspaceObject } from "@zorid/core";
 import { sourceHref, type SourceRef } from "@zorid/core/source";
-import { ObjectIcon } from "./object-links";
+import { ObjectIcon } from "./object-icon";
 import { Button } from "./ui/button";
 import "./commands.css";
 
@@ -25,8 +25,8 @@ const kinds = {
 type Kind = keyof typeof kinds;
 type Entry = WorkspaceCommand & { item?: WorkspaceObject; match?: SearchMatch; sourceLink?: string };
 
-function EntryIcon({ entry, size = 18 }: { entry: Entry; size?: number }) {
-  if (entry.item || entry.match) return <ObjectIcon kind={entry.item?.kind ?? entry.match?.objectKind} size={size} />;
+function EntryIcon({ api, entry, size = 18 }: { api: WorkspaceApi; entry: Entry; size?: number }) {
+  if (entry.item || entry.match) return <ObjectIcon api={api} kind={entry.item?.kind ?? entry.match?.objectKind} icon={entry.item?.icon} size={size} />;
   const Icon = entry.icon ?? Terminal;
   return <Icon size={size} aria-hidden="true" />;
 }
@@ -384,7 +384,7 @@ export function CommandMenu({
                       chooseInTab(row);
                     }}
                   >
-                    <EntryIcon entry={row} />
+                    <EntryIcon api={api} entry={row} />
                     <div className="command-result-text">
                       <span>{row.label}</span>
                       {row.match && row.match.kind !== "title" && <small>
@@ -403,7 +403,7 @@ export function CommandMenu({
             {preview && selection && (
               <aside className="command-preview" aria-label="物件預覽">
                 {!selection.match && <div className="preview-paper">
-                  <EntryIcon entry={selection} size={25} />
+                  <EntryIcon api={api} entry={selection} size={25} />
                 </div>}
                 <div className="command-preview-content">
                   <small>{selection.match ? matchLabel(selection.match) : kinds[selection.item?.kind ?? (selection.item ? "document" : "command")]}</small>

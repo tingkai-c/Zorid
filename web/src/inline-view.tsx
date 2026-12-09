@@ -1,8 +1,9 @@
 import { workspaceApi } from "./workspace-session";
-import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { $getNodeByKey } from "lexical";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import { $getBlockId } from "@zorid/core/body";
 import { $isInlineViewNode, InlineViewNode } from "@zorid/core/inline-view";
 import {
   type Session,
@@ -11,7 +12,7 @@ import {
   type SavedView,
   type PropertyDefinition,
 } from "@zorid/core";
-import { ArrowUpRight, Plus, RefreshCw, Rows3, Search, SlidersHorizontal, Table2 } from "lucide-react";
+import { ArrowUpRight, List, Plus, RefreshCw, Rows3, Search, SlidersHorizontal, Table2 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Results } from "./results";
 import { OpenInlineObjectContext } from "./inline-object-navigation";
@@ -20,6 +21,7 @@ import { InlineBlockTools } from "./editor/block-tools";
 
 interface Mount {
   key: string;
+  blockId: string | null;
   host: HTMLElement;
   ids: string[];
 }
@@ -32,24 +34,48 @@ function openObject(item: WorkspaceObject) {
 function InlineView({
   mount,
   api,
+  workspaceId,
   change,
 }: {
   mount: Mount;
   api: WorkspaceApi;
+  workspaceId: string;
   change: (action: (ids: string[]) => string[]) => void;
 }) {
   const openRow = useContext(OpenInlineObjectContext);
   const [selected, setSelected] = useState("");
+  const selectionKey = mount.blockId ? `zorid.inline-view.${workspaceId}.${mount.blockId}` : null;
+  useEffect(() => {
+    if (!selectionKey) return;
+    try {
+      const saved = sessionStorage.getItem(selectionKey);
+      if (saved) setSelected(saved);
+    } catch { /* Keep local selection available when storage is disabled. */ }
+  }, [selectionKey]);
+
+  function selectView(id: string) {
+    setSelected(id);
+    if (!selectionKey) return;
+    try {
+      sessionStorage.setItem(selectionKey, id);
+    } catch { /* Keep local selection available when storage is disabled. */ }
+  }
   const [tools, setTools] = useState<"search" | "group" | null>(null);
   const [titleFilter, setTitleFilter] = useState("");
   const [groupBy, setGroupBy] = useState("");
   const [picker, setPicker] = useState(false);
   const [config, setConfig] = useState(false);
   const settingsId = useId();
+  const panelId = useId();
   const settings = useRef<HTMLDivElement>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
+  function closeSettings() {
+    setConfig(false);
+    settingsButton.current?.focus();
+  }
   useEffect(() => {
     if (!config) return;
+    settings.current?.focus();
     function outside(event: PointerEvent) {
       if (
         event.target instanceof Node &&
@@ -58,18 +84,18 @@ function InlineView({
       )
         setConfig(false);
     }
-    function escape(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setConfig(false);
-        settingsButton.current?.focus();
-      }
+    function escape(event: globalThis.KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setConfig(false);
+      settingsButton.current?.focus();
     }
     document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", escape);
+    document.addEventListener("keydown", escape, true);
     return () => {
       document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", escape);
+      document.removeEventListener("keydown", escape, true);
     };
   }, [config]);
   const [pagerHost, setPagerHost] = useState<HTMLDivElement | null>(null);
@@ -118,32 +144,69 @@ function InlineView({
     return () => c.abort();
   }, [api, pick, query, offset]);
   const view = views.find((v) => v.id === selected) || views[0];
+  const tabId = (id: string) => `${panelId}-${id}`;
+
+  function switchTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let nextIndex: number;
+    switch (event.key) {
+      case "ArrowLeft":
+        nextIndex = (index - 1 + views.length) % views.length;
+        break;
+      case "ArrowRight":
+        nextIndex = (index + 1) % views.length;
+        break;
+      case "Home":
+        nextIndex = 0;
+        break;
+      case "End":
+        nextIndex = views.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const nextView = views[nextIndex];
+    selectView(nextView.id);
+    event.currentTarget.ownerDocument.getElementById(tabId(nextView.id))?.focus();
+  }
+
   return (
     <section contentEditable={false} className="inline-database" aria-label="內嵌檢視">
       <div className="inline-view-tools">
-        <div role="tablist" aria-label="檢視分頁">
-          {views.map((v) => (
+        {views.length > 0 && (
+          <div className="inline-view-switcher">
+            <div role="tablist" aria-label="檢視分頁">
+              {views.map((v, index) => (
+                <Button
+                  key={v.id}
+                  id={tabId(v.id)}
+                  variant="ghost"
+                  role="tab"
+                  title={v.title}
+                  aria-selected={v.id === view?.id}
+                  aria-controls={panelId}
+                  tabIndex={v.id === view?.id ? 0 : -1}
+                  onKeyDown={(event) => switchTab(event, index)}
+                  onClick={() => selectView(v.id)}
+                >
+                  {v.layout === "list" ? <List aria-hidden="true" /> : <Table2 aria-hidden="true" />}
+                  <span>{v.title}</span>
+                </Button>
+              ))}
+            </div>
             <Button
-              key={v.id}
               variant="ghost"
-              role="tab"
-              aria-selected={v.id === view?.id}
-              onClick={() => setSelected(v.id)}
+              iconOnly
+              aria-label="加入檢視分頁"
+              title="加入檢視分頁"
+              aria-expanded={pick}
+              onClick={() => setPicker(!picker)}
             >
-              <Table2 aria-hidden="true" /> {v.title}
+              <Plus aria-hidden="true" />
             </Button>
-          ))}
-        </div>
-        <Button
-          variant="ghost"
-          iconOnly
-          aria-label="加入檢視分頁"
-          title="加入檢視分頁"
-          aria-expanded={pick}
-          onClick={() => setPicker(!picker)}
-        >
-          <Plus aria-hidden="true" />
-        </Button>
+          </div>
+        )}
         {view && (
           <div className="inline-view-actions">
             <Button
@@ -200,15 +263,20 @@ function InlineView({
           </div>
         )}
         {config && (
-          <div id={settingsId} ref={settings} className="inline-settings" role="group" aria-label="內嵌檢視設定">
+          <div
+            id={settingsId}
+            ref={settings}
+            className="inline-settings"
+            role="group"
+            aria-label="內嵌檢視設定"
+            tabIndex={-1}
+          >
+            <div className="inline-settings-heading">內嵌檢視設定</div>
             <div ref={setPagerHost} />
             <div data-inline-actions-for={mount.key}>
               <InlineBlockTools nodeKey={mount.key} />
             </div>
-            <Button variant="ghost" onClick={() => {
-              setConfig(false);
-              settingsButton.current?.focus();
-            }}>
+            <Button className="inline-settings-done" variant="ghost" onClick={closeSettings}>
               完成
             </Button>
           </div>
@@ -234,7 +302,7 @@ function InlineView({
                 variant="ghost"
                 onClick={() => {
                   change((ids) => (ids.includes(v.id) ? ids : [...ids, v.id]));
-                  setSelected(v.id);
+                  selectView(v.id);
                   setPicker(false);
                 }}
               >
@@ -279,23 +347,25 @@ function InlineView({
         </label>
       )}
       {view && (
-        <Results
-          compact
-          pagerHost={pagerHost}
-          titleFilter={titleFilter}
-          groupBy={view.columns?.includes(groupBy) ? groupBy : ""}
-          key={view.id + titleFilter}
-          name={view.title}
-          fields={fields}
-          viewId={view.id}
-          criteria={view.query}
-          columns={view.columns}
-          layout={view.layout}
-          api={api}
-          open={openObject}
-          openRow={openRow ?? undefined}
-          refresh={version}
-        />
+        <div id={panelId} role="tabpanel" aria-labelledby={tabId(view.id)}>
+          <Results
+            compact
+            pagerHost={pagerHost}
+            titleFilter={titleFilter}
+            groupBy={view.columns?.includes(groupBy) ? groupBy : ""}
+            key={view.id + titleFilter}
+            name={view.title}
+            fields={fields}
+            viewId={view.id}
+            criteria={view.query}
+            columns={view.columns}
+            layout={view.layout}
+            api={api}
+            open={openObject}
+            openRow={openRow ?? undefined}
+            refresh={version}
+          />
+        </div>
       )}
       {error && <p role="alert">{error}</p>}
     </section>
@@ -318,7 +388,7 @@ export function InlineViewDecorators({ session }: { session: Session }) {
               updated.set(
                 key,
                 mutation !== "destroyed" && $isInlineViewNode(node) && host
-                  ? { key, host, ids: node.getViews() }
+                  ? { key, blockId: $getBlockId(node), host, ids: node.getViews() }
                   : null,
               );
             }
@@ -343,6 +413,7 @@ export function InlineViewDecorators({ session }: { session: Session }) {
           <InlineView
             mount={m}
             api={api}
+            workspaceId={session.workspaceId}
             change={(action) =>
               editor.update(() => {
                 const node = $getNodeByKey(m.key);
