@@ -62,7 +62,8 @@ export const bodyBlockOptions = [
   new BlockOption("程式碼", CodeXml, "保留程式碼的空格與換行", "code", $createCodeNode),
   new BlockOption("分隔線", Minus, "用水平線分開內容", "divider hr rule", $createHorizontalRuleNode),
   new BlockOption("表格", Table2, "建立可直接填寫的儲存格", "table grid", () => $createTableNodeWithDimensions(2, 2, { rows: true, columns: false }), true),
-  new BlockOption("內嵌檢視", LayoutList, "在頁面顯示已儲存的資料檢視", "view database inline", $createInlineViewNode, true, false, "資料與來源"),
+  new BlockOption("表格檢視", Table2, "建立資料表或連結現有資料來源", "table view database 內嵌檢視", $createInlineViewNode, true, false, "資料庫"),
+  new BlockOption("內嵌資料庫", LayoutList, "在頁面建立或連結資料庫", "database - inline database inline 內嵌檢視", $createInlineViewNode, true, false, "資料庫"),
   new BlockOption("來源引用", Link2, "連回原始檔案、頁面或區塊", "source reference link file PDF embed 檔案 嵌入", () => $createSourceNode(null), true, false, "資料與來源"),
   ...Array.from({ length: maxBodyColumns - 1 }, (_, index) => {
     const count = index + 2;
@@ -172,6 +173,7 @@ export function BodySlashMenu({ parent }: { parent: HTMLElement }) {
                   aria-selected={selectedIndex === index}
                   id={`typeahead-item-${index}`}
                   aria-label={option.label}
+                  title={option.hint}
                   ref={option.setRefElement}
                   role="option"
                   onMouseDown={event => event.preventDefault()}
@@ -181,7 +183,7 @@ export function BodySlashMenu({ parent }: { parent: HTMLElement }) {
                   onClick={() => selectOptionAndCleanUp(option)}
                 >
                   <span className="body-slash-icon"><option.Icon size={16} aria-hidden="true" /></span>
-                  <span className="body-slash-copy"><span>{option.label}</span><small>{option.hint}</small></span>
+                  <span>{option.label}</span>
                 </li>
               </Fragment>
             ))}

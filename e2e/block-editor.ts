@@ -235,6 +235,13 @@ async function contextualBlocks(browser: Browser, mobile: boolean) {
   await activate(grip);
   await activate(blockMenu.getByRole("button", { name: "刪除區塊", exact: true }));
   await headings.nth(1).waitFor({ state: "detached" });
+  if (!mobile) {
+    await reveal(paragraphs.first());
+    await plus.click({ modifiers: ["Alt"] });
+    await activate(button(page, "中標題"));
+    await page.keyboard.insertText("插在前面");
+    await textIn(editor.locator(":scope > h2:first-child"), "插在前面");
+  }
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.close();
 }
@@ -486,6 +493,10 @@ try {
   await openSlash(page);
   await option(page, "項目清單").hover();
   await menu(page).getByRole("option", { name: "項目清單", selected: true }).waitFor();
+  const menuBox = await menu(page).boundingBox();
+  const rowBox = await option(page, "項目清單").boundingBox();
+  assert.equal(menuBox?.width, 324);
+  assert.equal(rowBox?.height, 32);
   await capture(page, "slash-menu");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.keyboard.insertText("heading");

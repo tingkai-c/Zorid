@@ -6,7 +6,7 @@ import { join } from "node:path";
 const key = () => crypto.randomUUID();
 const object = (title: string) => cli("object", "create", "--title", title, "--key", key());
 const note = object("Research notebook");
-const property = cli("property", "create", "--name", "Status", "--type", "text", "--key", key());
+const property = cli("property", "create", "--name", `Status ${key().slice(0, 8)}`, "--type", "text", "--key", key());
 const makeView = (title: string, state: string) =>
   cli(
     "view",
@@ -66,11 +66,14 @@ try {
       console.error("Editor markup:", await edit.innerHTML());
       throw e;
     });
-  await p.getByRole("option", { name: /內嵌檢視/ }).click();
+  await p.getByRole("option", { name: "表格檢視", exact: true }).click();
   const db = p.getByRole("region", { name: "內嵌檢視" });
+  await db.getByRole("button", { name: "連結現有資料來源", exact: true }).click();
+  await db.getByLabel("尋找現有資料來源").fill(progress.title);
   await db.getByRole("button", { name: progress.title, exact: true }).click();
   await db.getByRole("link", { name: tasks[0] }).waitFor();
   await db.getByRole("button", { name: "加入檢視分頁" }).click();
+  await db.getByLabel("尋找已儲存的檢視").fill(completed.title);
   await db.getByRole("button", { name: completed.title, exact: true }).click();
   await db.getByRole("link", { name: tasks[2] }).waitFor();
   const completedTab = db.getByRole("tab", { name: completed.title });
@@ -97,14 +100,51 @@ try {
   assert.equal(cli("object", "get", "--id", addedId!).properties?.[property.id], "In progress");
   const configButton = db.getByRole("button", { name: "內嵌檢視設定", exact: true });
   await configButton.click();
-  const config = db.getByRole("group", { name: "內嵌檢視設定" });
+  const config = db.getByRole("dialog", { name: "內嵌檢視設定" });
   assert.ok(await config.evaluate((popover) => popover === document.activeElement));
+  await capture(p, "inline-settings");
+  assert.equal((await config.boundingBox())?.width, 290);
+  assert.equal(await config.getByLabel("每頁筆數").count(), 0);
+  await config.getByRole("button", { name: /^版面/ }).click();
+  await capture(p, "inline-settings-layout");
+  await config.getByRole("button", { name: "清單", exact: true }).click();
+  await config.getByRole("button", { name: "清單", pressed: true }).waitFor();
+  assert.equal(cli("view", "get", "--id", progress.id).layout, "list");
+  await config.getByRole("button", { name: "表格", exact: true }).click();
+  await config.getByRole("button", { name: "表格", pressed: true }).waitFor();
+  await p.keyboard.press("Escape");
+  assert.ok(await config.getByRole("button", { name: /^版面/ }).evaluate((button) => button === document.activeElement));
+  await config.getByRole("button", { name: /^屬性顯示/ }).click();
+  await config.getByRole("button", { name: property.name, pressed: true, exact: true }).click();
+  await config.getByRole("button", { name: property.name, pressed: false, exact: true }).waitFor();
+  assert.deepEqual(cli("view", "get", "--id", progress.id).columns ?? [], []);
+  await config.getByRole("button", { name: property.name, pressed: false, exact: true }).click();
+  await config.getByRole("button", { name: property.name, pressed: true, exact: true }).waitFor();
+  const fieldName = `Priority ${key().slice(0, 8)}`;
+  await config.getByRole("button", { name: "新增屬性", exact: true }).click();
+  await config.getByLabel("欄位名稱").fill(fieldName);
+  await config.getByLabel("欄位型別").selectOption("number");
+  await config.getByRole("button", { name: "建立欄位" }).click();
+  await config.getByRole("button", { name: fieldName, pressed: true, exact: true }).waitFor();
+  await db.getByRole("columnheader", { name: fieldName, exact: true }).waitFor();
+  assert.equal(cli("view", "get", "--id", progress.id).columns.length, 2);
+  await config.getByRole("button", { name: "返回檢視設定" }).click();
+  await config.getByRole("button", { name: "更多設定", exact: true }).click();
+  const nameInput = config.getByLabel("檢視名稱");
+  const newViewName = `Renamed ${progress.title}`;
+  await nameInput.fill(newViewName);
+  await config.getByRole("button", { name: "更名", exact: true }).click();
+  await db.getByRole("tab", { name: newViewName, exact: true }).waitFor();
+  assert.equal(cli("view", "get", "--id", progress.id).title, newViewName);
+  await nameInput.fill(progress.title);
+  await config.getByRole("button", { name: "更名", exact: true }).click();
+  await progressTab.waitFor();
   await config.getByLabel("每頁筆數").fill("1");
   await config.getByRole("button", { name: "下一頁" }).click();
   await config.getByRole("button", { name: "上一頁" }).click();
   await config.getByLabel("每頁筆數").fill("25");
   await config.getByRole("button", { name: "複製區塊 ID" }).waitFor();
-  await capture(p, "inline-settings");
+  await p.keyboard.press("Escape");
   await p.keyboard.press("Escape");
   assert.equal(await config.count(), 0);
   assert.ok(await configButton.evaluate((button) => button === document.activeElement));
@@ -116,9 +156,13 @@ try {
   await db.getByRole("link", { name: tasks[1] }).waitFor();
   assert.equal(await db.getByRole("link", { name: tasks[0] }).count(), 0);
   await db.getByLabel("搜尋資料列").fill("");
-  await db.getByRole("button", { name: "檢視分組" }).click();
-  await db.getByLabel("本頁依欄位分組").selectOption(property.id);
-  await db.getByRole("button", { name: "檢視分組" }).click();
+  await configButton.click();
+  await config.getByRole("button", { name: "分組", exact: true }).click();
+  await config.getByLabel("本頁依欄位分組").selectOption(property.id);
+  await config.getByLabel("本頁依欄位分組").locator(`option[value="${property.id}"]:checked`).waitFor({ state: "attached" });
+  assert.equal(cli("view", "get", "--id", progress.id).groupBy, property.id);
+  await p.keyboard.press("Escape");
+  await p.keyboard.press("Escape");
   await db
     .getByRole("rowheader", { name: "In progress" })
     .or(db.locator("[scope=rowgroup]").filter({ hasText: "In progress" }))
@@ -158,14 +202,16 @@ try {
   await filter.getByRole("button", { name: "儲存檢視設定" }).click();
   await filter.waitFor({ state: "hidden" });
   await db.getByRole("link", { name: tasks[1] }).waitFor();
-  const persisted = cli<{ query: { filters: unknown; sort: unknown } }>("view", "get", "--id", progress.id);
+  const persisted = cli<{ groupBy?: string; query: { filters: unknown; sort: unknown } }>("view", "get", "--id", progress.id);
   assert.deepEqual(persisted.query.filters, [{ propertyId: property.id, op: "eq", value: "In progress" }]);
   assert.deepEqual(persisted.query.sort, [{ propertyId: property.id, direction: "desc" }]);
+  assert.equal(persisted.groupBy, property.id);
 
   const other = await openObject(browser, note);
   const mirror = other.getByRole("region", { name: "內嵌檢視" });
   await mirror.getByRole("tab", { name: completed.title }).waitFor();
   await mirror.getByRole("link", { name: tasks[0] }).waitFor();
+  await mirror.getByRole("button", { name: "In progress", exact: true, expanded: true }).waitFor();
   cli(
     "object",
     "update",
@@ -219,7 +265,8 @@ try {
   await mobileView.getByRole("link", { name: tasks[1] }).waitFor();
   await capture(mobile, "inline-view-mobile");
   await mobileView.getByRole("button", { name: "內嵌檢視設定", exact: true }).tap();
-  const mobileSettings = mobileView.getByRole("group", { name: "內嵌檢視設定" });
+  const mobileSettings = mobileView.getByRole("dialog", { name: "內嵌檢視設定" });
+  await mobileSettings.getByRole("button", { name: "更多設定", exact: true }).tap();
   await mobileSettings.getByLabel("每頁筆數").waitFor();
   await mobileSettings.getByRole("button", { name: "重新整理內嵌檢視" }).waitFor();
   await mobileSettings.getByRole("button", { name: "開啟原始檢視" }).waitFor();
@@ -229,6 +276,7 @@ try {
   assert.ok(width.document <= width.viewport, JSON.stringify(width));
   assert.ok(settings && settings.x >= 0 && settings.x + settings.width <= width.viewport, JSON.stringify(settings));
   console.log(`Mobile inline settings ${JSON.stringify({ ...width, settings })}`);
+  await mobileSettings.getByRole("button", { name: "返回檢視設定" }).tap();
   await capture(mobile, "inline-settings-mobile");
   await mobileSettings.getByRole("button", { name: "完成", exact: true }).tap();
   await mobileView.getByRole("link", { name: tasks[1], exact: true }).tap();

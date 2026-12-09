@@ -122,3 +122,6 @@
     min-height: 40px;
   }
 }
+
+.compact-results th.result-add-property { width: 1%; white-space: nowrap; padding-block: 0; }
+.result-add-property > .ui-button[data-variant] { padding: 2px 5px; min-height: 28px; font-weight: 400; color: var(--muted); }

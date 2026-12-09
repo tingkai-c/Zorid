@@ -11,10 +11,13 @@ import {
   type WorkspaceObject,
   type SavedView,
   type PropertyDefinition,
+  type ObjectPage,
 } from "@zorid/core";
-import { ArrowDownUp, ArrowUpRight, List, ListFilter, Plus, RefreshCw, Rows3, Search, SlidersHorizontal, Table2, X } from "lucide-react";
+import { ArrowDownUp, ArrowUpRight, Database, Link2, List, ListFilter, Plus, RefreshCw, Rows3, Search, SlidersHorizontal, Table2, X } from "lucide-react";
 import { Button } from "./ui/button";
 import { InlineNewRecord } from "./inline-new-record";
+import { InlineViewSettings } from "./inline-view-settings";
+import { useAction } from "./fields";
 import { QueryEditor } from "./views";
 import { Results } from "./results";
 import { OpenInlineObjectContext } from "./inline-object-navigation";
@@ -33,6 +36,75 @@ function openObject(item: WorkspaceObject) {
   history.pushState(null, "", url);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
+
+const sourcePageSize = 25;
+
+function SourceChoices({ api, kind, query, omit, showHeading, busy, choose }: {
+  api: WorkspaceApi;
+  kind: "collection" | "view";
+  query: string;
+  omit: string[];
+  showHeading: boolean;
+  busy: boolean;
+  choose: (choice: WorkspaceObject) => void;
+}) {
+  const [offset, setOffset] = useState(0);
+  const [page, setPage] = useState<ObjectPage | null>(null);
+  const [error, setError] = useState(false);
+  const collection = kind === "collection";
+  const label = collection ? "資料集合" : "已儲存的檢視";
+  const Icon = collection ? Database : Table2;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api.query({ kind, titleContains: query }, sourcePageSize, offset, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setPage(result);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError(true);
+      });
+    return () => controller.abort();
+  }, [api, kind, offset, query]);
+
+  function changePage(nextOffset: number) {
+    setPage(null);
+    setError(false);
+    setOffset(nextOffset);
+  }
+
+  const choices = page?.items.filter((choice) => !omit.includes(choice.id));
+  const next = page?.nextOffset;
+  return (
+    <div className="inline-view-source-group" role="group" aria-label={label}>
+      {showHeading && <div className="inline-view-source-heading">{label}</div>}
+      <div className="inline-view-choices">
+        {choices?.map((choice) => (
+          <Button key={choice.id} variant="ghost" disabled={busy} onClick={() => choose(choice)}>
+            <Icon aria-hidden="true" />
+            {choice.title}
+          </Button>
+        ))}
+        {!page && !error && <span role="status">載入中…</span>}
+        {error && <p role="alert">無法載入{label}，請重新開啟搜尋。</p>}
+        {choices?.length === 0 && <span>{collection ? "沒有符合的資料集合" : "沒有可加入的檢視"}</span>}
+      </div>
+      {(offset > 0 || next != null) && (
+        <div className="inline-view-picker-actions">
+          {offset > 0 && (
+            <Button variant="ghost" disabled={busy || (!page && !error)} onClick={() => changePage(Math.max(0, offset - sourcePageSize))}>
+              上一頁
+            </Button>
+          )}
+          {next != null && (
+            <Button variant="ghost" disabled={busy} onClick={() => changePage(next)}>下一頁</Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function InlineView({
   mount,
   api,
@@ -63,8 +135,18 @@ function InlineView({
     } catch { /* Keep local selection available when storage is disabled. */ }
   }
   const [tools, setTools] = useState<"search" | "group" | "picker" | "settings" | "filter" | "sort" | null>(null);
+  const unconfigured = mount.ids.length === 0;
+  const [databaseTitle, setDatabaseTitle] = useState("");
+  const [savingSource, setSavingSource] = useState<"database" | "collection" | null>(null);
+  const creating = savingSource !== null;
+  const [createError, setCreateError] = useState("");
+  const [linkError, setLinkError] = useState("");
+  const creationKeys = useRef(new Map<string, string>());
+  const createPending = useRef(false);
+  const setupPickerButton = useRef<HTMLButtonElement>(null);
+  const focusView = useRef("");
   const [titleFilter, setTitleFilter] = useState("");
-  const [groupBy, setGroupBy] = useState("");
+  const groupAction = useAction();
   const settingsId = useId();
   const pickerId = useId();
   const searchId = useId();
@@ -82,6 +164,8 @@ function InlineView({
   const pickerInput = useRef<HTMLInputElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const groupInput = useRef<HTMLSelectElement>(null);
+  const [settingsEntry, setSettingsEntry] = useState<"properties">();
+  const propertyTrigger = useRef<HTMLButtonElement | null>(null);
   const config = tools === "settings";
   const queryMode = tools === "filter" || tools === "sort" ? tools : null;
   const queryTrigger = queryMode === "filter" ? filterButton : sortButton;
@@ -105,32 +189,6 @@ function InlineView({
     if (tools === "filter" || tools === "sort") queryEditor.current?.focus();
   }, [tools]);
 
-  useEffect(() => {
-    if (!config) return;
-    settings.current?.focus();
-    const owner = settings.current?.ownerDocument;
-    function outside(event: PointerEvent) {
-      if (
-        event.target instanceof Node &&
-        !settings.current?.contains(event.target) &&
-        !settingsButton.current?.contains(event.target)
-      )
-        setTools((current) => current === "settings" ? null : current);
-    }
-    function escape(event: globalThis.KeyboardEvent) {
-      if (event.key !== "Escape" || event.isComposing) return;
-      event.preventDefault();
-      event.stopPropagation();
-      setTools(null);
-      settingsButton.current?.focus();
-    }
-    owner?.addEventListener("pointerdown", outside);
-    owner?.addEventListener("keydown", escape, true);
-    return () => {
-      owner?.removeEventListener("pointerdown", outside);
-      owner?.removeEventListener("keydown", escape, true);
-    };
-  }, [config]);
   useEffect(() => {
     if (!queryMode) return;
     function outside(event: PointerEvent) {
@@ -168,15 +226,12 @@ function InlineView({
 
   const [pagerHost, setPagerHost] = useState<HTMLDivElement | null>(null);
   const [query, setQuery] = useState("");
-  const [offset, setOffset] = useState(0);
-  const [choices, setChoices] = useState<WorkspaceObject[]>([]);
-  const [next, setNext] = useState<number | null>(null);
-  const [views, setViews] = useState<SavedView[]>([]);
+  const [loadedViews, setViews] = useState<SavedView[]>([]);
   const [fields, setFields] = useState<PropertyDefinition[]>([]);
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
-  const ids = JSON.stringify(mount.ids),
-    pick = tools === "picker" || !mount.ids.length;
+  const ids = JSON.stringify(mount.ids);
+  const pick = tools === "picker";
   useEffect(() => {
     const c = new AbortController();
     setError("");
@@ -195,29 +250,73 @@ function InlineView({
       });
     return () => c.abort();
   }, [api, ids, version]);
-  useEffect(() => {
-    if (!pick) return;
-    const c = new AbortController();
-    api
-      .query({ kind: "view", titleContains: query }, 25, offset, c.signal)
-      .then((page) => {
-        if (!c.signal.aborted) {
-          setChoices(page.items);
-          setNext(page.nextOffset);
-        }
-      })
-      .catch((e) => {
-        if (!c.signal.aborted) setError(e.message);
-      });
-    return () => c.abort();
-  }, [api, pick, query, offset]);
+  const views = loadedViews.filter((candidate) => mount.ids.includes(candidate.id));
   const view = views.find((v) => v.id === selected) || views[0];
-  const availableChoices = choices.filter((choice) => !mount.ids.includes(choice.id));
   const availableGroupFields = fields.filter(
-    (field) => !field.multiple && field.valueType !== "reference" && view?.columns?.includes(field.id),
+    (field) => !field.multiple && field.valueType !== "reference",
   );
-  const activeGroup = availableGroupFields.some((field) => field.id === groupBy) ? groupBy : "";
+  const activeGroup = view?.groupBy ?? "";
   const tabId = (id: string) => `${panelId}-${id}`;
+
+  useLayoutEffect(() => {
+    if (!view || view.id !== focusView.current) return;
+    focusView.current = "";
+    const owner = mount.host.ownerDocument;
+    if (owner.activeElement === owner.body || mount.host.contains(owner.activeElement)) {
+      owner.getElementById(`${panelId}-${view.id}`)?.focus();
+    }
+  }, [mount.host, panelId, view]);
+
+  async function saveSource(
+    kind: "database" | "collection",
+    payload: readonly unknown[],
+    save: (key: string) => Promise<SavedView>,
+  ) {
+    if (createPending.current) return;
+    const request = JSON.stringify([kind, ...payload]);
+    const key = creationKeys.current.get(request) ?? crypto.randomUUID();
+    creationKeys.current.set(request, key);
+    createPending.current = true;
+    setSavingSource(kind);
+    setCreateError("");
+    setLinkError("");
+    try {
+      const created = await save(key);
+      focusView.current = created.id;
+      setViews((current) => [...current.filter((candidate) => candidate.id !== created.id), created]);
+      change((current) => current.includes(created.id) ? current : [...current, created.id]);
+      selectView(created.id);
+      setTools(null);
+      setDatabaseTitle("");
+      creationKeys.current.clear();
+    } catch {
+      if (kind === "database") setCreateError("無法建立資料庫，請再試一次。");
+      else setLinkError("無法連結資料集合，請重新選取該集合。");
+    } finally {
+      setSavingSource(null);
+      createPending.current = false;
+    }
+  }
+
+  function createDatabase() {
+    const title = databaseTitle.trim() || "新資料庫";
+    return saveSource("database", [title], (key) => api.createDatabase(title, key));
+  }
+
+  function linkCollection(collection: WorkspaceObject) {
+    const columns = collection.columns ?? [];
+    return saveSource("collection", [collection.id, collection.title, columns], (key) =>
+      api.createView(collection.title, { collectionId: collection.id }, "table", key, columns),
+    );
+  }
+
+  function linkSavedView(choice: WorkspaceObject) {
+    if (createPending.current) return;
+    if (unconfigured) focusView.current = choice.id;
+    change((current) => current.includes(choice.id) ? current : [...current, choice.id]);
+    selectView(choice.id);
+    closeTools(pickerButton.current);
+  }
 
   function switchTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let nextIndex: number;
@@ -242,6 +341,11 @@ function InlineView({
     const nextView = views[nextIndex];
     selectView(nextView.id);
     event.currentTarget.ownerDocument.getElementById(tabId(nextView.id))?.focus();
+  }
+
+  function updateView(updated: SavedView) {
+    setViews((current) => current.map((candidate) => candidate.id === updated.id ? updated : candidate));
+    setVersion((current) => current + 1);
   }
 
   function viewActions(iconOnly: boolean) {
@@ -274,6 +378,47 @@ function InlineView({
 
   return (
     <section contentEditable={false} className="inline-database" aria-label="內嵌檢視">
+      {unconfigured && (
+        <div className="inline-view-setup" aria-label="設定資料來源" role="group">
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            void createDatabase();
+          }}>
+            <label>
+              資料庫名稱
+              <input
+                placeholder="新資料庫"
+                value={databaseTitle}
+                readOnly={creating}
+                onChange={(event) => {
+                  setDatabaseTitle(event.target.value);
+                  setCreateError("");
+                }}
+              />
+            </label>
+            <Button variant="ghost" type="submit" aria-disabled={creating}>
+              <Database aria-hidden="true" />
+              新增空白資料來源
+            </Button>
+            {savingSource === "database" && <span role="status">正在建立資料庫…</span>}
+            {createError && <span role="alert">{createError}</span>}
+          </form>
+          <Button
+            variant="ghost"
+            ref={setupPickerButton}
+            disabled={creating}
+            aria-controls={pick ? pickerId : undefined}
+            aria-expanded={pick}
+            onClick={() => {
+              setLinkError("");
+              setTools(pick ? null : "picker");
+            }}
+          >
+            <Link2 aria-hidden="true" />
+            連結現有資料來源
+          </Button>
+        </div>
+      )}
       <div className="inline-view-tools">
         {views.length > 0 && (
           <div className="inline-view-switcher">
@@ -373,10 +518,11 @@ function InlineView({
               ref={settingsButton}
               data-block-config-key={mount.key}
               aria-label="內嵌檢視設定"
+              aria-haspopup="dialog"
               title="內嵌檢視設定"
               aria-controls={config ? settingsId : undefined}
               aria-expanded={config}
-              onClick={() => setTools(config ? null : "settings")}
+              onClick={() => { setSettingsEntry(undefined); setTools(config ? null : "settings"); }}
             >
               <SlidersHorizontal aria-hidden="true" />
             </Button>
@@ -389,29 +535,33 @@ function InlineView({
             />
           </div>
         )}
-        {config && (
-          <div
+        {view && config && (
+          <InlineViewSettings
+            key={view.id}
             id={settingsId}
-            ref={settings}
-            className="inline-settings"
-            role="group"
-            aria-label="內嵌檢視設定"
-            tabIndex={-1}
-          >
-            <div className="inline-settings-heading">內嵌檢視設定</div>
-            <div ref={setPagerHost} />
-            <div className="inline-settings-view-actions">{viewActions(false)}</div>
-            <div data-inline-actions-for={mount.key}>
-              <InlineBlockTools nodeKey={mount.key} />
-            </div>
-            <Button
-              className="inline-settings-done"
-              variant="ghost"
-              onClick={() => closeTools(settingsButton.current)}
-            >
-              完成
-            </Button>
-          </div>
+            panel={settings}
+            initialSection={settingsEntry}
+            trigger={settingsEntry ? propertyTrigger : settingsButton}
+            view={view}
+            fields={fields}
+            api={api}
+            openObject={openObject}
+            onUpdate={updateView}
+            onClose={() => setTools((current) => current === "settings" ? null : current)}
+            group={activeGroup}
+            groupFields={availableGroupFields}
+            onFieldCreated={(field) => setFields((current) => current.some(({ id }) => id === field.id)
+              ? current : [...current, field])}
+            more={
+              <>
+                <div ref={setPagerHost} />
+                <div className="inline-settings-view-actions">{viewActions(false)}</div>
+                <div data-inline-actions-for={mount.key}>
+                  <InlineBlockTools nodeKey={mount.key} />
+                </div>
+              </>
+            }
+          />
         )}
       {view && queryMode && (
         <div
@@ -431,8 +581,7 @@ function InlineView({
             saved={view}
             open={openObject}
             update={(updated) => {
-              setViews((current) => current.map((candidate) => candidate.id === updated.id ? updated : candidate));
-              setVersion((current) => current + 1);
+              updateView(updated);
               closeTools(queryTrigger.current);
             }}
           />
@@ -444,58 +593,58 @@ function InlineView({
           id={pickerId}
           className="inline-view-picker"
           onKeyDown={(event) => {
-            if (mount.ids.length) dismissTools(event, pickerButton.current);
+            if (createPending.current) return;
+            dismissTools(event, unconfigured ? setupPickerButton.current : pickerButton.current);
           }}
         >
           <label>
-            尋找已儲存的檢視
+            {unconfigured ? "尋找現有資料來源" : "尋找已儲存的檢視"}
             <input
               ref={pickerInput}
               type="search"
               value={query}
+              readOnly={creating}
               onChange={(e) => {
                 setQuery(e.target.value);
-                setOffset(0);
+                setLinkError("");
               }}
             />
           </label>
-          <div className="inline-view-choices">
-            {availableChoices.map((choice) => (
+          {savingSource === "collection" && <span role="status">正在連結資料集合…</span>}
+          {linkError && <p role="alert">{linkError}</p>}
+          {unconfigured && (
+            <SourceChoices
+              key={`collection:${query}`}
+              api={api}
+              kind="collection"
+              query={query}
+              omit={mount.ids}
+              showHeading
+              busy={creating}
+              choose={linkCollection}
+            />
+          )}
+          <SourceChoices
+            key={`view:${query}`}
+            api={api}
+            kind="view"
+            query={query}
+            omit={mount.ids}
+            showHeading={unconfigured}
+            busy={creating}
+            choose={linkSavedView}
+          />
+          {view && (
+            <div className="inline-view-picker-actions">
               <Button
-                key={choice.id}
                 variant="ghost"
                 onClick={() => {
-                  change((ids) => (ids.includes(choice.id) ? ids : [...ids, choice.id]));
-                  selectView(choice.id);
+                  change((ids) => ids.filter((id) => id !== view.id));
                   closeTools(pickerButton.current);
                 }}
               >
-                {choice.title}
+                移除目前分頁
               </Button>
-            ))}
-            {!availableChoices.length && <span>沒有可加入的檢視</span>}
-          </div>
-          {(offset > 0 || next != null || view) && (
-            <div className="inline-view-picker-actions">
-              {offset > 0 && (
-                <Button variant="ghost" onClick={() => setOffset(Math.max(0, offset - 25))}>
-                  上一頁
-                </Button>
-              )}
-              {next != null && (
-                <Button variant="ghost" onClick={() => setOffset(next)}>下一頁</Button>
-              )}
-              {view && (
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    change((ids) => ids.filter((id) => id !== view.id));
-                    closeTools(pickerButton.current);
-                  }}
-                >
-                  移除目前分頁
-                </Button>
-              )}
             </div>
           )}
         </div>
@@ -531,7 +680,14 @@ function InlineView({
           onKeyDown={(event) => dismissTools(event, groupButton.current)}
         >
           本頁依欄位分組
-          <select id={groupId} ref={groupInput} value={activeGroup} onChange={(e) => setGroupBy(e.target.value)}>
+          <select id={groupId} ref={groupInput} value={activeGroup} disabled={groupAction.busy} onChange={(event) => {
+            if (!view) return;
+            const groupBy = event.target.value || null;
+            void groupAction.run(async () => {
+              const key = groupAction.key([view.id, view.version, groupBy]);
+              updateView(await api.updateView(view.id, view.title, view.query, view.layout, view.version, key, view.columns, groupBy));
+            });
+          }}>
             <option value="">不分組</option>
             {availableGroupFields.map((field) => (
               <option key={field.id} value={field.id}>
@@ -539,12 +695,18 @@ function InlineView({
               </option>
             ))}
           </select>
+          {groupAction.feedback}
         </label>
       )}
       {view && (
         <div id={panelId} role="tabpanel" aria-labelledby={tabId(view.id)}>
           <Results
             compact
+            addProperty={trigger => {
+              propertyTrigger.current = trigger;
+              setSettingsEntry("properties");
+              setTools("settings");
+            }}
             pagerHost={pagerHost}
             titleFilter={titleFilter}
             groupBy={activeGroup}

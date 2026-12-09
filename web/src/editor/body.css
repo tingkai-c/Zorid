@@ -270,11 +270,12 @@
 .body-status [data-body-sync="error"] { color: #9e362b; }
 .body-slash-anchor { z-index: 20; }
 .body-slash-menu {
-  width: min(310px, calc(100vw - 24px));
+  width: min(324px, calc(100vw - 24px));
+  box-sizing: border-box;
   max-height: min(46dvh, 352px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  scroll-padding: 5px;
+  scroll-padding: 4px;
   list-style: none;
   background: white;
   padding: 5px;
@@ -308,15 +309,11 @@
 .body-slash-icon {
   display: grid;
   place-items: center;
-  flex: 0 0 36px;
-  height: 36px;
-  border: 1px solid var(--rule);
-  border-radius: 4px;
-  background: #fff;
+  flex: 0 0 20px;
+  height: 20px;
+  color: var(--muted);
 }
-.body-slash-icon svg { width: 21px; height: 21px; stroke-width: 1.5; }
-.body-slash-copy { display: grid; gap: 1px; }
-.body-slash-copy small { color: var(--muted); font-size: .75rem; }
+.body-slash-icon svg { width: 18px; height: 18px; stroke-width: 1.5; }
 @media (pointer: coarse) { .body-slash-menu [role="option"] { min-height: 40px; } }
 @keyframes body-menu-open {
   from { opacity: 0; transform: translateY(-3px); }

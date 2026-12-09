@@ -42,17 +42,19 @@ type objectPage struct {
 	NextOffset *int             `json:"nextOffset"`
 }
 type viewInput struct {
-	Title   string       `json:"title"`
-	Query   *objectQuery `json:"query"`
-	Layout  string       `json:"layout,omitempty"`
-	Columns []string     `json:"columns,omitempty"`
-	Version *int64       `json:"version,omitempty"`
+	Title   string          `json:"title"`
+	Query   *objectQuery    `json:"query"`
+	Layout  string          `json:"layout,omitempty"`
+	Columns []string        `json:"columns,omitempty"`
+	GroupBy json.RawMessage `json:"groupBy,omitempty"`
+	Version *int64          `json:"version,omitempty"`
 }
 type savedView struct {
 	detailedObject
 	Query   objectQuery `json:"query"`
 	Layout  string      `json:"layout"`
 	Columns []string    `json:"columns"`
+	GroupBy *string     `json:"groupBy,omitempty"`
 }
 type queryPlan struct {
 	args  []any
@@ -267,7 +269,7 @@ func readView(ctx context.Context, tx *sql.Tx, w, id string) (savedView, error) 
 		return view, fail(404, "not_found", "View not found")
 	}
 	var query []byte
-	err := tx.QueryRowContext(ctx, "SELECT query,layout,columns FROM saved_views WHERE workspace_id=$1 AND object_id=$2", w, id).Scan(&query, &view.Layout, pq.Array(&view.Columns))
+	err := tx.QueryRowContext(ctx, "SELECT query,layout,columns,group_by FROM saved_views WHERE workspace_id=$1 AND object_id=$2", w, id).Scan(&query, &view.Layout, pq.Array(&view.Columns), &view.GroupBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return view, fail(404, "not_found", "View not found")
 	}
@@ -285,15 +287,41 @@ func saveView(r *http.Request, tx *sql.Tx, _ string, raw json.RawMessage) (any, 
 	if err := decodeInput(raw, &in); err != nil {
 		return nil, err
 	}
-	w, id, ctx := r.PathValue("workspace"), r.PathValue("id"), r.Context()
+	return writeView(r.Context(), tx, r.PathValue("workspace"), r.PathValue("id"), in)
+}
+
+func createDatabase(r *http.Request, tx *sql.Tx, _ string, raw json.RawMessage) (any, error) {
+	var in struct {
+		Title string `json:"title"`
+	}
+	if err := decodeInput(raw, &in); err != nil {
+		return nil, err
+	}
 	if !validTitle(in.Title) {
 		return nil, fail(400, "invalid_title", "Provide a nonempty title")
+	}
+	ctx, workspace := r.Context(), r.PathValue("workspace")
+	var collectionID string
+	if err := tx.QueryRowContext(ctx, "INSERT INTO objects(workspace_id,title,kind) VALUES ($1,$2,'collection') RETURNING id", workspace, in.Title).Scan(&collectionID); err != nil {
+		return nil, err
+	}
+	return writeView(ctx, tx, workspace, "", viewInput{
+		Title:  in.Title,
+		Query:  &objectQuery{CollectionID: collectionID},
+		Layout: "table",
+	})
+}
+
+func writeView(ctx context.Context, tx *sql.Tx, w, id string, in viewInput) (savedView, error) {
+	var empty savedView
+	if !validTitle(in.Title) {
+		return empty, fail(400, "invalid_title", "Provide a nonempty title")
 	}
 	if in.Layout == "" {
 		in.Layout = "list"
 	}
 	if in.Layout != "list" && in.Layout != "table" {
-		return nil, invalidQuery("Layout must be list or table")
+		return empty, invalidQuery("Layout must be list or table")
 	}
 	if in.Columns == nil {
 		in.Columns = []string{}
@@ -302,49 +330,65 @@ func saveView(r *http.Request, tx *sql.Tx, _ string, raw json.RawMessage) (any, 
 	for _, v := range in.Columns {
 		id := strings.ToLower(v)
 		if seen[id] {
-			return nil, invalidQuery("Duplicate column " + id)
+			return empty, invalidQuery("Duplicate column " + id)
 		}
 		seen[id] = true
 	}
 	if _, err := compileQuery(ctx, tx, w, in.Query, in.Columns); err != nil {
-		return nil, err
+		return empty, err
+	}
+	var groupBy *string
+	if in.GroupBy != nil {
+		if err := json.Unmarshal(in.GroupBy, &groupBy); err != nil {
+			return empty, invalidQuery("Group by must be a property ID or null")
+		}
+		if groupBy != nil {
+			if _, err := queryDefinitions(ctx, tx, w, []string{*groupBy}); err != nil {
+				return empty, err
+			}
+		}
 	}
 	if id == "" {
 		if in.Version != nil {
-			return nil, fail(400, "invalid_version", "Version is assigned on create")
+			return empty, fail(400, "invalid_version", "Version is assigned on create")
 		}
 		if err := tx.QueryRowContext(ctx, "INSERT INTO objects(workspace_id,title,kind) VALUES ($1,$2,'view') RETURNING id", w, in.Title).Scan(&id); err != nil {
-			return nil, err
+			return empty, err
 		}
 	} else {
 		if in.Version == nil || *in.Version < 1 {
-			return nil, fail(400, "invalid_version", "Provide a positive version")
+			return empty, fail(400, "invalid_version", "Provide a positive version")
 		}
 		if !uuidPattern.MatchString(id) {
-			return nil, fail(404, "not_found", "View not found")
+			return empty, fail(404, "not_found", "View not found")
 		}
 		res, err := tx.ExecContext(ctx, "UPDATE objects SET title=$3,version=version+1 WHERE workspace_id=$1 AND id=$2 AND kind='view' AND version=$4", w, id, in.Title, *in.Version)
 		if err != nil {
-			return nil, err
+			return empty, err
 		}
 		n, err := res.RowsAffected()
 		if err != nil {
-			return nil, err
+			return empty, err
 		}
 		if n == 0 {
 			if _, err := readView(ctx, tx, w, id); err != nil {
-				return nil, err
+				return empty, err
 			}
-			return nil, fail(409, "version_conflict", "View has changed")
+			return empty, fail(409, "version_conflict", "View has changed")
 		}
 	}
 	query, err := json.Marshal(in.Query)
 	if err != nil {
-		return nil, err
+		return empty, err
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO saved_views(workspace_id,object_id,query,layout,columns) VALUES($1,$2,$3,$4,$5) ON CONFLICT(workspace_id,object_id) DO UPDATE SET query=EXCLUDED.query, layout=EXCLUDED.layout, columns=EXCLUDED.columns", w, id, string(query), in.Layout, pq.Array(in.Columns))
+	_, err = tx.ExecContext(ctx, `INSERT INTO saved_views(workspace_id,object_id,query,layout,columns,group_by)
+		VALUES($1,$2,$3,$4,$5,$6)
+		ON CONFLICT(workspace_id,object_id) DO UPDATE SET
+			query=EXCLUDED.query, layout=EXCLUDED.layout, columns=EXCLUDED.columns,
+			group_by=CASE WHEN $7 THEN EXCLUDED.group_by ELSE saved_views.group_by END`,
+		w, id, string(query), in.Layout, pq.Array(in.Columns), groupBy, in.GroupBy != nil)
 	if err != nil {
-		return nil, err
+		return empty, err
 	}
 	return readView(ctx, tx, w, id)
 }
@@ -358,6 +402,7 @@ func registerQueryRoutes(mux *http.ServeMux, db *sql.DB) {
 		return runObjectQuery(r.Context(), tx, r.PathValue("workspace"), req.Query, req.pageOptions)
 	})
 	registerEndpoint(mux, db, "POST "+prefix+"/views", true, 201, saveView)
+	registerEndpoint(mux, db, "POST "+prefix+"/databases", true, 201, createDatabase)
 	registerEndpoint(mux, db, "PATCH "+prefix+"/views/{id}", true, 200, saveView)
 	registerEndpoint(mux, db, "GET "+prefix+"/views/{id}", false, 200, func(r *http.Request, tx *sql.Tx, _ string, _ json.RawMessage) (any, error) {
 		return readView(r.Context(), tx, r.PathValue("workspace"), r.PathValue("id"))

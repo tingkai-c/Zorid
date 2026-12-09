@@ -16,7 +16,7 @@ import { useBlockSelection } from "./block-selection";
 import { $blockDropPlan, $blockMoveParent, $gutterBlock, tableActions, useBodyBlockTools, type BlockDrop } from "./block-tools";
 import { bodyBlockOptions, matchesBlockOption } from "./slash-menu";
 
-type Menu = { kind: "insert" | "actions"; key: NodeKey; returnTo: "editor" | "gutter" };
+type Menu = { kind: "insert" | "actions"; key: NodeKey; returnTo: "editor" | "gutter"; above?: boolean };
 type Position = {
   top: number;
   offset: number;
@@ -233,10 +233,10 @@ export function BodyBlockGutter() {
     setMenu(null);
   }
 
-  function open(kind: Menu["kind"]) {
+  function open(kind: Menu["kind"], above = false) {
     if (!key || editor.isComposing()) return;
     if (menu?.kind === kind) close(true);
-    else setMenu({ kind, key, returnTo: "gutter" });
+    else setMenu({ kind, key, returnTo: "gutter", above });
   }
 
   function dropAt(current: Drag, x: number, y: number): Drop | null {
@@ -423,7 +423,7 @@ export function BodyBlockGutter() {
     label: option.label,
     keywords: option.keywords,
     Icon: option.Icon,
-    run: () => tools.insert(key, option.create, true),
+    run: () => tools.insert(key, option.create, true, menu.above ? "before" : "after"),
   })) : [
     {
       label: "選取區塊",
@@ -456,9 +456,9 @@ export function BodyBlockGutter() {
       data-dragging={dragging ? true : undefined} style={{ top: position.top, insetInlineEnd: `calc(100% - var(--gutter-inset) + 3px - ${position.offset}px)` }}>
       <Button
         variant="ghost" iconOnly ref={plus}
-        title="插入區塊" aria-label="插入區塊" aria-haspopup="dialog"
+        title="在下方插入，按住 Option 或 Alt 可在上方插入" aria-label="插入區塊" aria-haspopup="dialog"
         aria-expanded={menu?.kind === "insert"} aria-controls={menu?.kind === "insert" ? menuId : undefined}
-        onMouseDown={event => event.preventDefault()} onClick={() => open("insert")}
+        onMouseDown={event => event.preventDefault()} onClick={event => open("insert", event.altKey)}
       ><Plus aria-hidden="true" /></Button>
       <Button
         variant="ghost" iconOnly ref={grip} className="body-gutter-grip"

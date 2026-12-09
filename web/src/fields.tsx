@@ -80,7 +80,7 @@ export function FieldOptions({ fields }: { fields: PropertyDefinition[] }) {
     </option>
   ));
 }
-function DefineField({
+export function DefineField({
   api,
   onCreated,
 }: {

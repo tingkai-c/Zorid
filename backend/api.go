@@ -194,7 +194,7 @@ func runEndpointWithInput(r *http.Request, db *sql.DB, write bool, fn endpointFu
 		}
 		var target any
 		action := r.Pattern
-		if strings.Contains(r.Pattern, "/objects") || strings.Contains(r.Pattern, "/views") || strings.Contains(r.Pattern, "/files") {
+		if strings.Contains(r.Pattern, "/objects") || strings.Contains(r.Pattern, "/views") || strings.Contains(r.Pattern, "/files") || strings.HasSuffix(r.Pattern, "/databases") {
 			if uuidPattern.MatchString(info.ID) {
 				target = info.ID
 			}

@@ -13,6 +13,104 @@ import (
 	"time"
 )
 
+func TestCreateDatabase(t *testing.T) {
+	db := newTestDatabase(t)
+	provisionToken := func(workspace, actor, role string) string {
+		t.Helper()
+		c, err := provision(context.Background(), db, workspace, actor, "user", role)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Token
+	}
+	writer := provisionToken("a", "owner", "writer")
+	reader := provisionToken("a", "reader", "reader")
+	outsider := provisionToken("b", "outsider", "writer")
+	h := newAPI(db)
+	call := func(method, path, body, token, key string, status int) []byte {
+		t.Helper()
+		req := httptest.NewRequest(method, "/v1/workspaces/"+path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Idempotency-Key", key)
+		res := httptest.NewRecorder()
+		h.ServeHTTP(res, req)
+		if res.Code != status {
+			t.Fatalf("%s %s: got %d, want %d: %s", method, path, res.Code, status, res.Body)
+		}
+		return res.Body.Bytes()
+	}
+	const payload = `{"title":"Tasks"}`
+	call("POST", "a/databases", payload, "", "create", 401)
+	call("POST", "a/databases", payload, reader, "create", 403)
+	call("POST", "a/databases", payload, outsider, "create", 403)
+	call("POST", "a/databases", payload, writer, "", 400)
+	call("POST", "a/databases", `{"title":" "}`, writer, "bad-title", 400)
+
+	// A failed receipt insert rolls back the backing collection and its saved view.
+	if _, err := db.Exec("ALTER TABLE object_operations ADD CONSTRAINT fail_one_test_key CHECK (operation_key <> 'create')"); err != nil {
+		t.Fatal(err)
+	}
+	call("POST", "a/databases", payload, writer, "create", 500)
+	var count int
+	if err := db.QueryRow("SELECT count(*) FROM objects").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("objects after failed create: count=%d, error=%v", count, err)
+	}
+	if _, err := db.Exec("ALTER TABLE object_operations DROP CONSTRAINT fail_one_test_key"); err != nil {
+		t.Fatal(err)
+	}
+
+	created := call("POST", "a/databases", payload, writer, "create", 201)
+	replayed := call("POST", "a/databases", payload, writer, "create", 201)
+	var view, replay savedView
+	if err := json.Unmarshal(created, &view); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(replayed, &replay); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(view, replay) || view.Kind != "view" || view.WorkspaceID != "a" || view.Title != "Tasks" ||
+		view.Layout != "table" || view.Columns == nil || len(view.Columns) != 0 || view.Query.CollectionID == "" {
+		t.Fatalf("invalid create or replay: %s, %s", created, replayed)
+	}
+	call("POST", "a/databases", `{"title":"Other"}`, writer, "create", 409)
+	if err := db.QueryRow("SELECT count(*) FROM objects WHERE workspace_id='a'").Scan(&count); err != nil || count != 2 {
+		t.Fatalf("objects after replay: count=%d, error=%v", count, err)
+	}
+
+	collectionPath := "/objects/" + view.Query.CollectionID
+	var collection detailedObject
+	if err := json.Unmarshal(call("GET", "a"+collectionPath, "", reader, "", 200), &collection); err != nil {
+		t.Fatal(err)
+	}
+	if collection.Kind != "collection" || collection.Title != view.Title {
+		t.Fatalf("invalid backing collection: %+v", collection)
+	}
+	viewPath := "/views/" + view.ID
+	call("GET", "a"+viewPath, "", reader, "", 200)
+	call("GET", "b"+viewPath, "", outsider, "", 404)
+	call("GET", "b"+collectionPath, "", outsider, "", 404)
+	call("POST", "a/objects", `{"title":"Unrelated page"}`, writer, "unrelated", 201)
+	readRows := func() []detailedObject {
+		t.Helper()
+		var page objectPage
+		if err := json.Unmarshal(call("POST", "a"+viewPath+"/run", `{}`, reader, "", 200), &page); err != nil {
+			t.Fatal(err)
+		}
+		return page.Items
+	}
+	if rows := readRows(); len(rows) != 0 {
+		t.Fatalf("new database should be empty, got %v", rows)
+	}
+	rowBody := fmt.Sprintf(`{"title":"New task","collections":[%q]}`, collection.ID)
+	var row detailedObject
+	if err := json.Unmarshal(call("POST", "a/objects", rowBody, writer, "row", 201), &row); err != nil {
+		t.Fatal(err)
+	}
+	if rows := readRows(); len(rows) != 1 || rows[0].ID != row.ID {
+		t.Fatalf("expected only the database row, got %v", rows)
+	}
+}
+
 func newTestDatabase(t *testing.T) *sql.DB {
 	t.Helper()
 	dsn := zoridEnv("TEST_DATABASE_URL")
@@ -114,31 +212,38 @@ func TestQueryAndSavedView(t *testing.T) {
 	}
 	q := fmt.Sprintf(`{"collectionId":"%s","filters":[{"propertyId":"%s","op":"contains","value":"%s"},{"propertyId":"%s","op":"gte","value":2}],"sort":[{"propertyId":"%s","direction":"asc"}]}`, group, owners, person, score, score)
 	viewInput := fmt.Sprintf(`{"title":"My tasks","query":%s,"layout":"table","columns":["%s","%s"]}`, q, owners, score)
+	viewInputFields := strings.TrimSuffix(viewInput, "}")
 	type viewMeta struct {
 		ID      string
 		Layout  string
 		Columns []string
 		Query   objectQuery
+		GroupBy *string
 		Version int64
 	}
 	var saved viewMeta
-	if err := json.Unmarshal([]byte(call("POST", "/views", viewInput, writer, 201)), &saved); err != nil {
+	createViewInput := viewInputFields + fmt.Sprintf(`,"groupBy":%q}`, score)
+	if err := json.Unmarshal([]byte(call("POST", "/views", createViewInput, writer, 201)), &saved); err != nil {
 		t.Fatal(err)
 	}
-	if saved.ID == "" || saved.Layout != "table" || saved.Version != 1 || !reflect.DeepEqual(saved.Columns, []string{owners, score}) {
+	if saved.ID == "" || saved.Layout != "table" || saved.Version != 1 ||
+		!reflect.DeepEqual(saved.Columns, []string{owners, score}) || saved.GroupBy == nil || *saved.GroupBy != score {
 		t.Fatalf("incorrect saved view: %+v", saved)
 	}
+	viewPath := "/views/" + saved.ID
 	call("POST", "/views", viewInput, reader, 403)
-	call("PATCH", "/views/"+saved.ID, strings.TrimSuffix(viewInput, "}")+`,"version":2}`, writer, 409)
-	call("PATCH", "/views/"+saved.ID, strings.TrimSuffix(viewInput, "}")+`,"version":1}`, writer, 200)
+	call("POST", "/views", viewInputFields+fmt.Sprintf(`,"groupBy":%q}`, foreign), writer, 400)
+	call("PATCH", viewPath, viewInputFields+`,"version":2}`, writer, 409)
+	call("PATCH", viewPath, viewInputFields+`,"version":1}`, writer, 200)
 	if _, err := db.Exec("UPDATE property_definitions SET name='renamed' WHERE workspace_id='a' AND id=$1", score); err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal([]byte(call("GET", "/views/"+saved.ID, "", reader, 200)), &saved); err != nil {
+	saved = viewMeta{}
+	if err := json.Unmarshal([]byte(call("GET", viewPath, "", reader, 200)), &saved); err != nil {
 		t.Fatal(err)
 	}
-	if saved.Version != 2 || saved.Query.Sort[0].PropertyID != score {
-		t.Fatal("renaming field changed saved view")
+	if saved.Version != 2 || saved.Query.Sort[0].PropertyID != score || saved.GroupBy == nil || *saved.GroupBy != score {
+		t.Fatal("omitting groupBy or renaming the grouping field changed the saved configuration")
 	}
 	type pageResult struct {
 		Items      []struct{ ID string }
@@ -208,4 +313,23 @@ func TestQueryAndSavedView(t *testing.T) {
 	}
 	call("POST", "/query", `{"query":{},"limit":101}`, reader, 400)
 	call("POST", "/query", `{"query":{},"offset":-1}`, reader, 400)
+
+	call("PATCH", viewPath, viewInputFields+`,"version":2,"groupBy":false}`, writer, 400)
+	call("PATCH", viewPath, viewInputFields+fmt.Sprintf(`,"version":2,"groupBy":%q}`, foreign), writer, 400)
+	call("PATCH", viewPath, viewInputFields+fmt.Sprintf(`,"version":2,"groupBy":%q}`, owners), writer, 200)
+	var regrouped viewMeta
+	if err := json.Unmarshal([]byte(call("GET", viewPath, "", reader, 200)), &regrouped); err != nil {
+		t.Fatal(err)
+	}
+	if regrouped.GroupBy == nil || *regrouped.GroupBy != owners {
+		t.Fatalf("groupBy update was not preserved: %+v", regrouped)
+	}
+	call("PATCH", viewPath, viewInputFields+`,"version":3,"groupBy":null}`, writer, 200)
+	var cleared viewMeta
+	if err := json.Unmarshal([]byte(call("GET", viewPath, "", reader, 200)), &cleared); err != nil {
+		t.Fatal(err)
+	}
+	if cleared.GroupBy != nil {
+		t.Fatalf("groupBy should be cleared: %+v", cleared)
+	}
 }

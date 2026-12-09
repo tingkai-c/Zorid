@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "bun run workspace-tabs.ts && bun run page-icons.ts && bun run comment-roundtrip.ts && bun run object-roundtrip.ts && bun run knowledge-roundtrip.ts && bun run interaction-audit.ts && bun run view-editor.ts && bun run metadata-editor.ts && bun run block-editor.ts && bun run column-editor.ts && bun run collaboration.ts && bun run workspace-layout.ts && bun run offline-properties.ts && bun run inline-view.ts && bun run file-roundtrip.ts && bun run source-roundtrip.ts && bun run search-roundtrip.ts",
+    "test": "bun run workspace-tabs.ts && bun run page-icons.ts && bun run comment-roundtrip.ts && bun run object-roundtrip.ts && bun run knowledge-roundtrip.ts && bun run interaction-audit.ts && bun run view-editor.ts && bun run metadata-editor.ts && bun run block-editor.ts && bun run column-editor.ts && bun run collaboration.ts && bun run workspace-layout.ts && bun run offline-properties.ts && bun run inline-view.ts && bun run database-creation.ts && bun run file-roundtrip.ts && bun run source-roundtrip.ts && bun run search-roundtrip.ts",
     "test:objects": "bun run object-roundtrip.ts",
     "test:knowledge": "bun run knowledge-roundtrip.ts",
     "test:interactions": "bun run interaction-audit.ts",
@@ -16,6 +16,7 @@
     "test:workspace-tabs": "bun run workspace-tabs.ts",
     "test:offline-properties": "bun run offline-properties.ts",
     "test:inline-view": "bun run inline-view.ts",
+    "test:database-creation": "bun run database-creation.ts",
     "test:files": "bun run file-roundtrip.ts",
     "test:sources": "bun run source-roundtrip.ts",
     "test:search": "bun run search-roundtrip.ts",

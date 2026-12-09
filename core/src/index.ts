@@ -115,6 +115,7 @@ export interface SavedView extends WorkspaceObject {
   kind: "view";
   query: Query;
   layout: Layout;
+  groupBy?: string;
 }
 export interface ObjectPatch {
   icon?: ObjectIcon | null;
@@ -238,10 +239,12 @@ export function objectApi(session: Session, transport: typeof fetch = fetch) {
       request("/objects/" + encodeURIComponent(id), "PATCH", patch, key, signal),
     createCollection: (title: string, key: string) =>
       request("/objects", "POST", { title, kind: "collection" }, key),
+    createDatabase: (title: string, key: string) =>
+      request<SavedView>("/databases", "POST", { title }, key),
     query: (query: Query, limit = 25, offset = 0, signal?: AbortSignal) =>
       request<ObjectPage>("/query", "POST", { query, limit, offset }, undefined, signal),
-    createView: (title: string, query: Query, layout: Layout, key: string, columns: string[] = []) =>
-      request<SavedView>("/views", "POST", { title, query, layout, columns }, key),
+    createView: (title: string, query: Query, layout: Layout, key: string, columns: string[] = [], groupBy?: string | null) =>
+      request<SavedView>("/views", "POST", { title, query, layout, columns, groupBy }, key),
     view: (id: string, signal?: AbortSignal) =>
       request<SavedView>("/views/" + encodeURIComponent(id), "GET", undefined, undefined, signal),
     updateView: (
@@ -252,11 +255,12 @@ export function objectApi(session: Session, transport: typeof fetch = fetch) {
       version: number,
       key: string,
       columns: string[] = [],
+      groupBy?: string | null,
     ) =>
       request<SavedView>(
         "/views/" + encodeURIComponent(id),
         "PATCH",
-        { title, query, layout, columns, version },
+        { title, query, layout, columns, groupBy, version },
         key,
       ),
     runView: (id: string, limit = 25, offset = 0, signal?: AbortSignal, titleFilter?:string) =>

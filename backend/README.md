@@ -44,11 +44,14 @@ Paths below are relative to `/v1/workspaces/{workspace}`. All writes require an 
 | POST /properties | `{"name":"班級","valueType":"text","multiple":false}` | Created definition |
 | PATCH /properties/{id} | `{"name":"目前班級","version":1}` | Renamed definition |
 | POST /objects | `{"title":"同學","kind":"collection"}` | Collection Object |
+| POST /databases | `{"title":"任務"}` | Saved table view with `query.collectionId` pointing to its newly created empty collection |
 | PATCH /objects/{id} | `{"version":1,"properties":{"<field UUID>":"資工二甲"}}` | Updated Object |
 | PATCH /objects/{id} | `{"version":2,"collections":["<collection UUID>"]}` | Updated membership list |
 | PATCH /objects/{collection ID} | `{"version":1,"columns":["<field UUID>"]}` | Updated ordered columns |
 
 Text, number, boolean, ISO calendar date (`YYYY-MM-DD`), and reference fields accept a single typed value or an array according to `multiple`. Null clears a field. Reference values contain Object IDs in the same workspace. Patches merge the provided property keys and replace any supplied columns or collections array. The server validates and applies the entire patch atomically, advancing the Object version once.
+
+Saved view requests to `POST /views` and `PATCH /views/{id}` accept a workspace property UUID in `groupBy`. Send `null` to clear grouping or omit the field on PATCH to keep the current grouping. Clients group rows from the current results page using the saved property.
 
 ## Object body synchronization
 

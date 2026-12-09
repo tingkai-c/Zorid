@@ -475,10 +475,11 @@ function useBlockTools(workspaceId: string, objectId: string) {
     }, { discrete: true, tag: SKIP_DOM_SELECTION_TAG });
   }
 
-  function insert(target: NodeKey, create: (anchor: LexicalNode) => LexicalNode, selectFollowing = false) {
+  function insert(target: NodeKey, create: (anchor: LexicalNode) => LexicalNode, selectFollowing = false, position: "before" | "after" = "after") {
     withAnchor(anchor => {
       const block = create(anchor);
-      anchor.insertAfter(block);
+      if (position === "before") anchor.insertBefore(block);
+      else anchor.insertAfter(block);
       $preserveAdjacentListBlocks(block);
       if (selectFollowing && !$isElementNode(block)) {
         const paragraph = $createBodyParagraph();

@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, ChevronRight, RotateCw, Type } from "lucide-react";
+import { Plus, ChevronDown, ChevronLeft, ChevronRight, RotateCw, Type } from "lucide-react";
 import { Button } from "./ui/button";
 import { useEffect, useState, type ReactNode } from "react";
 import type { ObjectPage, PropertyDefinition, Query, WorkspaceApi, WorkspaceObject } from "@zorid/core";
@@ -94,6 +94,7 @@ export function Results({
   layout = "table",
   compact = false,
   pagerHost,
+  addProperty,
   groupBy = "",
   titleFilter = "",
   empty,
@@ -111,6 +112,7 @@ export function Results({
   layout?: "table" | "list";
   compact?: boolean;
   pagerHost?: HTMLElement | null;
+  addProperty?: (trigger: HTMLButtonElement) => void;
   groupBy?: string;
   titleFilter?: string;
   empty?: ReactNode;
@@ -301,6 +303,12 @@ export function Results({
                         </th>
                       );
                     })}
+                    {addProperty && <th className="result-add-property" scope="col">
+                      <Button variant="ghost" aria-label="新增欄位" aria-haspopup="dialog"
+                        onClick={event => addProperty(event.currentTarget)}>
+                        <Plus aria-hidden="true" />{!columns.length && "新增欄位"}
+                      </Button>
+                    </th>}
                     {remove && <th scope="col">成員操作</th>}
                   </tr>
                 </thead>
@@ -308,7 +316,7 @@ export function Results({
                   <tbody key={group}>
                     {groupBy && (
                       <tr className={grouped ? "result-table-group" : "inline-group"}>
-                        <th scope="rowgroup" colSpan={1 + columns.length + Number(Boolean(remove))}>
+                        <th scope="rowgroup" colSpan={1 + columns.length + Number(Boolean(remove)) + Number(Boolean(addProperty))}>
                           {grouped ? groupButton(group) : <span>{group}</span>}
                         </th>
                       </tr>
@@ -326,6 +334,7 @@ export function Results({
                             />
                           </td>
                         ))}
+                        {addProperty && <td />}
                         {remove && (
                           <td>
                             <Button
