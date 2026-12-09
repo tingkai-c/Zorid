@@ -113,6 +113,11 @@ try {
   await close.waitFor();
   assert.ok((await close.boundingBox())!.x >= 88);
   await capture("workspace-narrow");
+  const narrowWidth = await page.evaluate(() => innerWidth);
+  await page.mouse.click(narrowWidth - 16, 24);
+  await open.waitFor();
+  await open.click();
+  await close.waitFor();
 
   if (execFileSync(windowIDBinary, ["can-post"], { encoding: "utf8" }).trim() === "true") {
     const initial = (await getBounds()).outer;

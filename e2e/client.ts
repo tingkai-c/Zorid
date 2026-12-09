@@ -46,8 +46,8 @@ export async function runWorkspaceCommand(page: Page, name: string) {
   await palette.waitFor({ state: "hidden" });
 }
 
-export async function openObjectInPage(page: Page, object: TestObject) {
-  const url = new URL(baseUrl);
+export async function openObjectInPage(page: Page, object: TestObject, entryUrl = baseUrl) {
+  const url = new URL(entryUrl);
   url.searchParams.set("workspace", workspace);
   url.searchParams.set("object", object.id);
   page.setDefaultTimeout(10_000);

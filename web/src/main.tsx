@@ -83,6 +83,12 @@ function readRecent(session: Session): WorkspaceObject[] {
   return [];
 }
 
+interface FileTab {
+  item: WorkspaceObject;
+  source?: SourceRef;
+  position: ReturnType<typeof useWorkspaceTabs>["filePosition"];
+}
+
 function Workspace({ session, leave, share, logoutError, loggingOut }: {
   session: Session;
   leave: () => void;
@@ -133,6 +139,7 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
   const [mode, setMode] = useState<Mode>(readMode);
   const [item, setItem] = useState<WorkspaceObject>();
   const [source, setSource] = useState<SourceRef>();
+  const [savedFileTabs, setSavedFileTabs] = useState<Map<string, FileTab>>(() => new Map());
   const [sourceEntry, setSourceEntry] = useState(() => isSourceLocation(query()));
   const [lookup, setLookup] = useState(query().get("object") ?? "");
   const [newTitle, setNewTitle] = useState("");
@@ -379,6 +386,22 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
   useEffect(() => {
     if (activeTitle) tabsRef.current.setTitle(activeTitle, tabs.entry.href);
   }, [activeTitle, tabs.entry.href]);
+  const activeFileTab = item?.kind === "file" ? tabs.entry.id : undefined;
+  const openTabEntries = tabs.tabs.map(tab => tab.entryId).sort().join(" ");
+  useLayoutEffect(() => {
+    const open = new Set(openTabEntries.split(" "));
+    setSavedFileTabs(previous => {
+      const known = activeFileTab && previous.get(activeFileTab);
+      if ((!activeFileTab || (known && known.item === item && known.source === source)) &&
+          [...previous.keys()].every(id => open.has(id))) return previous;
+      const next = new Map([...previous].filter(([id]) => open.has(id)));
+      if (activeFileTab && item) next.set(activeFileTab, { item, source, position: tabsRef.current.filePosition });
+      return next;
+    });
+  }, [activeFileTab, item, source, openTabEntries]);
+  const visibleTabEntries = new Set(openTabEntries.split(" "));
+  const fileTabs = new Map([...savedFileTabs].filter(([id]) => visibleTabEntries.has(id)));
+  if (activeFileTab && item) fileTabs.set(activeFileTab, { item, source, position: tabs.filePosition });
   return (
     <WorkspaceShell workspaceId={session.workspaceId} leave={leave} loggingOut={loggingOut} navigationKey={navigationKey}
       accountSettings={sessionActor(session) && !isNativeSession(session) && <GoogleSettings />}
@@ -414,11 +437,20 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
             <ArrowLeft size={16} aria-hidden="true" />返回搜尋結果
           </Button>
         )}
-        {item ? (
-          <TabFilePosition value={tabs.filePosition}>
-            <ObjectPage key={`${tabs.entry.id}:${item.id}`} workspace={workspace} item={item} update={updateItem} source={source}
-              titleSaved={titleSaved} heading={heading} notice={message} loadError={error} />
-          </TabFilePosition>
+        {[...fileTabs].map(([id, file]) => {
+          const active = id === activeFileTab;
+          return <div key={id} className="workspace-file-tab" data-inactive={!active || undefined}
+            inert={!active} aria-hidden={!active || undefined}>
+            <TabFilePosition value={file.position}>
+              <ObjectPage workspace={workspace} item={file.item} update={updateItem} source={file.source}
+                titleSaved={titleSaved} heading={active ? heading : undefined}
+                notice={active ? message : undefined} loadError={active ? error : undefined} />
+            </TabFilePosition>
+          </div>;
+        })}
+        {activeFileTab ? null : item ? (
+          <ObjectPage key={`${tabs.entry.id}:${item.id}`} workspace={workspace} item={item} update={updateItem} source={source}
+            titleSaved={titleSaved} heading={heading} notice={message} loadError={error} />
         ) : (
           <article className="sheet">
             <div className="page-heading">

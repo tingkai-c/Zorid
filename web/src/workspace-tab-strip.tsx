@@ -53,7 +53,11 @@ export function WorkspaceTabStrip({ model, labels }: { model: Tabs; labels: Reco
             const bounds = event.currentTarget.getBoundingClientRect();
             model.reorder(source, tab.id, event.clientX >= bounds.left + bounds.width / 2);
           }}
-          onAuxClick={event => { if (event.button === 1) model.close(tab.id); }}>
+          onAuxClick={event => {
+            if (event.button !== 1) return;
+            event.preventDefault();
+            model.close(tab.id);
+          }}>
           <Button ref={button => {
             if (button) buttons.current.set(tab.id, button);
             else buttons.current.delete(tab.id);

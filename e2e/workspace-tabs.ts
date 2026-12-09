@@ -177,6 +177,15 @@ try {
   await active(page, reading);
   await order(page, [reading]);
 
+  await page.keyboard.press("Control+k");
+  await palette.getByRole("combobox", { name: "搜尋指令" }).fill(destination.title);
+  await palette.getByRole("option", { name: destination.title, exact: true }).click({ modifiers: ["Control"] });
+  await active(page, destination);
+  await order(page, [reading, destination]);
+  await tab(page, destination).click({ button: "middle" });
+  await active(page, reading);
+  await order(page, [reading]);
+
   console.log("PASS: current and new workspace tabs, local history, keyboard switch, pointer order, PDF and scroll restoration, reload, narrow tabs, close and new-tab search");
 } finally {
   await browser.close();

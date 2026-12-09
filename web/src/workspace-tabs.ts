@@ -311,7 +311,10 @@ export function useWorkspaceTabs(session: Session) {
 
   return {
     tab, entry, searchRequest, switchTo, add, close, reorder, navigate, travel, restoreScroll, setTitle,
-    tabs: state.tabs.map(candidate => ({ id: candidate.id, title: entryOf(candidate).title, href: entryOf(candidate).href })),
+    tabs: state.tabs.map(candidate => {
+      const { id: entryId, title, href } = entryOf(candidate);
+      return { id: candidate.id, entryId, title, href };
+    }),
     filePosition: {
       current: entry.file,
       save: (position: NonNullable<TabEntry["file"]>) => {

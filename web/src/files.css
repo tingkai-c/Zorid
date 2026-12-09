@@ -23,14 +23,38 @@
 .file-sheet { padding: 8px; }
 .file-original { flex: 1; min-height: 0; }
 
-.file-pdf {
-  display: block;
+.file-pdf, .file-pdf-page {
   width: 100%;
-  height: max(20rem, calc(100dvh - 110px));
+  height: max(20rem, calc(100dvh - 150px));
   border: 1px solid var(--rule);
   border-radius: 5px;
   background: var(--panel);
 }
+
+.file-pdf { display: block; }
+.file-pdf-page { object-fit: contain; }
+
+.workspace-tab-panel:has(> .workspace-file-tab:not([data-inactive]) :is(.file-pdf, .file-pdf-page)) {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 48px);
+}
+.workspace-file-tab {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.workspace-file-tab[data-inactive] { height: calc(100dvh - 48px); }
+.workspace-file-tab > .file-sheet { flex: 1; min-height: 0; }
+.workspace-file-tab :is(.file-pdf, .file-pdf-page) {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+.workspace-tab-panel > .search-return { align-self: start; }
+
+.file-block-source { padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .workspace-import {
   display: grid;
@@ -78,18 +102,3 @@
   .workspace-content .workspace-import + .sheet { padding-top: 28px; }
   .workspace-import button.ui-button { min-height: 44px; }
 }
-
-.file-pdf-page {
-  width: 100%;
-  height: max(20rem, calc(100dvh - 110px));
-  object-fit: contain;
-  border: 1px solid var(--rule);
-  border-radius: 5px;
-}
-
-
-@media (max-width: 360px) {
-  .file-pdf, .file-pdf-page { height: max(20rem, calc(100dvh - 158px)); }
-}
-
-.file-block-source { padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }

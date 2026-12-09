@@ -122,7 +122,7 @@ try {
     const path = join(directory, `研究原始檔 ${suffix}.pdf`);
     await writeFile(path, original);
     const before = new Set(files().map(file => file.id));
-    await openObjectInPage(page, first);
+    await openObjectInPage(page, first, home);
     await page.locator('[data-body-sync="synced"]').waitFor({ state: "attached" });
 
     const input = await page.context().newCDPSession(page);
@@ -149,7 +149,7 @@ try {
     await button(page, "跳至頁面").click();
     await assertPreview(page, 2);
     await button(page, "複製來源連結").click();
-    await page.getByText("已複製來源連結。", { exact: true }).waitFor();
+    await page.getByText("已複製來源連結。", { exact: true }).waitFor({ state: "attached" });
     const copied = await app.evaluate(({ clipboard }) => clipboard.readText());
     const source = new URL(copied);
     assert.equal(source.protocol, "klac:");

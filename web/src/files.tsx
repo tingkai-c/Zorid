@@ -179,7 +179,6 @@ export function FileOriginal({ api, item, source }: {
   </section>;
 }
 
-
 export function FileBlockSource({ api, objectId, blockId }: {
   api: WorkspaceApi;
   objectId: string;
