@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as settle } from "node:timers/promises";
 import { _electron } from "playwright";
 
 const directory = await mkdtemp(join(tmpdir(), "zorid-macos-window-"));
@@ -40,11 +41,19 @@ try {
   await macWindow.waitFor();
   const launchPID = await app.evaluate(() => process.pid);
 
-  async function capture(name: string) {
+  async function capture(name: string, differentFrom?: Buffer) {
     await nativeWindow.evaluate(window => { window.show(); window.focus(); });
-    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await page.screenshot({ animations: "disabled" });
     const id = execFileSync(windowIDBinary, [String(launchPID)], { encoding: "utf8" }).trim();
-    execFileSync("/usr/sbin/screencapture", ["-x", "-o", "-l", id, join(shots, name + ".png")]);
+    const path = join(shots, name + ".png");
+    // WindowServer publishes frames separately from Chromium's compositor.
+    for (let attempt = 0; attempt < 8; attempt++) {
+      await settle(250);
+      execFileSync("/usr/sbin/screencapture", ["-x", "-o", "-l", id, path]);
+      const image = await readFile(path);
+      if (!differentFrom?.equals(image)) return image;
+    }
+    throw new Error(`Native capture did not update for ${name}`);
   }
 
   const getBounds = () => nativeWindow.evaluate(window => ({
@@ -71,11 +80,11 @@ try {
   assert.equal(await sidebarTop.evaluate(element => getComputedStyle(element).getPropertyValue("app-region")), "drag");
   assert.equal(await close.evaluate(element => getComputedStyle(element).getPropertyValue("app-region")), "no-drag");
   assert.ok((await close.boundingBox())!.x >= 88);
-  await capture("workspace");
+  const expanded = await capture("workspace");
   await close.click();
   await open.waitFor();
   assert.ok((await open.boundingBox())!.x >= 88);
-  await capture("workspace-sidebar-closed");
+  await capture("workspace-sidebar-closed", expanded);
   await open.click();
   await close.waitFor();
 
