@@ -117,7 +117,7 @@ try {
   await pdfPage.route(`**/v1/workspaces/${workspace}/files/${file.id}/versions/${version}/content`, route =>
     route.fulfill({ contentType: "application/pdf", body: bytes }));
   await openObjectInPage(pdfPage, file);
-  const preview = pdfPage.locator("iframe.file-pdf, img.file-pdf-page");
+  const preview = pdfPage.locator(".file-pdf, .file-pdf-page");
   await preview.waitFor();
   const before = await preview.boundingBox();
   assert.ok(before && before.height > 700);

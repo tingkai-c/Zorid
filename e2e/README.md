@@ -56,6 +56,7 @@ To run one scenario, replace `test` with the relevant script.
 | `test:block-editor` | Body persistence on documents, collections and saved views, plus slash menu, nested blocks, Chinese input, undo and rich blocks. |
 | `test:column-editor` | Drag and slash column creation, Chinese composition, native and block selection, group undo preserving a peer edit, pointer and keyboard resizing, fresh-context persistence and narrow stacking. |
 | `test:collaboration` | Live browser collaboration, both offline reconnect orders, offline reload and browser restart, agent editing during composition and conditional replacement. |
+| `test:comments` | Page discussions and replies across two browsers, text anchors after edits and reload, deleted quotes, keyboard and touch interactions, and comments alongside a PDF fixture. |
 | `test:workspace-layout` | Sidebar resize, collapse, persisted width and object order, keyboard palette preview and narrow layout. |
 | `test:workspace-tabs` | Object links, per-tab history, keyboard switching, drag reorder, PDF page and document scroll restoration, reload, and narrow layout. Requires S3-compatible storage. |
 | `test:page-icons` | Emoji, Lucide icons, image uploads, matching page/sidebar/tab icons, reload, and removal. Requires S3-compatible storage. |
