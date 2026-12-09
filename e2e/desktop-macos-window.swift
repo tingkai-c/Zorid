@@ -24,8 +24,13 @@ case "drag":
     let end = point(arguments, 4)
     mouse(.mouseMoved, at: start)
     mouse(.leftMouseDown, at: start)
-    mouse(.leftMouseDragged, at: start)
-    mouse(.leftMouseDragged, at: end)
+    let steps: [CGFloat] = [0.25, 0.5, 0.75, 1.0]
+    for fraction in steps {
+        mouse(.leftMouseDragged, at: CGPoint(
+            x: start.x + (end.x - start.x) * fraction,
+            y: start.y + (end.y - start.y) * fraction
+        ))
+    }
     mouse(.leftMouseUp, at: end)
     exit(0)
 case "click":

@@ -107,7 +107,7 @@ try {
   await page.locator(":root[data-mac-fullscreen]").waitFor({ state: "detached" });
   assert.ok((await close.boundingBox())!.x >= 88);
 
-  await nativeWindow.evaluate(window => window.setSize(500, 680));
+  await nativeWindow.evaluate(window => { window.setSize(500, 680); window.center(); });
   await page.waitForFunction(() => innerWidth <= 500);
   await open.click();
   await close.waitFor();
