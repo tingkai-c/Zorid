@@ -6,7 +6,10 @@ import {
   syncYjsChangesToLexical,
   type Provider,
 } from "@lexical/yjs";
-import { $createBodyParagraph, $ensureBlockId, $getBlockId, bodyNodes } from "@zorid/core/body";
+import {
+  $createBodyParagraph, $ensureBlockId, $getBlockId, $normalizeColumn, $normalizeColumnList,
+  bodyNodes, ColumnListNode, ColumnNode,
+} from "@zorid/core/body";
 import {
   $getRoot,
   $isElementNode,
@@ -154,6 +157,8 @@ export function BodyCollaboration({ sync, objectId }: { sync: DocumentSyncSessio
 
     const unregister = mergeRegister(
       ...[ParagraphNode, ...bodyNodes].map(Node => editor.registerNodeTransform(Node, $ensureBlockId)),
+      editor.registerNodeTransform(ColumnListNode, $normalizeColumnList),
+      editor.registerNodeTransform(ColumnNode, $normalizeColumn),
       editor.registerCommand(FOCUS_COMMAND, () => {
         if ($getRoot().isEmpty()) {
           binding.isBootstrapping = true;

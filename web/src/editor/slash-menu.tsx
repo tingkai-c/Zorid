@@ -10,22 +10,26 @@ import {
   MenuOption,
   type TriggerFn,
 } from "@lexical/react/LexicalTypeaheadMenuPlugin";
-import { $createBodyParagraph, $getBlockId, $preserveAdjacentListBlocks, $setBlockId } from "@zorid/core/body";
+import {
+  $createBodyParagraph, $createColumnList, $getBlockId, $isColumnList, $preserveAdjacentListBlocks,
+  $setBlockId, maxBodyColumns,
+} from "@zorid/core/body";
 import {
   $addUpdateTag,
   $getSelection,
   $isElementNode,
   $isParagraphNode,
   $isRangeSelection,
+  $isRootNode,
   HISTORY_PUSH_TAG,
   type LexicalNode,
 } from "lexical";
 import {
-  CodeXml, Heading1, Heading2, Heading3, LayoutList, List, ListChecks, ListOrdered,
+  CodeXml, Columns2, Columns3, Columns4, Heading1, Heading2, Heading3, LayoutList, List, ListChecks, ListOrdered,
   Link2, Minus, Pilcrow, Quote, Table2, type LucideIcon,
 } from "lucide-react";
 import { createPortal } from "react-dom";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 function createList(type: "bullet" | "number" | "check") {
   return $createListNode(type).append($createListItemNode(type === "check" ? false : undefined));
@@ -38,6 +42,7 @@ class BlockOption extends MenuOption {
     readonly keywords: string,
     readonly create: () => LexicalNode,
     readonly topLevelOnly = false,
+    readonly rootOnly = false,
   ) {
     super(label);
   }
@@ -57,6 +62,11 @@ export const bodyBlockOptions = [
   new BlockOption("表格", Table2, "table grid", () => $createTableNodeWithDimensions(2, 2, { rows: true, columns: false }), true),
   new BlockOption("內嵌檢視", LayoutList, "view database inline", $createInlineViewNode, true),
   new BlockOption("來源引用", Link2, "source reference link file PDF embed 檔案 嵌入", () => $createSourceNode(null), true),
+  ...Array.from({ length: maxBodyColumns - 1 }, (_, index) => {
+    const count = index + 2;
+    return new BlockOption(`${count} 欄`, [Columns2, Columns3, Columns4][index] ?? Columns4,
+      `${count} columns ${count}欄 分欄 多欄 layout`, () => $createColumnList(count), false, true);
+  }),
 ];
 
 export function matchesBlockOption(option: { label: string; keywords: string }, query: string) {
@@ -78,8 +88,17 @@ const matchSlash: TriggerFn = (text, editor) => {
 };
 
 export function BodySlashMenu({ parent }: { parent: HTMLElement }) {
-  const [query, setQuery] = useState<string | null>(null);
-  const options = query === null ? [] : bodyBlockOptions.filter(option => matchesBlockOption(option, query));
+  const [query, setQuery] = useState<{ text: string; rootLevel: boolean } | null>(null);
+  const onQueryChange = useCallback((text: string | null) => {
+    if (text === null) {
+      setQuery(null);
+      return;
+    }
+    const rootLevel = $isRootNode($currentParagraph()?.getParent());
+    setQuery(previous => previous?.text === text && previous.rootLevel === rootLevel ? previous : { text, rootLevel });
+  }, []);
+  const options = query === null ? [] : bodyBlockOptions.filter(option =>
+    (!option.rootOnly || query.rootLevel) && matchesBlockOption(option, query.text));
 
   return (
     <LexicalTypeaheadMenuPlugin
@@ -87,14 +106,15 @@ export function BodySlashMenu({ parent }: { parent: HTMLElement }) {
       parent={parent}
       triggerFn={matchSlash}
       options={options}
-      onQueryChange={setQuery}
+      onQueryChange={onQueryChange}
       onSelectOption={(option, queryNode, closeMenu) => {
         const paragraph = queryNode?.getParent() ?? $currentParagraph();
         if (!$isParagraphNode(paragraph)) {
           closeMenu();
           return;
         }
-        if (option.topLevelOnly && $isTableCellNode(paragraph.getParent())) {
+        const blockParent = paragraph.getParent();
+        if ((option.topLevelOnly && $isTableCellNode(blockParent)) || (option.rootOnly && !$isRootNode(blockParent))) {
           closeMenu();
           return;
         }
@@ -105,7 +125,10 @@ export function BodySlashMenu({ parent }: { parent: HTMLElement }) {
         if (id) $setBlockId(block, id);
         paragraph.replace(block);
         $preserveAdjacentListBlocks(block);
-        if (option.topLevelOnly || !$isElementNode(block)) {
+        if ($isColumnList(block)) {
+          if (!block.getNextSibling()) block.insertAfter($createBodyParagraph());
+          block.selectStart();
+        } else if (option.topLevelOnly || !$isElementNode(block)) {
           const next = $createBodyParagraph();
           block.insertAfter(next);
           if ($isTableNode(block)) {

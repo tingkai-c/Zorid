@@ -1,11 +1,12 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import {
-  $getNodeByKey, $getRoot, $getSelection, $isElementNode, $isRangeSelection,
+  $getNearestNodeFromDOMNode, $getNodeByKey, $getRoot, $getSelection, $isElementNode, $isRangeSelection,
   REDO_COMMAND, SKIP_SCROLL_INTO_VIEW_TAG, UNDO_COMMAND,
-  type LexicalNode, type NodeKey,
+  type NodeKey,
 } from "lexical";
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { $blockMoveParent, $blockMoveSiblings, $gutterBlock } from "./block-tools";
 import "./block-selection.css";
 
 type BlockSelection = {
@@ -27,6 +28,13 @@ type Drag = {
   moved: boolean;
 };
 
+type TextDrag = {
+  pointer: number;
+  start: Point;
+  key: NodeKey;
+  selectingBlocks: boolean;
+};
+
 const Context = createContext<BlockSelection | null>(null);
 const control = "button,a,input,select,textarea,summary,td,th,.body-check-checked,.body-check-unchecked,[role=button],[role=tab],[role=combobox],[role=listbox],[contenteditable=false]";
 const chrome = ".body-gutter,.body-gutter-menu,.body-slash-menu";
@@ -38,14 +46,17 @@ export function useBlockSelection() {
   return selection;
 }
 
-function $topLevelKey(node: LexicalNode | null | undefined): NodeKey | undefined {
-  while (node && node.getParent() && node.getParent() !== $getRoot()) node = node.getParent();
-  return node?.getParent() === $getRoot() ? node.getKey() : undefined;
-}
-
 function $selectionKey() {
   const selection = $getSelection();
-  return $topLevelKey($isRangeSelection(selection) ? selection.anchor.getNode() : selection?.getNodes()[0]);
+  return $gutterBlock($isRangeSelection(selection) ? selection.anchor.getNode() : selection?.getNodes()[0] ?? null)?.getKey();
+}
+
+function $selectionSibling(key: NodeKey, start: NodeKey) {
+  const parent = $blockMoveParent(start);
+  if (!parent) return;
+  let node = $getNodeByKey(key);
+  while (node && node.getParent() !== parent) node = node.getParent();
+  return node?.getKey();
 }
 
 function pointerPosition(event: PointerEvent): Point {
@@ -72,11 +83,8 @@ export function BlockSelectionProvider({ children, host }: { children: ReactNode
   }
 
   function blockElement(key: NodeKey) {
-    let element = editor.getElementByKey(key);
-    while (element?.parentElement && root?.contains(element.parentElement) && element.parentElement !== root) {
-      element = element.parentElement;
-    }
-    return element;
+    const element = editor.getElementByKey(key);
+    return element?.closest<HTMLElement>(".body-table-scroll") ?? element;
   }
 
   function renderSelection(next: readonly NodeKey[]) {
@@ -91,6 +99,7 @@ export function BlockSelectionProvider({ children, host }: { children: ReactNode
       if (!current.has(element)) element.removeAttribute("data-block-selected");
     }
     marked.current = current;
+    root?.toggleAttribute("data-block-selection", current.size > 0);
   }
 
   function apply(next: readonly NodeKey[]) {
@@ -107,16 +116,18 @@ export function BlockSelectionProvider({ children, host }: { children: ReactNode
   }
 
   function enterMode() {
-    if (document.activeElement?.closest(".body-gutter")) return;
-    host?.focus({ preventScroll: true });
+    if (!document.activeElement?.closest(".body-gutter")) host?.focus({ preventScroll: true });
     window.getSelection()?.removeAllRanges();
   }
 
   function selectRange(key: NodeKey) {
-    const ordered = blocks();
-    const target = ordered.indexOf(editor.read("latest", () => $topLevelKey($getNodeByKey(key))) ?? key);
-    if (target === -1) return;
     const startKey = anchor.current ?? editor.read("latest", $selectionKey);
+    const { targetKey, ordered } = editor.read("latest", () => {
+      const targetKey = (startKey && $selectionSibling(key, startKey)) ?? key;
+      return { targetKey, ordered: $blockMoveSiblings(targetKey) };
+    });
+    const target = ordered.indexOf(targetKey);
+    if (target === -1) return;
     const index = startKey ? ordered.indexOf(startKey) : -1;
     const from = index < 0 ? target : index;
     anchor.current = ordered[from];
@@ -126,13 +137,13 @@ export function BlockSelectionProvider({ children, host }: { children: ReactNode
   }
 
   function toggle(key: NodeKey) {
-    const topLevelKey = editor.read("latest", () => $topLevelKey($getNodeByKey(key)));
-    if (!topLevelKey) return;
-    const current = new Set(selection.current);
-    if (!current.delete(topLevelKey)) current.add(topLevelKey);
-    const ordered = blocks().filter(candidate => current.has(candidate));
+    const siblings = editor.read("latest", () => $blockMoveSiblings(key));
+    if (!siblings.includes(key)) return;
+    const current = new Set(selection.current.filter(candidate => siblings.includes(candidate)));
+    if (!current.delete(key)) current.add(key);
+    const ordered = siblings.filter(candidate => current.has(candidate));
     if (!anchor.current || !current.has(anchor.current)) anchor.current = ordered[0];
-    end.current = current.has(topLevelKey) ? topLevelKey : ordered.at(-1);
+    end.current = current.has(key) ? key : ordered.at(-1);
     apply(ordered);
     enterMode();
   }
@@ -142,12 +153,14 @@ export function BlockSelectionProvider({ children, host }: { children: ReactNode
     const unregister = editor.registerUpdateListener(() => {
       if (!selection.current.length) return;
       const selected = new Set(selection.current);
-      apply(blocks().filter(key => selected.has(key)));
+      const first = editor.read("latest", () => selection.current.find(key => $blockMoveParent(key)));
+      apply(first ? editor.read("latest", () => $blockMoveSiblings(first)).filter(key => selected.has(key)) : []);
     });
     return () => {
       unregister();
       for (const element of marked.current) element.removeAttribute("data-block-selected");
       marked.current.clear();
+      root?.removeAttribute("data-block-selection");
     };
   }, [editor, root]);
 
@@ -158,8 +171,16 @@ export function BlockSelectionProvider({ children, host }: { children: ReactNode
     const surface = scrollPane ?? host.closest(".workspace-content") ?? pane;
     let scrollFrame = 0;
     let touchTap: Element | null = null;
+    let textDrag: TextDrag | null = null;
 
-    function hitTest(point: Point) {
+    function keyFromTarget(target: Element | null) {
+      if (!target || !root!.contains(target)) return;
+      return editor.read("latest", () => $gutterBlock($getNearestNodeFromDOMNode(target))?.getKey());
+    }
+
+    function hitTest(point: Point, target: Element | null) {
+      const inside = keyFromTarget(target);
+      if (inside) return inside;
       return blocks().find(key => {
         const box = blockElement(key)?.getBoundingClientRect();
         return box && point.y >= box.top && point.y <= box.bottom;
@@ -170,6 +191,7 @@ export function BlockSelectionProvider({ children, host }: { children: ReactNode
       const target = event.target;
       if (!(target instanceof Element) || !event.isPrimary || event.button !== 0 || editor.isComposing() || drag.current) return;
       touchTap = null;
+      textDrag = null;
       if (host!.contains(target) && target.closest(chrome)) return;
       const point = pointerPosition(event);
       const bounds = root!.getBoundingClientRect();
@@ -177,7 +199,7 @@ export function BlockSelectionProvider({ children, host }: { children: ReactNode
       const surfaceBounds = surface.getBoundingClientRect();
       if ((pane.contains(target) || target === surface) && point.x >= surfaceBounds.left && point.x <= surfaceBounds.right &&
           point.y >= bounds.top && point.y <= bounds.bottom && !target.closest(control)) {
-        const hit = hitTest(point);
+        const hit = hitTest(point, target);
         if (event.pointerType === "touch" && hit && root!.contains(target) && selection.current.length) {
           touchTap = target;
           return;
@@ -190,7 +212,8 @@ export function BlockSelectionProvider({ children, host }: { children: ReactNode
 
         const block = hit && blockElement(hit);
         const box = block ? block.getBoundingClientRect() : bounds;
-        const margin = (target === root || !root!.contains(target)) && (point.x < box.left || point.x > box.right);
+        const margin = (target === root || !root!.contains(target) || target.matches(".body-column,.body-column-list")) &&
+          (point.x < box.left || point.x > box.right);
         if (margin && event.pointerType !== "touch" && !event.ctrlKey && !event.metaKey && !event.altKey) {
           event.preventDefault();
           drag.current = {
@@ -207,7 +230,13 @@ export function BlockSelectionProvider({ children, host }: { children: ReactNode
           host!.setPointerCapture(event.pointerId);
           return;
         }
-        if (hit && root!.contains(target)) anchor.current = hit;
+        const blockKey = keyFromTarget(target);
+        if (blockKey) {
+          anchor.current = blockKey;
+          if (event.pointerType === "mouse" && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+            textDrag = { pointer: event.pointerId, start: point, key: blockKey, selectingBlocks: false };
+          }
+        }
       }
       clear();
     }
@@ -236,7 +265,9 @@ export function BlockSelectionProvider({ children, host }: { children: ReactNode
       const displayedBottom = clamp(bottom, viewport.top, viewport.bottom);
       setMarquee({ left, top: displayedTop, width: right - left, height: displayedBottom - displayedTop });
       const marginRange = right <= rootBounds.left || left >= rootBounds.right || right - left < dragThreshold;
-      const next = blocks().filter(key => {
+      const hit = active.hit;
+      const siblings = hit ? editor.read("latest", () => $blockMoveSiblings(hit)) : blocks();
+      const next = siblings.filter(key => {
         const box = blockElement(key)?.getBoundingClientRect();
         return box && (marginRange || (left < box.right && right > box.left)) && top < box.bottom && bottom > box.top;
       });
@@ -270,6 +301,26 @@ export function BlockSelectionProvider({ children, host }: { children: ReactNode
       updateMarquee(active);
     }
 
+    function textPointerMove(event: PointerEvent) {
+      const active = textDrag;
+      if (!active || active.pointer !== event.pointerId || !event.buttons || editor.isComposing()) return;
+      if (Math.hypot(event.clientX - active.start.x, event.clientY - active.start.y) < dragThreshold) return;
+      const hit = keyFromTarget(document.elementFromPoint(event.clientX, event.clientY));
+      const targetKey = hit ? editor.read("latest", () => $selectionSibling(hit, active.key)) : undefined;
+      if (!targetKey || (targetKey === active.key && !active.selectingBlocks)) return;
+      active.selectingBlocks = true;
+      anchor.current = active.key;
+      selectRange(targetKey);
+      event.preventDefault();
+    }
+
+    function suppressNativeRange() {
+      const native = window.getSelection();
+      if (selection.current.length && native && !native.isCollapsed && native.anchorNode && root!.contains(native.anchorNode)) {
+        native.removeAllRanges();
+      }
+    }
+
     function finish(commit: boolean) {
       const active = drag.current;
       if (!active) return;
@@ -299,8 +350,18 @@ export function BlockSelectionProvider({ children, host }: { children: ReactNode
       finish(true);
     }
 
+    function textMouseUp(event: MouseEvent) {
+      if (event.button !== 0) return;
+      if (textDrag?.selectingBlocks) {
+        event.preventDefault();
+        suppressNativeRange();
+      }
+      textDrag = null;
+    }
+
     function pointerCancel(event: PointerEvent) {
       if (event.type === "pointercancel") touchTap = null;
+      if (textDrag?.pointer === event.pointerId) textDrag = null;
       if (drag.current?.pointer === event.pointerId) finish(false);
     }
 
@@ -312,7 +373,7 @@ export function BlockSelectionProvider({ children, host }: { children: ReactNode
       const target = touchTap;
       touchTap = null;
       if (!target || !(event.target instanceof Node) || !target.contains(event.target)) return;
-      const hit = hitTest({ x: event.clientX, y: event.clientY });
+      const hit = hitTest({ x: event.clientX, y: event.clientY }, target);
       if (!hit) return;
       event.preventDefault();
       event.stopPropagation();
@@ -343,7 +404,7 @@ export function BlockSelectionProvider({ children, host }: { children: ReactNode
             if ($isElementNode(block)) block.selectStart();
             else if (block) {
               const index = block.getIndexWithinParent();
-              $getRoot().select(index, index);
+              block.getParent()?.select(index, index);
             }
           }, { tag: SKIP_SCROLL_INTO_VIEW_TAG });
         } else {
@@ -358,8 +419,9 @@ export function BlockSelectionProvider({ children, host }: { children: ReactNode
         event.stopPropagation();
       } else if (event.shiftKey && selected.length && !gutterFocused &&
           (event.key === "ArrowDown" || event.key === "ArrowUp")) {
-        const ordered = blocks();
-        const from = ordered.indexOf(end.current ?? selected[selected.length - 1]);
+        const current = end.current ?? selected[selected.length - 1];
+        const ordered = editor.read("latest", () => $blockMoveSiblings(current));
+        const from = Math.max(0, ordered.indexOf(current));
         const to = ordered[from + (event.key === "ArrowDown" ? 1 : -1)];
         if (to) selectRange(to);
         event.preventDefault();
@@ -367,12 +429,18 @@ export function BlockSelectionProvider({ children, host }: { children: ReactNode
       }
     }
 
-    function blurWindow() { finish(false); }
+    function blurWindow() {
+      textDrag = null;
+      finish(false);
+    }
 
     document.addEventListener("pointerdown", pointerDown, true);
+    document.addEventListener("pointermove", textPointerMove);
+    document.addEventListener("pointerup", pointerUp);
+    document.addEventListener("pointercancel", pointerCancel);
+    document.addEventListener("mouseup", textMouseUp, true);
+    document.addEventListener("selectionchange", suppressNativeRange);
     host.addEventListener("pointermove", pointerMove);
-    host.addEventListener("pointerup", pointerUp);
-    host.addEventListener("pointercancel", pointerCancel);
     host.addEventListener("lostpointercapture", pointerCancel);
     host.addEventListener("mousedown", touchMouseDown, true);
     host.addEventListener("click", touchClick, true);
@@ -380,9 +448,12 @@ export function BlockSelectionProvider({ children, host }: { children: ReactNode
     window.addEventListener("blur", blurWindow);
     return () => {
       document.removeEventListener("pointerdown", pointerDown, true);
+      document.removeEventListener("pointermove", textPointerMove);
+      document.removeEventListener("pointerup", pointerUp);
+      document.removeEventListener("pointercancel", pointerCancel);
+      document.removeEventListener("mouseup", textMouseUp, true);
+      document.removeEventListener("selectionchange", suppressNativeRange);
       host.removeEventListener("pointermove", pointerMove);
-      host.removeEventListener("pointerup", pointerUp);
-      host.removeEventListener("pointercancel", pointerCancel);
       host.removeEventListener("lostpointercapture", pointerCancel);
       host.removeEventListener("mousedown", touchMouseDown, true);
       host.removeEventListener("click", touchClick, true);

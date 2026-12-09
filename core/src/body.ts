@@ -11,6 +11,7 @@ import {
   $applyNodeReplacement,
   $getState,
   $isParagraphNode,
+  $isRootNode,
   $setState,
   createState,
   ElementNode,
@@ -60,8 +61,125 @@ export class BlockGroupNode extends ElementNode {
   }
 }
 
+const columnWidthState = createState("width", {
+  parse: (value) => typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 1,
+});
+
+export const maxBodyColumns = 5;
+
+export class ColumnListNode extends ElementNode {
+  static getType() {
+    return "column-list";
+  }
+
+  static clone(node: ColumnListNode) {
+    return new ColumnListNode(node.__key);
+  }
+
+  static importJSON(json: SerializedElementNode) {
+    return $createColumnList().updateFromJSON(json);
+  }
+
+  createDOM(): HTMLElement {
+    const element = document.createElement("div");
+    element.className = "body-column-list";
+    element.setAttribute("data-column-list", "");
+    return element;
+  }
+
+  updateDOM(): false {
+    return false;
+  }
+}
+
+export class ColumnNode extends ElementNode {
+  static getType() {
+    return "column";
+  }
+
+  static clone(node: ColumnNode) {
+    return new ColumnNode(node.__key);
+  }
+
+  static importJSON(json: SerializedElementNode) {
+    return $applyNodeReplacement(new ColumnNode()).updateFromJSON(json);
+  }
+
+  isShadowRoot(): true {
+    return true;
+  }
+
+  getWidth(): number {
+    return $getState(this, columnWidthState);
+  }
+
+  setWidth(weight: number): this {
+    return $setState(this, columnWidthState, columnWidthState.parse(weight));
+  }
+
+  createDOM(): HTMLElement {
+    const element = document.createElement("div");
+    element.className = "body-column";
+    element.setAttribute("data-column", "");
+    element.style.setProperty("--column-weight", String(this.getWidth()));
+    return element;
+  }
+
+  updateDOM(previous: ColumnNode, element: HTMLElement): false {
+    const weight = this.getWidth();
+    if (weight !== $getState(previous, columnWidthState, "direct")) {
+      element.style.setProperty("--column-weight", String(weight));
+    }
+    return false;
+  }
+}
+
+export function $createColumn(): ColumnNode {
+  return $applyNodeReplacement(new ColumnNode()).append($createBodyParagraph());
+}
+
+export function $createColumnList(count = 0): ColumnListNode {
+  return $applyNodeReplacement(new ColumnListNode()).append(
+    ...Array.from({ length: count }, () => $createColumn()),
+  );
+}
+
+export function $isColumnList(node: LexicalNode | null | undefined): node is ColumnListNode {
+  return node instanceof ColumnListNode;
+}
+
+export function $isColumn(node: LexicalNode | null | undefined): node is ColumnNode {
+  return node instanceof ColumnNode;
+}
+
+export function $normalizeColumnList(list: ColumnListNode): void {
+  const columns = list.getChildren();
+  if ($isRootNode(list.getParent()) && columns.length >= 2 && columns.every($isColumn)) return;
+
+  for (const column of columns) {
+    const blocks = $isColumn(column) ? column.getChildren() : [column];
+    for (const block of blocks) {
+      list.insertBefore(block);
+      $preserveAdjacentListBlocks(block);
+    }
+  }
+  list.remove();
+}
+
+export function $normalizeColumn(column: ColumnNode): void {
+  if ($isColumnList(column.getParent())) {
+    if (column.isEmpty()) column.append($createBodyParagraph());
+    return;
+  }
+  for (const block of column.getChildren()) {
+    column.insertBefore(block);
+    $preserveAdjacentListBlocks(block);
+  }
+  column.remove();
+}
+
 export const bodyNodes = [
-  HeadingNode, QuoteNode, ListNode, ListItemNode, BlockGroupNode, CodeNode, HorizontalRuleNode,
+  HeadingNode, QuoteNode, ListNode, ListItemNode, BlockGroupNode, ColumnListNode, ColumnNode, CodeNode, HorizontalRuleNode,
   TableNode, TableRowNode, TableCellNode, InlineViewNode, SourceNode,
 ];
 
@@ -75,7 +193,7 @@ export function $isBlockGroup(node: LexicalNode | null | undefined): node is Blo
 
 export function $isBodyBlock(node: LexicalNode | null | undefined): node is ElementNode | HorizontalRuleNode | InlineViewNode | SourceNode {
   return $isParagraphNode(node) || $isQuoteNode(node) || $isListNode(node) ||
-    $isListItemNode(node) || $isBlockGroup(node) || $isHeadingNode(node) ||
+    $isListItemNode(node) || $isBlockGroup(node) || $isColumnList(node) || $isColumn(node) || $isHeadingNode(node) ||
     $isCodeNode(node) || $isHorizontalRuleNode(node) || $isTableNode(node) ||
     $isTableRowNode(node) || $isTableCellNode(node) || $isInlineViewNode(node) || $isSourceNode(node);
 }

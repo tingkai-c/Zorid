@@ -1,4 +1,4 @@
-import { $createBodyParagraph, $ensureBlockId, $getBlockId, $isBlockGroup, $isBodyBlock, bodyNodes } from "@zorid/core/body";
+import { $createBodyParagraph, $ensureBlockId, $getBlockId, $isBlockGroup, $isBodyBlock, $isColumn, bodyNodes } from "@zorid/core/body";
 import type { SourceRef } from "@zorid/core/source";
 import { $createSourceNode, $isSourceNode } from "@zorid/core/source-node";
 import { createHeadlessEditor } from "@lexical/headless";
@@ -101,7 +101,7 @@ function $appendSource(block: LexicalNode | undefined, edit: Extract<BlockEdit, 
     anchor = parent;
     parent = anchor.getParent();
   }
-  if (!$isRootNode(parent) && !$isBlockGroup(parent) && parent?.getType() !== "tablecell") {
+  if (!$isRootNode(parent) && !$isBlockGroup(parent) && !$isColumn(parent) && parent?.getType() !== "tablecell") {
     throw new DocumentError("invalid_block_edit", "This block cannot have a source inserted after it");
   }
   anchor.insertAfter(source);
@@ -121,7 +121,7 @@ function $editBlock(block: LexicalNode, edit: Exclude<BlockEdit, { operation: "a
   }
   if (edit.operation === "insertAfter") {
     const parent = block.getParent();
-    if (!$isListNode(parent) && !$isRootNode(parent) && !$isBlockGroup(parent) && parent?.getType() !== "tablecell") {
+    if (!$isListNode(parent) && !$isRootNode(parent) && !$isBlockGroup(parent) && !$isColumn(parent) && parent?.getType() !== "tablecell") {
       throw new DocumentError("invalid_block_edit", "This block cannot have a sibling inserted");
     }
     const sibling = $isListNode(parent)

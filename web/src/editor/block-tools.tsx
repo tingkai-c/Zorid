@@ -19,9 +19,13 @@ import {
 import {
   $createBlockGroup,
   $createBodyParagraph,
+  $createColumn,
+  $createColumnList,
   $getBlockId,
   $isBlockGroup,
   $isBodyBlock,
+  $isColumn,
+  $isColumnList,
   $preserveAdjacentListBlocks,
   $renewBlockId,
   bodyNodes,
@@ -36,6 +40,7 @@ import {
   $getRoot,
   $isElementNode,
   $isNodeSelection,
+  $isParagraphNode,
   $isRangeSelection,
   $isRootNode,
   $setSelection,
@@ -111,21 +116,25 @@ function $activeNode() {
 function $topBlock(node: LexicalNode | null) {
   if (!node || $isRootNode(node)) return null;
   const top = node.getTopLevelElement() ?? node;
-  return $isBodyBlock(top) ? top : null;
+  return $isColumnList(top) ? $gutterBlock(node) : $isBodyBlock(top) ? top : null;
 }
 
 export function $gutterBlock(node: LexicalNode | null) {
   while (node && !$isRootNode(node)) {
     const parent = node.getParent();
-    if (($isRootNode(parent) || $isBlockGroup(parent)) && $isBodyBlock(node)) return node;
+    if ($isBlockContainer(parent) && $isBodyBlock(node) && !$isColumn(node)) return node;
     node = parent;
   }
   return null;
 }
 
-function $blockMoveParent(key: NodeKey) {
+function $isBlockContainer(node: LexicalNode | null | undefined) {
+  return $isRootNode(node) || $isBlockGroup(node) || $isColumn(node);
+}
+
+export function $blockMoveParent(key: NodeKey) {
   const parent = $getNodeByKey(key)?.getParent();
-  return $isRootNode(parent) || $isBlockGroup(parent) ? parent : null;
+  return $isBlockContainer(parent) ? parent : null;
 }
 
 export function $blockMoveSiblings(key: NodeKey) {
@@ -149,12 +158,79 @@ export function blockMoveDestination(siblings: readonly NodeKey[], targets: read
   return last === undefined ? null : { key: last, before: false };
 }
 
+export type BlockDrop = { key: NodeKey; before: boolean } | { key: NodeKey; side: "left" | "right" };
+
+export function $blockDropPlan(targets: readonly NodeKey[], drop: BlockDrop) {
+  const source = targets[0] && $blockMoveParent(targets[0]);
+  const target = $getNodeByKey(drop.key);
+  if (!source || !target) return null;
+  const moving = new Set(targets);
+  const blocks = source.getChildren().filter(block => moving.has(block.getKey()));
+  if (!blocks.length || blocks.length !== moving.size || target.getParents().some(node => moving.has(node.getKey()))) return null;
+
+  const parent = target.getParent();
+  if ("side" in drop) {
+    if (blocks.some($isColumnList)) return null;
+    if ($isColumn(target) && $isColumnList(parent) && (!target.is(source) || blocks.length < target.getChildrenSize())) {
+      return { source, blocks, target, parent };
+    }
+    if ($isRootNode(parent) && !$isColumnList(target) && !moving.has(target.getKey())) {
+      return { source, blocks, target, parent };
+    }
+    return null;
+  }
+
+  if (!$isBlockContainer(parent)) return null;
+  if (!$isRootNode(parent) && blocks.some($isColumnList)) return null;
+  if (parent.is(source)) {
+    const siblings = parent.getChildrenKeys();
+    const boundary = siblings.indexOf(drop.key) + (drop.before ? 0 : 1);
+    const destination = blockMoveDestination(siblings, targets, boundary);
+    if (!destination) return null;
+    const neighbor = $getNodeByKey(destination.key);
+    return neighbor ? { source, blocks, target: neighbor, parent, before: destination.before } : null;
+  }
+  return { source, blocks, target, parent, before: drop.before };
+}
+
+function $tagMovedBlock(block: LexicalNode) {
+  const id = $getBlockId(block);
+  if (id) $addUpdateTag(blockMoveTagPrefix + id);
+}
+
+function $placeBlocks(blocks: LexicalNode[], target: LexicalNode, before: boolean) {
+  if (before) {
+    for (const block of blocks) target.insertBefore(block);
+  } else {
+    let after = target;
+    for (const block of blocks) after = after.insertAfter(block);
+  }
+}
+
+function $collapseSourceColumn(source: LexicalNode) {
+  if (!$isColumn(source) || !source.isEmpty()) return;
+  const row = source.getParent();
+  source.remove();
+  if (!$isColumnList(row) || row.getChildrenSize() !== 1) return;
+  const column = row.getFirstChild();
+  if (!$isColumn(column)) return;
+  for (const block of column.getChildren()) {
+    // Unwrapping also moves these blocks, so peer edits must follow them through undo.
+    $tagMovedBlock(block);
+    row.insertBefore(block);
+    $preserveAdjacentListBlocks(block);
+  }
+  const following = row.getNextSibling();
+  row.remove();
+  if (following) $preserveAdjacentListBlocks(following);
+}
+
 function $indentNode(anchor: LexicalNode, outdent: boolean) {
   let node: LexicalNode | null = anchor;
   while (node && !$isRootNode(node)) {
     const parent: LexicalNode | null = node.getParent();
     if ($isListItemNode(node) || $isTableCellNode(node) || $isCodeNode(node)) return false;
-    if ($isBodyBlock(node) && ($isRootNode(parent) || $isBlockGroup(parent))) {
+    if ($isBodyBlock(node) && !$isColumnList(node) && $isBlockContainer(parent)) {
       if (outdent) {
         if (!$isBlockGroup(parent)) return false;
         const following = node.getNextSiblings();
@@ -344,37 +420,54 @@ function useBlockTools(workspaceId: string, objectId: string) {
   }
 
   function moveBlocks(targets: readonly NodeKey[], neighbor: NodeKey, before: boolean) {
-    editor.update(() => {
-      const parent = $blockMoveParent(neighbor);
-      if (!parent) return;
-      const children = parent.getChildren();
-      const siblings = children.map(block => block.getKey());
-      const boundary = siblings.indexOf(neighbor) + (before ? 0 : 1);
-      const destination = blockMoveDestination(siblings, targets, boundary);
-      if (!destination) return;
-      const sibling = $getNodeByKey(destination.key);
-      if (!sibling) return;
+    dropBlocks(targets, { key: neighbor, before });
+  }
 
+  function dropBlocks(targets: readonly NodeKey[], drop: BlockDrop) {
+    editor.update(() => {
+      const plan = $blockDropPlan(targets, drop);
+      if (!plan) return;
+      const { source, blocks, target, parent, before } = plan;
       const moving = new Set(targets);
-      const blocks = children.filter(block => moving.has(block.getKey()));
       const following = new Set(blocks
         .map(block => block.getNextSibling())
         .filter(node => node && !moving.has(node.getKey())));
 
       $addUpdateTag(HISTORY_PUSH_TAG);
-      const destinationIndex = siblings.indexOf(destination.key);
-      const firstAffected = Math.min(children.indexOf(blocks[0]), destinationIndex);
-      const lastAffected = Math.max(children.indexOf(blocks[blocks.length - 1]), destinationIndex);
-      for (const block of children.slice(firstAffected, lastAffected + 1)) {
-        const id = $getBlockId(block);
-        if (id) $addUpdateTag(blockMoveTagPrefix + id);
-      }
-      if (destination.before) {
-        for (const block of blocks) sibling.insertBefore(block);
+      if ("side" in drop) {
+        const column = $createColumn();
+        column.clear();
+        blocks.forEach($tagMovedBlock);
+        if ($isColumn(target)) {
+          $placeBlocks([column], target, drop.side === "left");
+        } else {
+          const row = $createColumnList();
+          const existing = $createColumn();
+          existing.clear();
+          const after = target.getNextSibling();
+          target.insertBefore(row);
+          $tagMovedBlock(target);
+          existing.append(target);
+          row.append(...(drop.side === "left" ? [column, existing] : [existing, column]));
+          if (after) following.add(after);
+        }
+        column.append(...blocks);
+      } else if (parent.is(source)) {
+        const siblings = parent.getChildren();
+        const destinationIndex = siblings.findIndex(block => block.is(target));
+        const firstAffected = Math.min(siblings.indexOf(blocks[0]), destinationIndex);
+        const lastAffected = Math.max(siblings.indexOf(blocks[blocks.length - 1]), destinationIndex);
+        siblings.slice(firstAffected, lastAffected + 1).forEach($tagMovedBlock);
+        $placeBlocks(blocks, target, Boolean(before));
       } else {
-        let after = sibling;
-        for (const block of blocks) after = after.insertAfter(block);
+        blocks.forEach($tagMovedBlock);
+        $placeBlocks(blocks, target, Boolean(before));
+        if ($isColumn(parent) && $isParagraphNode(target) && target.isEmpty() && parent.getChildrenSize() === blocks.length + 1) {
+          target.remove();
+        }
       }
+
+      $collapseSourceColumn(source);
       for (const block of blocks) $preserveAdjacentListBlocks(block);
       for (const node of following) {
         if (node?.isAttached()) $preserveAdjacentListBlocks(node);
@@ -497,7 +590,7 @@ function useBlockTools(workspaceId: string, objectId: string) {
   }
 
   return {
-    activeBlock, hasTableCell, hasCopy, canUndo, canRedo, move, moveBlocks, insert, duplicate, remove,
+    activeBlock, hasTableCell, hasCopy, canUndo, canRedo, move, moveBlocks, dropBlocks, insert, duplicate, remove,
     copy, copyId, copyLink, clipboardNotice, paste, indent, inTable,
     undo: () => editor.dispatchCommand(UNDO_COMMAND, undefined),
     redo: () => editor.dispatchCommand(REDO_COMMAND, undefined),

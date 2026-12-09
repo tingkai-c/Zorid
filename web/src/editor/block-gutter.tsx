@@ -1,6 +1,6 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import {
-  $getNearestNodeFromDOMNode, type NodeKey,
+  $getNearestNodeFromDOMNode, $isRootNode, type NodeKey,
 } from "lexical";
 import {
   ArrowDown, ArrowUp, ClipboardPaste, Copy, Files, Fingerprint, GripVertical,
@@ -13,7 +13,7 @@ import {
 } from "react";
 import { Button } from "../ui/button";
 import { useBlockSelection } from "./block-selection";
-import { $blockMoveSiblings, $gutterBlock, blockMoveDestination, tableActions, useBodyBlockTools } from "./block-tools";
+import { $blockDropPlan, $blockMoveParent, $gutterBlock, tableActions, useBodyBlockTools, type BlockDrop } from "./block-tools";
 import { bodyBlockOptions, matchesBlockOption } from "./slash-menu";
 
 type Menu = { kind: "insert" | "actions"; key: NodeKey; returnTo: "editor" | "gutter" };
@@ -24,7 +24,7 @@ type Position = {
   available: number;
   side?: { left: number; top: number; height: number };
 };
-type Drop = { key: NodeKey; before: boolean; top: number; offset: number };
+type Drop = { target: BlockDrop; top: number; left: number; width: number; height: number };
 type Drag = { key: NodeKey; targets: readonly NodeKey[]; pointer: number; x: number; y: number; moved: boolean };
 type Option = {
   label: string;
@@ -60,7 +60,7 @@ export function BodyBlockGutter() {
   const drag = useRef<Drag | null>(null);
   const scrollFrame = useRef(0);
   const scrollTarget = useRef<HTMLElement | null>(null);
-  const pointerY = useRef(0);
+  const pointer = useRef({ x: 0, y: 0 });
   const suppressClick = useRef(false);
   const gutter = useRef<HTMLDivElement>(null);
   const plus = useRef<HTMLButtonElement>(null);
@@ -239,36 +239,114 @@ export function BodyBlockGutter() {
     else setMenu({ kind, key, returnTo: "gutter" });
   }
 
-  function dropAt(current: Drag, y: number): Drop | null {
-    if (!root?.parentElement) return null;
-    const siblings = editor.read("latest", () => $blockMoveSiblings(current.key));
-    const index = siblings.findIndex(block => {
-      const rect = editor.getElementByKey(block)?.getBoundingClientRect();
-      return rect !== undefined && y < rect.top + rect.height / 2;
-    });
-    const destination = blockMoveDestination(siblings, current.targets, index < 0 ? siblings.length : index);
-    if (!destination) return null;
-    const rect = editor.getElementByKey(destination.key)?.getBoundingClientRect();
-    if (!rect) return null;
+  function dropAt(current: Drag, x: number, y: number): Drop | null {
+    const editorRoot = root;
+    const container = editorRoot?.parentElement;
+    if (!editorRoot || !container) return null;
+    const host = container.getBoundingClientRect();
+    const rootRect = editorRoot.getBoundingClientRect();
 
-    const edge = destination.before ? rect.top - 3 : rect.bottom + 3;
-    return {
-      ...destination,
-      top: edge - root.parentElement.getBoundingClientRect().top,
-      offset: rect.left - root.getBoundingClientRect().left,
-    };
+    return editor.read("latest", () => {
+      function keyOf(element: Element) {
+        return $getNearestNodeFromDOMNode(element)?.getKey();
+      }
+
+      function describe(element: Element, target: BlockDrop): Drop | null {
+        if (!$blockDropPlan(current.targets, target)) return null;
+        const rect = element.getBoundingClientRect();
+        if ("side" in target) {
+          const edge = target.side === "left" ? rect.left - 4 : rect.right + 2;
+          return { target, top: rect.top - host.top, left: edge - host.left, width: 2, height: rect.height };
+        }
+        const edge = target.before ? rect.top - 3 : rect.bottom + 3;
+        return { target, top: edge - host.top, left: rect.left - host.left, width: rect.width, height: 2 };
+      }
+
+      function nearestBlock(container: HTMLElement) {
+        let nearest: Element | undefined;
+        let distance = Infinity;
+        for (const child of container.children) {
+          if (!keyOf(child)) continue;
+          const rect = child.getBoundingClientRect();
+          const nextDistance = Math.max(0, rect.top - y, y - rect.bottom);
+          if (nextDistance < distance) {
+            nearest = child;
+            distance = nextDistance;
+          }
+        }
+        return nearest;
+      }
+
+      function sideAt(rect: DOMRect): "left" | "right" | null {
+        if (host.width <= 480) return null;
+        if (x >= rect.left - 24 && x <= rect.left + 9) return "left";
+        if (x >= rect.right - 9 && x <= rect.right + 24) return "right";
+        return null;
+      }
+
+      function verticalDrop(container: HTMLElement): Drop | null {
+        const element = nearestBlock(container);
+        if (!element) return null;
+        const key = keyOf(element);
+        if (!key) return null;
+        const rect = element.getBoundingClientRect();
+        if (element instanceof HTMLElement && element.matches(".body-block-group") &&
+            x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+          const nested = verticalDrop(element);
+          if (nested) return nested;
+        }
+        return describe(element, { key, before: y < (rect.top + rect.bottom) / 2 });
+      }
+
+      const top = nearestBlock(editorRoot);
+      if (!(top instanceof HTMLElement)) return null;
+      const topRect = top.getBoundingClientRect();
+      const topKey = keyOf(top);
+      if (!topKey) return null;
+      const insideRow = y >= topRect.top && y <= topRect.bottom;
+      if (insideRow && top.matches(".body-column-list")) {
+        const columns = [...top.querySelectorAll<HTMLElement>(":scope > .body-column")];
+        const stacked = columns.length > 1 &&
+          columns[1].getBoundingClientRect().top > columns[0].getBoundingClientRect().top;
+        const sides = columns.flatMap(column => {
+          const bounds = column.getBoundingClientRect();
+          const side = stacked ? null : sideAt(bounds);
+          if (!side) return [];
+          const distance = Math.abs(x - (side === "left" ? bounds.left : bounds.right));
+          return [{ column, side, distance }];
+        }).sort((a, b) => a.distance - b.distance);
+        for (const { column, side } of sides) {
+          const key = keyOf(column);
+          const next = key ? describe(column, { key, side }) : null;
+          if (next) return next;
+        }
+        for (const column of columns) {
+          const bounds = column.getBoundingClientRect();
+          if (x >= bounds.left && x <= bounds.right && (!stacked || y >= bounds.top && y <= bounds.bottom)) {
+            return verticalDrop(column);
+          }
+        }
+      } else if (insideRow) {
+        // Use the content edge for short-measure paragraphs and the wider editor edge as an equivalent target.
+        const side = sideAt(topRect) ?? sideAt(rootRect);
+        if (side) {
+          const next = describe(top, { key: topKey, side });
+          if (next) return next;
+        }
+      }
+      return verticalDrop(editorRoot);
+    });
   }
 
-  function updateDrop(y: number) {
+  function updateDrop(x: number, y: number) {
     const current = drag.current;
     if (!current?.moved) return;
-    const next = dropAt(current, y);
-    setDrop(old => old?.key === next?.key && old?.before === next?.before && old?.top === next?.top && old?.offset === next?.offset ? old : next);
+    setDrop(dropAt(current, x, y));
   }
 
   function autoScroll() {
     if (!drag.current?.moved) return;
-    const y = pointerY.current;
+    const { x, y } = pointer.current;
     const edge = 44;
     const scroller = scrollTarget.current;
     const bounds = scroller?.getBoundingClientRect();
@@ -277,7 +355,7 @@ export function BodyBlockGutter() {
     const step = y < top ? -Math.ceil((top - y) / 6) : y > bottom ? Math.ceil((y - bottom) / 6) : 0;
     if (step) {
       (scroller ?? window).scrollBy(0, step);
-      updateDrop(y);
+      updateDrop(x, y);
     }
     scrollFrame.current = requestAnimationFrame(autoScroll);
   }
@@ -299,7 +377,7 @@ export function BodyBlockGutter() {
   function pointerMove(event: PointerEvent<HTMLButtonElement>) {
     const current = drag.current;
     if (!current || current.pointer !== event.pointerId) return;
-    pointerY.current = event.clientY;
+    pointer.current = { x: event.clientX, y: event.clientY };
     if (!current.moved) {
       if (Math.hypot(event.clientX - current.x, event.clientY - current.y) < 6) return;
       setMenu(null);
@@ -307,20 +385,20 @@ export function BodyBlockGutter() {
       setDragging(true);
       scrollFrame.current = requestAnimationFrame(autoScroll);
     }
-    updateDrop(event.clientY);
+    updateDrop(event.clientX, event.clientY);
   }
 
   function finishDrag(event: PointerEvent<HTMLButtonElement>, commit: boolean) {
     const current = drag.current;
     if (!current || current.pointer !== event.pointerId) return;
-    const target = current.moved && commit ? dropAt(current, event.clientY) : null;
+    const target = current.moved && commit ? dropAt(current, event.clientX, event.clientY) : null;
     drag.current = null;
     cancelAnimationFrame(scrollFrame.current);
     setDragging(false);
     setDrop(null);
     suppressClick.current = current.moved;
     if (commit && target) {
-      tools.moveBlocks(current.targets, target.key, target.before);
+      tools.dropBlocks(current.targets, target.target);
       setHovered(current.key);
     }
   }
@@ -340,7 +418,8 @@ export function BodyBlockGutter() {
   if (!key || !position) return null;
   const action = (label: string, keywords: string, Icon: LucideIcon, run: () => void, disabled = false) =>
     ({ label, keywords, Icon, run, disabled });
-  const options: Option[] = menu?.kind === "insert" ? bodyBlockOptions.map(option => ({
+  const rootBlock = menu?.kind === "insert" && editor.read("latest", () => $isRootNode($blockMoveParent(key)));
+  const options: Option[] = menu?.kind === "insert" ? bodyBlockOptions.filter(option => !option.rootOnly || rootBlock).map(option => ({
     label: option.label,
     keywords: option.keywords,
     Icon: option.Icon,
@@ -403,7 +482,9 @@ export function BodyBlockGutter() {
         }}
       ><GripVertical aria-hidden="true" /></Button>
     </div>
-    {drop && <div className="body-drop-indicator" data-block-drop-indicator style={{ top: drop.top, insetInlineStart: `calc(var(--gutter-inset) + ${drop.offset}px)` }} />}
+    {drop && <div className="body-drop-indicator" data-block-drop-indicator
+      data-drop-axis={"side" in drop.target ? "vertical" : "horizontal"}
+      style={{ top: drop.top, left: drop.left, width: drop.width, height: drop.height }} />}
     {menu && <BlockMenu
       key={menu.kind} id={menuId} menu={menu.kind} options={options}
       position={position} popover={popover}

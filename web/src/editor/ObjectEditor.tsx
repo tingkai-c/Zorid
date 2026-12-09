@@ -17,6 +17,7 @@ import {
 import { BlockSelectionProvider } from "./block-selection";
 import { BodyBlockGutter } from "./block-gutter";
 import { BodyCollaboration } from "./collaboration";
+import { ColumnResizePlugin } from "./column-resize";
 import { BodySlashMenu } from "./slash-menu";
 import { SourceReferenceDecorators } from "./source-reference";
 import "./body.css";
@@ -144,6 +145,7 @@ function ConnectedEditor({ sync, session, objectId, sourceBlockId }: ObjectEdito
             <CheckListPlugin />
             <TablePlugin hasHorizontalScroll />
             <BodyBlockGutter />
+            <ColumnResizePlugin />
             <BodyEditorStatus />
             {body && <BodySlashMenu parent={body} />}
             <InlineViewDecorators session={session} />

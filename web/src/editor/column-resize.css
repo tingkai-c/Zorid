@@ -1,0 +1,25 @@
+.body-column-resizer {
+  position: absolute;
+  z-index: 2;
+  width: 12px;
+  transform: translateX(-50%);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.body-column-resizer::after {
+  content: "";
+  position: absolute;
+  inset: 0 5px;
+  border-radius: 2px;
+  background: var(--muted);
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+.body-column-resizer:hover::after,
+.body-column-resizer:active::after,
+.body-column-resizer:focus-visible::after { opacity: .6; }
+.body-column-resizer:focus-visible { outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) {
+  .body-column-resizer::after { transition: none; }
+}

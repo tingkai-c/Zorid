@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { $createBlockGroup, $createBodyParagraph, $setBlockId, bodyNodes } from "@zorid/core/body";
+import { $createBlockGroup, $createBodyParagraph, $createColumnList, $isColumn, $setBlockId, bodyNodes } from "@zorid/core/body";
 import { createHeadlessEditor } from "@lexical/headless";
 import { createBinding, syncLexicalUpdateToYjs, type Provider } from "@lexical/yjs";
-import { $createTextNode, $getRoot, $isTextNode } from "lexical";
+import { $createTextNode, $getRoot, $isParagraphNode, $isTextNode } from "lexical";
 import * as Y from "yjs";
 import { processDocument } from "./document";
 
@@ -94,6 +94,44 @@ test("agent can cite a pinned PDF page in an empty note", () => {
   const updates = [inserted.update];
   expect(processDocument({ operation: "read", updates, blockId: inserted.block.id })).toEqual({ block: inserted.block });
   expect(processDocument({ operation: "list", updates })).toEqual({ items: [{ ...inserted.block, depth: 0 }] });
+});
+
+test("column blocks keep their IDs, reading order, and search results through agent edits", () => {
+  const { doc, updates, editor } = fixture();
+  editor.update(() => {
+    const row = $createColumnList(2);
+    $setBlockId(row, "columns");
+    for (const [index, column] of row.getChildren().entries()) {
+      if (!$isColumn(column)) throw new Error("Expected a column");
+      $setBlockId(column, `column-${index}`);
+      column.setWidth(index + 1);
+      const paragraph = column.getFirstChild();
+      if (!$isParagraphNode(paragraph)) throw new Error("Expected a paragraph");
+      $setBlockId(paragraph, `inside-${index}`);
+      paragraph.append($createTextNode(index ? "右欄" : "左欄"));
+    }
+    $getRoot().append(row);
+  }, { discrete: true });
+
+  const inserted = processDocument({
+    operation: "edit", updates, blockId: "inside-0",
+    edit: { operation: "insertAfter", expectedText: "左欄", text: "左欄續行" },
+  });
+  if (!inserted.block || !inserted.update) throw new Error("Expected a new block and a Yjs update");
+  const edited = [...updates, inserted.update];
+  expect(processDocument({ operation: "list", updates: edited }).items?.slice(2).map(
+    ({ id, type, depth }) => ({ id, type, depth }),
+  )).toEqual([
+    { id: "columns", type: "column-list", depth: 0 },
+    { id: "column-0", type: "column", depth: 1 },
+    { id: "inside-0", type: "paragraph", depth: 2 },
+    { id: inserted.block.id, type: "paragraph", depth: 2 },
+    { id: "column-1", type: "column", depth: 1 },
+    { id: "inside-1", type: "paragraph", depth: 2 },
+  ]);
+  expect(processDocument({ operation: "index", updates: edited }).items?.slice(2).map(({ text }) => text))
+    .toEqual(["左欄", "左欄續行", "右欄"]);
+  doc.destroy();
 });
 
 test("agent update survives the live editor undoing its own change", () => {
