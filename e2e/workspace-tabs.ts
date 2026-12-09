@@ -56,8 +56,10 @@ async function capture(page: Page, device: string) {
 async function assertPDF(page: Page, pageNumber: number) {
   const frame = page.locator(`iframe[title="PDF 預覽"][src*="#page=${pageNumber}&"]`);
   const canvas = page.getByRole("img", { name: `PDF 第 ${pageNumber} 頁`, exact: true });
-  await frame.or(canvas).waitFor();
+  const viewer = frame.or(canvas);
+  await viewer.waitFor();
   assert.equal(await page.getByRole("spinbutton", { name: "PDF 頁碼" }).inputValue(), String(pageNumber));
+  return viewer;
 }
 
 const browser = await chromium.launch();
@@ -118,11 +120,12 @@ try {
   const pdfPage = page.getByRole("spinbutton", { name: "PDF 頁碼" });
   await pdfPage.fill("2");
   await button(page, "跳至頁面").click();
-  await assertPDF(page, 2);
+  const initialPDF = await (await assertPDF(page, 2)).elementHandle();
   await capture(page, "desktop");
 
   await tab(page, reading).click();
   await active(page, reading);
+  assert.equal(await initialPDF.evaluate(element => element.isConnected && element.closest("[data-inactive]") !== null), true);
   const editor = page.getByRole("textbox", { name: "正文", exact: true });
   await page.locator('[data-body-sync="synced"]').waitFor({ state: "attached" });
   await editor.click();
@@ -135,7 +138,9 @@ try {
 
   await tab(page, document).click();
   await active(page, document);
-  await assertPDF(page, 2);
+  const restoredPDF = await assertPDF(page, 2);
+  assert.equal(await restoredPDF.evaluate((element, previous) => element === previous, initialPDF), true);
+  await initialPDF.dispose();
   await tab(page, reading).click();
   await active(page, reading);
   await page.waitForFunction(() => window.scrollY === 460);
@@ -145,7 +150,7 @@ try {
   await page.reload();
   await active(page, document);
   await order(page, [reference, document, reading]);
-  await assertPDF(page, 2);
+  const reopenedPDF = await (await assertPDF(page, 2)).elementHandle();
 
   await tab(page, reading).click();
   await active(page, reading);
@@ -165,6 +170,8 @@ try {
   await button(page, `關閉分頁：${document.title}`).click();
   await order(page, [reading]);
   await active(page, reading);
+  assert.equal(await reopenedPDF.evaluate(element => element.isConnected), false);
+  await reopenedPDF.dispose();
 
   await button(page, "新增分頁").click();
   const palette = page.getByRole("dialog", { name: "工作空間指令", exact: true });
@@ -186,7 +193,7 @@ try {
   await active(page, reading);
   await order(page, [reading]);
 
-  console.log("PASS: current and new workspace tabs, local history, keyboard switch, pointer order, PDF and scroll restoration, reload, narrow tabs, close and new-tab search");
+  console.log("PASS: current and new workspace tabs, local history, keyboard switch, pointer order, retained PDF reader, scroll restoration, reload, narrow tabs, close and new-tab search");
 } finally {
   await browser.close();
   await rm(temporary, { recursive: true, force: true });
