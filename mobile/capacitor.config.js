@@ -12,6 +12,6 @@ module.exports = {
   appName: 'Zorid',
   loggingBehavior: 'none',
   webDir: '../web/dist',
-  server: { url: url.href },
+  server: { url: url.origin },
   android: { adjustMarginsForEdgeToEdge: 'auto' },
 };

@@ -18,7 +18,9 @@
     "test:sources": "bun run source-roundtrip.ts",
     "test:search": "bun run search-roundtrip.ts",
     "test:desktop-files": "node desktop-file-drop.ts",
+    "test:desktop-auth": "node desktop-auth.ts",
     "test:auth": "bun run auth-roundtrip.ts",
+    "test:native-signin": "bun run native-signin.ts",
     "test:google-access": "bun run google-access.ts"
   },
   "devDependencies": {

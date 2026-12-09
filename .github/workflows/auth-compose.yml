@@ -12,6 +12,8 @@ on:
       - deploy/**
       - e2e/google-access.ts
       - e2e/auth-roundtrip.ts
+      - e2e/native-signin.ts
+      - e2e/package.json
       - compose.yaml
       - bun.lock
       - .github/workflows/auth-compose.yml
@@ -68,6 +70,8 @@ jobs:
           done
           curl -fsS "$ZORID_WEB_URL/api/auth/providers" | jq -e '.signupMode == "self-service"'
           bun run --cwd e2e test:auth
+      - name: Verify native device sign-in in the shared renderer
+        run: bun run --cwd e2e test:native-signin
       - run: bun run --cwd e2e test:google-access
       - name: Verify Google OAuth callbacks and account ownership
         run: AUTH_TEST_DATABASE_URL="postgres://klac:$ZORID_POSTGRES_PASSWORD@localhost:5432/klac" bun run --cwd auth test:google

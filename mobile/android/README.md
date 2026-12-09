@@ -10,7 +10,17 @@ cd mobile/android
 
 APK 位於 `app/build/outputs/apk/debug/app-debug.apk`。可用 Android Studio 或 `adb install` 安裝。
 
-本機測試可用 `adb reverse tcp:4173 tcp:4173` 將裝置的 loopback 接到電腦上的 Web 服務，並在同步時設定 `ZORID_MOBILE_URL=http://localhost:4173`。Web 服務需同時代理 `/v1` 到測試 API。用系統 Files 應用程式選取下載的 PDF 並分享至 Zorid。登入並確認工作空間後，從同一工作空間的 Web 檔案庫下載原始版本。
+本機測試可用 `adb reverse tcp:4173 tcp:4173` 將裝置的 loopback 接到電腦上的 Web 服務，並在同步時設定 `ZORID_MOBILE_URL=http://localhost:4173`。Web 服務需代理 `/api/auth` 和 `/v1`，認證服務的公開網址也要設定為相同的 Web origin。
+
+## 登入驗收
+
+1. 在 Zorid 按「在瀏覽器登入」，確認 Android 開啟系統瀏覽器。使用通行金鑰或已啟用的 Google 登入，核對瀏覽器與 App 顯示的裝置代碼，再按「授權裝置」。
+2. 在瀏覽器按「返回 Zorid 應用程式」，確認 App 載入同一工作空間。用 `adb shell am force-stop dev.klac.mobile` 結束 App，再從桌面開啟並確認工作空間仍可載入。
+3. 在 App 登出後再重啟一次，確認顯示登入頁。另試一次拒絕授權，確認 App 顯示拒絕結果並可重新登入。
+
+App 以 Android Keystore 的金鑰加密裝置工作階段。返回連結 `zorid://auth/complete` 只會將 App 帶到前景，App 透過授權輪詢取得工作階段。
+
+## PDF 分享與搜尋
 
 驗收 5.1 時，使用與桌面拖放相同的兩頁 PDF。將它複製到裝置的 `Download` 資料夾後，從 Files 長按檔案、選擇分享，再從系統分享面板選 Zorid。確認登入畫面顯示該檔名，選擇目的工作空間並按「匯入 PDF」。回到 Web 的同一工作空間，開啟剛匯入的檔案，按「下載原檔」，再用 `cmp original.pdf downloaded.pdf` 驗證下載內容與原件逐位元組相同。
 

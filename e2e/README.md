@@ -15,6 +15,16 @@ With the server set to `ZORID_SIGNUP_MODE=self-service`, the scenario uses separ
 
 In both modes the scenario approves the compiled CLI's login request, creates an object with the saved CLI credentials, edits it in Web, and reads back the edit from the CLI. It then denies a second CLI profile and verifies that it cannot read the object. No user or agent token is required. Set `ZORID_API_URL` or `ZORID_AUTH_URL` when the CLI reaches those services at addresses other than the Web origin. Set `ZORID_SCREENSHOT_DIR` to retain desktop and narrow captures.
 
+### Native device sign-in
+
+Start a dedicated authenticated stack in self-service mode against a disposable database. The scenario creates a passkey with Chromium's virtual WebAuthn authenticator and uses two device reviews from the auth service's rate-limit window.
+
+```sh
+ZORID_WEB_URL=http://localhost:8088 bun run --cwd e2e test:native-signin
+```
+
+The desktop bridge fixture uses a controlled clock and device responses to check cancellation, polling backoff, and expiry. The Android bridge fixture uses the live auth service and workspace API to check denial, approval from a separate browser context, session restoration after reload, and revoking sign-out. The renderer hands the approved session to the Playwright host for in-memory storage and uses a short-lived JWT for API calls. The test checks cookies, web storage, markup, the address, and renderer logs for credential leaks. Native OS browser launching and secure storage require the platform acceptance runs.
+
 ### Google sign-in and account linking
 
 Build with `bun run build:web`, then serve the build with `(cd web && bun x vite preview --port 4179)`. In another terminal, run `bun run --cwd e2e test:google-access`. You can point the scenario to another Web build with `ZORID_WEB_URL` and retain screenshots with `ZORID_SCREENSHOT_DIR`.
@@ -60,6 +70,17 @@ The optional `bun run --cwd e2e service-restart.ts` scenario additionally requir
 The file and source scenarios require the API to have access to its configured S3-compatible storage. Set `ZORID_OTHER_WORKSPACE_TOKEN` to a valid token from a separate workspace to include the cross-workspace access checks. To capture the native PDF viewer at a narrow viewport, run the scenarios with `ZORID_HEADED=1` on a display or under `xvfb-run`.
 
 The search scenario requires the API, search worker, Poppler and the real multilingual embedding service. Set `ZORID_OTHER_WORKSPACE` and `ZORID_OTHER_WORKSPACE_TOKEN` to include workspace isolation. In an isolated fixture, `ZORID_TEST_PDF_FAILURE_FILE` may point to a sentinel that makes the worker's extractor exit unsuccessfully, and `ZORID_TEST_EMBED_FAILURE_FILE` to a sentinel that makes the local embedding gateway return HTTP 503. The embedding sentinel contains `all` to fail every request or `passage` to fail only passage embeddings while queries stay available. The test toggles these files during the respective checks.
+
+### Desktop sign-in
+
+Build the Web renderer with `bun run build:web`. Start the authenticated Web and Go API against a dedicated test database with `ZORID_SIGNUP_MODE=self-service`. Run with Node.js 24 and the installed Chromium and Electron binaries. On Linux, use an unlocked system keyring for the encrypted persistence scenario. Prefix with `xvfb-run -a` if running without a display.
+
+```sh
+ZORID_WEB_URL=http://localhost:8088 ZORID_API_URL=http://localhost:8088 \
+  bun run --cwd e2e test:desktop-auth
+```
+
+The test drives the Electron window and approves its device code in a separate Chromium browser using a virtual passkey. It verifies encrypted persistence through a restart and server-side token revocation on sign-out. On Linux, run with `ZORID_DESKTOP_AUTH_TEMPORARY=1` to test sign-in without a secure keyring, including the sign-in prompt after restarting. Set `ZORID_SCREENSHOT_DIR` to retain captures.
 
 ### Desktop PDF drag and drop
 

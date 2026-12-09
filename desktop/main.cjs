@@ -1,7 +1,9 @@
 const { statSync } = require("node:fs");
 const { readFile } = require("node:fs/promises");
+const { isIP } = require("node:net");
 const { extname, resolve, sep } = require("node:path");
 const { app, BrowserWindow, net, protocol, session } = require("electron");
+const { registerNativeAuth } = require("./native-auth.cjs");
 
 // Keep the renderer origin so existing IndexedDB and localStorage remain accessible.
 const appScheme = "klac";
@@ -45,17 +47,19 @@ if (!app.commandLine.hasSwitch("user-data-dir")) {
   }
 }
 
-function getApiOrigin() {
-  const url = new URL(process.env.ZORID_API_ORIGIN || process.env.KLAC_API_ORIGIN || "http://localhost:8080");
-  if (!["http:", "https:"].includes(url.protocol) || url.href !== url.origin + "/") {
-    throw new Error("ZORID_API_ORIGIN must be an HTTP(S) origin without credentials, path, query or fragment.");
+function getOrigin(name, fallback) {
+  const url = new URL(process.env[`ZORID_${name}_ORIGIN`] || process.env[`KLAC_${name}_ORIGIN`] || fallback);
+  const loopback = ["localhost", "[::1]"].includes(url.hostname) ||
+    (isIP(url.hostname) === 4 && url.hostname.startsWith("127."));
+  if ((url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) || url.href !== url.origin + "/") {
+    throw new Error(`ZORID_${name}_ORIGIN must be an HTTPS or loopback HTTP origin.`);
   }
   return url.origin;
 }
 
-async function forwardApi(request, url, apiOrigin) {
+async function forwardApi(request, url, origin, allowedHeaders = forwardedHeaders) {
   const headers = new Headers();
-  for (const name of forwardedHeaders) {
+  for (const name of allowedHeaders) {
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
@@ -72,7 +76,7 @@ async function forwardApi(request, url, apiOrigin) {
     options.duplex = "half";
   }
   try {
-    const response = await net.fetch(apiOrigin + url.pathname + url.search, options);
+    const response = await net.fetch(origin + url.pathname + url.search, options);
     const headers = new Headers({
       "cache-control": "no-store",
       "content-security-policy": "sandbox; default-src 'none'",
@@ -103,11 +107,17 @@ async function loadAsset(url) {
   });
 }
 
-async function handleRequest(request, apiOrigin) {
+async function handleRequest(request, apiOrigin, authOrigin) {
   try {
     const url = new URL(request.url);
     if (url.host !== "app" || url.username || url.password) {
       return new Response(null, { status: 404 });
+    }
+    if (["/api/auth/device/code", "/api/auth/device/token"].includes(url.pathname)) {
+      if (request.headers.get("sec-fetch-mode") === "navigate") return new Response(null, { status: 403 });
+      if (request.method !== "POST") return new Response(null, { status: 405 });
+      if (url.search) return new Response(null, { status: 400 });
+      return forwardApi(request, url, authOrigin, ["content-type"]);
     }
     if (url.pathname.startsWith("/v1/")) {
       if (request.headers.get("sec-fetch-mode") === "navigate") return new Response(null, { status: 403 });
@@ -122,7 +132,8 @@ async function handleRequest(request, apiOrigin) {
 
 function isAppPage(destination) {
   const url = URL.parse(destination);
-  return url?.protocol === `${appScheme}:` && url.host === "app" && url.pathname === "/";
+  return url?.protocol === `${appScheme}:` && url.host === "app" && url.pathname === "/"
+    && !url.username && !url.password;
 }
 
 function allowPermission(permission, details) {
@@ -135,7 +146,13 @@ function createWindow() {
     width: 1280,
     height: 850,
     autoHideMenuBar: true,
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, plugins: true },
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      plugins: true,
+      preload: resolve(__dirname, "preload.cjs"),
+    },
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, destination) => {
@@ -145,14 +162,16 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
-  const apiOrigin = getApiOrigin();
+  const apiOrigin = getOrigin("API", "https://api.zorid.app");
+  const authOrigin = getOrigin("AUTH", "https://web.zorid.app");
   session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) => {
     callback(allowPermission(permission, details));
   });
   session.defaultSession.setPermissionCheckHandler((_contents, permission, _origin, details) => {
     return allowPermission(permission, details);
   });
-  protocol.handle(appScheme, (request) => handleRequest(request, apiOrigin));
+  protocol.handle(appScheme, (request) => handleRequest(request, apiOrigin, authOrigin));
+  registerNativeAuth(authOrigin, isAppPage);
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

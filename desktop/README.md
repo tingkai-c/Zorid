@@ -1,15 +1,17 @@
 # Zorid Desktop
 
-Electron 使用共用的 Web renderer。先依[後端說明](../backend/README.md)啟動 Go API 並取得工作空間 ID 和存取權杖。從 repo 根目錄執行：
+Electron 使用共用的 Web renderer。按下登入後，應用程式會在系統瀏覽器開啟裝置授權頁。用通行金鑰或 Google 登入並確認授權，桌面程式便會開啟工作空間。桌面程式使用系統提供的加密機制儲存登入工作階段。Linux 若沒有可用的系統金鑰圈，登入只保留到程式結束。
+
+本機開發時，先依[部署說明](../deploy/README.md)啟動包含認證服務的本機環境，再從 repo 根目錄執行：
 
 ```sh
 bun install --frozen-lockfile
-ZORID_API_ORIGIN=http://localhost:8080 bun run dev:desktop
+ZORID_AUTH_ORIGIN=http://localhost:8088 ZORID_API_ORIGIN=http://localhost:8088 bun run dev:desktop
 ```
 
-省略 `ZORID_API_ORIGIN` 時使用 `http://localhost:8080`。連到遠端 API 時請使用 HTTPS，並將環境變數設定為 API 的 origin，例如 `https://zorid.example.org`。
+預設使用 `https://web.zorid.app` 進行認證，並連到 `https://api.zorid.app`。可用 `ZORID_AUTH_ORIGIN` 指定同時提供 Web 與認證路由的 origin，並用 `ZORID_API_ORIGIN` 指定 API 的 origin。遠端服務須使用 HTTPS，本機迴圈位址可使用 HTTP。
 
-`bun run build:desktop` 會建置正式版 renderer，並將包含 Electron runtime 的應用程式放到 `desktop/dist/Zorid-<platform>-<arch>/`，終端會顯示執行檔路徑。啟動正式版時同樣可用 `ZORID_API_ORIGIN` 指定 API。執行檔需和同一資料夾內的 runtime 檔案一起保留。
+`bun run build:desktop` 會建置正式版 renderer，並將包含 Electron runtime 的應用程式放到 `desktop/dist/Zorid-<platform>-<arch>/`，終端會顯示執行檔路徑。正式版也支援上述環境變數。執行檔需和同一資料夾內的 runtime 檔案一起保留。
 
 ## macOS DMG 與簽名
 

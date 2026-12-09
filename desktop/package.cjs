@@ -29,7 +29,9 @@ async function build() {
   }
   const appDir = join(resources, "app");
   await mkdir(appDir, { recursive: true });
-  await cp(join(__dirname, main), join(appDir, main));
+  for (const file of [main, "preload.cjs", "native-auth.cjs"]) {
+    await cp(join(__dirname, file), join(appDir, file));
+  }
   await writeFile(join(appDir, "package.json"), JSON.stringify({ name, productName, version, main }));
   await cp(join(__dirname, "../web/dist"), join(resources, "web"), { recursive: true });
   const cliDir = macOS ? join(app, "Contents", "Helpers") : join(resources, "bin");
