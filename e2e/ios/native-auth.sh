@@ -20,7 +20,8 @@ cleanup() {
       ui snapshot -i --timeout 15000 || true
     fi
   fi
-  for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
+  # The system Bash 3.2 treats an empty array as unset under set -u.
+  for pid in ${pids[@]+"${pids[@]}"}; do kill "$pid" 2>/dev/null || true; done
   if [[ -n "$postgres" && -d "$work/db" ]]; then
     "$postgres/pg_ctl" -D "$work/db" -m fast -w stop >/dev/null 2>&1 || true
   fi
@@ -40,14 +41,21 @@ trap cleanup EXIT
 mkdir -p "$evidence"
 
 bundle=dev.klac.mobile
+export HOMEBREW_NO_AUTO_UPDATE=1
+if ! brew list --versions postgresql@16 >/dev/null; then
+  # Keep simulator startup out of the Homebrew installation window.
+  if ! brew install postgresql@16; then
+    sleep 3
+    brew install postgresql@16
+  fi
+fi
+postgres="$(brew --prefix postgresql@16)/bin"
+
 runtime=$(xcrun simctl list runtimes --json | jq -er '.runtimes[] | select(.isAvailable and .identifier == "com.apple.CoreSimulator.SimRuntime.iOS-26-2") | .identifier')
 device=$(xcrun simctl list devicetypes --json | jq -er --arg name "$device_name" '.devicetypes[] | select(.name == $name) | .identifier')
 simulator=$(xcrun simctl create "Zorid native auth – $device_name" "$device" "$runtime")
 xcrun simctl boot "$simulator"
 
-export HOMEBREW_NO_AUTO_UPDATE=1
-if ! brew list --versions postgresql@16 >/dev/null; then brew install postgresql@16; fi
-postgres="$(brew --prefix postgresql@16)/bin"
 "$postgres/initdb" -D "$work/db" -U zorid -A trust --no-locale -E UTF8 >"$work/initdb.log"
 "$postgres/pg_ctl" -D "$work/db" -l "$work/postgres.log" -o "-h 127.0.0.1 -p 55432 -k $work" -w start
 
@@ -87,8 +95,8 @@ xcrun simctl install "$simulator" "$app"
 xcrun simctl launch "$simulator" com.apple.mobilesafari
 ui open "$bundle" --platform ios --udid "$simulator" --timeout 120000
 # The first WebView capture can start the XCTest runner when simulator AX
-# does not cross the WebKit accessibility boundary.
-ui snapshot -i --timeout 120000
+# does not cross the WebKit accessibility boundary. Include the cold runner build in the deadline.
+ui snapshot -i --timeout 180000
 
 start='role=button label="在瀏覽器登入"'
 ui wait "$start" 30000
