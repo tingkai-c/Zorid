@@ -6,6 +6,15 @@ final class KlacBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(PDFSharePlugin())
         webView?.allowsBackForwardNavigationGestures = true
+        guard let bridge = bridge as? CapacitorBridge, let webView else { return }
+        let origin = bridge.config.serverURL
+        guard let host = origin.host, origin.path == "" || origin.path == "/",
+              origin.user == nil, origin.password == nil, origin.query == nil, origin.fragment == nil,
+              origin.scheme == "https" || (origin.scheme == "http" && ["localhost", "127.0.0.1"].contains(host)) else { return }
+        let controller = webView.configuration.userContentController
+        controller.removeScriptMessageHandler(forName: "bridge")
+        controller.add(NativeAuthMessageHandler(delegate: bridge.webViewDelegationHandler, origin: origin), name: "bridge")
+        bridge.registerPluginInstance(ZoridNativeAuthPlugin(origin: origin))
     }
 }
 

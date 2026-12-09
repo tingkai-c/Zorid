@@ -1,14 +1,25 @@
 import { ApiError, objectApi, type Session } from "@zorid/core";
 import { createAuthClient } from "better-auth/client";
+import { nativeErrorCode, type NativeAuth } from "./native-auth";
 import { passkeyClient } from "@better-auth/passkey/client";
 
-export const authClient = createAuthClient({ plugins: [passkeyClient()] });
+function createBrowserAuthClient() {
+  return createAuthClient({ plugins: [passkeyClient()] });
+}
 
-export async function authRequest<T>(path: string, body?: object): Promise<T> {
+let client: ReturnType<typeof createBrowserAuthClient> | undefined;
+
+export function browserAuthClient() {
+  // Better Auth requires an HTTP(S) origin. The Electron shell uses klac:.
+  return client ??= createBrowserAuthClient();
+}
+
+export async function authRequest<T>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
+  const timeout = AbortSignal.timeout(5_000);
   const response = await fetch("/api/auth" + path, {
     cache: "no-store",
     redirect: "error",
-    signal: AbortSignal.timeout(5_000),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     ...(body ? {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -28,6 +39,8 @@ const identityKey = "zorid.workspace.identity";
 
 const browserSessions = new WeakMap<Session, {
   identity: Identity;
+  native?: NativeAuth;
+  persistent?: boolean;
   token: () => Promise<string>;
   close: () => void;
 }>();
@@ -36,8 +49,21 @@ function forgetIdentity() {
   try { sessionStorage.removeItem(identityKey); } catch { /* Optional browser storage. */ }
 }
 
-async function loadAccess() {
-  const { token } = await authRequest<{ token?: string }>("/token");
+async function nativeJWT(native: NativeAuth) {
+  try {
+    return await native.getJWT();
+  } catch (reason) {
+    const code = nativeErrorCode(reason);
+    if (code === "signed_out") return { token: "" };
+    if (code === "network_error") throw new TypeError("無法連線至登入服務。");
+    throw reason;
+  }
+}
+
+async function loadAccess(native?: NativeAuth) {
+  const { token, persistent } = native
+    ? await nativeJWT(native)
+    : await authRequest<{ token?: string; persistent?: boolean }>("/token");
   if (!token) throw new ApiError(401, "signed_out", "請重新登入。");
   const response = await fetch("/v1/me", {
     cache: "no-store",
@@ -51,16 +77,18 @@ async function loadAccess() {
 
   // The API verifies the JWT. Read its expiration only to schedule refresh.
   const claims = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
-  return { identity, access: { token, refreshAt: claims.exp * 1000 - 15_000 } };
+  return { identity, persistent, access: { token, refreshAt: claims.exp * 1000 - 15_000 } };
 }
 
-export async function loadWorkspaceSession(onExpired: () => void, allowOffline = false): Promise<Session> {
+export async function loadWorkspaceSession(onExpired: () => void, allowOffline = false, native?: NativeAuth): Promise<Session> {
   let identity: Identity;
   let access: Access | undefined;
+  let persistent: boolean | undefined;
   try {
-    ({ identity, access } = await loadAccess());
+    ({ identity, access, persistent } = await loadAccess(native));
     try { sessionStorage.setItem(identityKey, JSON.stringify(identity)); } catch { /* Optional browser storage. */ }
   } catch (reason) {
+    if (signedOut(reason)) forgetIdentity();
     if (!allowOffline || navigator.onLine || !(reason instanceof TypeError)) throw reason;
     try { identity = JSON.parse(sessionStorage.getItem(identityKey) ?? "null"); } catch { throw reason; }
     if (typeof identity?.actorId !== "string" || typeof identity.workspaceId !== "string") throw reason;
@@ -72,11 +100,13 @@ export async function loadWorkspaceSession(onExpired: () => void, allowOffline =
   let refreshing: Promise<string> | undefined;
   browserSessions.set(session, {
     identity,
+    native,
+    persistent,
     close: () => { closed = true; access = undefined; },
     token: async () => {
       if (closed) throw new DOMException("工作空間已關閉。", "AbortError");
       if (access && Date.now() < access.refreshAt) return access.token;
-      refreshing ??= loadAccess().then(next => {
+      refreshing ??= loadAccess(native).then(next => {
         if (closed) throw new DOMException("工作空間已關閉。", "AbortError");
         if (next.identity.actorId !== identity.actorId || next.identity.workspaceId !== identity.workspaceId) {
           throw new ApiError(401, "identity_changed", "登入身分已變更。");
@@ -104,10 +134,19 @@ export function sessionActor(session: Session) {
   return browserSessions.get(session)?.identity.actorId;
 }
 
+export function isNativeSession(session: Session) {
+  return Boolean(browserSessions.get(session)?.native);
+}
+
+export function isTemporaryNativeSession(session: Session) {
+  return isNativeSession(session) && browserSessions.get(session)?.persistent === false;
+}
+
 export async function signOutWorkspace(session: Session) {
   const browserSession = browserSessions.get(session);
   if (!browserSession) return;
-  await authRequest("/sign-out", {});
+  if (browserSession.native) await browserSession.native.signOut();
+  else await authRequest("/sign-out", {});
   browserSession.close();
   forgetIdentity();
 }

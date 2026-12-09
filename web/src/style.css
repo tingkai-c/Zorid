@@ -36,6 +36,18 @@ body { margin: 0; }
 .access-page .token-access { border-top: 1px solid var(--rule); padding-top: 12px; }
 .access-page .token-access form { padding-top: 4px; }
 .access-page > a { width: fit-content; }
+.native-access p { margin: 0; line-height: 1.6; }
+.native-device-code {
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px;
+  background: var(--panel);
+  border-radius: 8px;
+}
+.native-device-code dt { color: var(--muted); font-size: .875rem; }
+.native-device-code dd { margin: 0; overflow-wrap: anywhere; }
+.native-device-code code { font-size: 1.5rem; font-weight: 600; }
+.session-notice { padding: 12px 24px; margin: 0; background: var(--panel); }
 .welcome-access { max-width: 384px; margin-block: clamp(72px, 23vh, 192px) 48px; }
 .welcome-access .access-page { gap: 24px; }
 .welcome-access h1 { font-size: clamp(1.75rem, 4vw, 2.25rem); text-align: center; }

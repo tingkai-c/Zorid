@@ -2,7 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Settings } from "lucide-react";
 import { useEffect, useState, type ComponentProps } from "react";
 import { Button } from "./ui/button";
-import { authClient, authRequest } from "./workspace-session";
+import { browserAuthClient, authRequest } from "./workspace-session";
 
 const flowKey = "google_auth";
 
@@ -58,7 +58,7 @@ export async function startGoogle(flow: "sign-in" | "link") {
     errorCallbackURL,
     fetchOptions: { signal: AbortSignal.timeout(10_000) },
   };
-  const result = flow === "link" ? await authClient.linkSocial(request) : await authClient.signIn.social(request);
+  const result = flow === "link" ? await browserAuthClient().linkSocial(request) : await browserAuthClient().signIn.social(request);
   if (result.error || !result.data?.redirect || !result.data.url) throw new Error("Google authorization failed.");
 }
 

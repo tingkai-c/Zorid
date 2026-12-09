@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		FA5900000000000000000016 /* NativeAuthPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA5900000000000000000015; };
 		FA5900000000000000000008 /* PDFSharePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA5900000000000000000001; };
 		FA5900000000000000000009 /* SharedPDFQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA5900000000000000000002; };
 		FA590000000000000000000A /* SharedPDFQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA5900000000000000000002; };
@@ -53,6 +54,7 @@
 /* End PBXTargetDependency section */
 
 /* Begin PBXFileReference section */
+		FA5900000000000000000015 /* NativeAuthPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeAuthPlugin.swift; sourceTree = "<group>"; };
 		FA5900000000000000000001 /* PDFSharePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFSharePlugin.swift; sourceTree = "<group>"; };
 		FA5900000000000000000002 /* SharedPDFQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SharedPDFQueue.swift; path = Shared/SharedPDFQueue.swift; sourceTree = SOURCE_ROOT; };
 		FA5900000000000000000003 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
@@ -119,6 +121,7 @@
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				FA5900000000000000000001 /* PDFSharePlugin.swift */,
+				FA5900000000000000000015 /* NativeAuthPlugin.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -235,6 +238,7 @@
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				FA5900000000000000000008 /* PDFSharePlugin.swift in Sources */,
+				FA5900000000000000000016 /* NativeAuthPlugin.swift in Sources */,
 				FA5900000000000000000009 /* SharedPDFQueue.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

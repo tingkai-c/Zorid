@@ -1,5 +1,7 @@
-import { loadWorkspaceSession, sessionActor, signOutWorkspace, signedOut, workspaceApi } from "./workspace-session";
+import { isNativeSession, isTemporaryNativeSession, loadWorkspaceSession, sessionActor, signOutWorkspace, signedOut, workspaceApi } from "./workspace-session";
 import { AccessPage, DeviceAccess, SignInAccess, TokenAccess } from "./access-page";
+import { nativeAuth } from "./native-auth";
+import { NativeSignIn } from "./native-sign-in";
 import { GoogleSettings } from "./google-access";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Files, Filter, FolderPlus, LayoutGrid, ListChecks, Plus, SlidersHorizontal } from "lucide-react";
@@ -362,7 +364,7 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
   const hideCachedNavigation = sourceEntry && !source;
   return (
     <WorkspaceShell workspaceId={session.workspaceId} leave={leave} loggingOut={loggingOut} navigationKey={navigationKey}
-      accountSettings={sessionActor(session) && <GoogleSettings />}
+      accountSettings={sessionActor(session) && !isNativeSession(session) && <GoogleSettings />}
       sidebar={<>
         <CommandMenu workspaceId={session.workspaceId} api={api} recent={hideCachedNavigation ? [] : recent} openObject={openResult}
           openSource={openSearchSource} disabled={peek?.open}
@@ -383,6 +385,9 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
           <ObjectLinks label="物件" items={objects} selected={item?.id} open={openResult} reorderKey={session.workspaceId} />
         </>}
       </>}>
+      {isTemporaryNativeSession(session) && <p className="session-notice" role="status">
+        這個裝置無法安全保存登入狀態。關閉應用程式後，需要重新登入。
+      </p>}
       {logoutError && <p className="logout-error" role="alert">{logoutError}</p>}
       <WorkspaceImport api={api} workspaceId={session.workspaceId} share={share} chooseWorkspace={leave}
         onUpload={result => {
@@ -470,6 +475,7 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
 function App() {
   const share = useSharedPDFs();
   const device = window.location.pathname === "/device";
+  const [native] = useState(() => device ? undefined : nativeAuth());
   const [session, setSession] = useState<Session | undefined>(() => {
     const saved = restoreSession();
     const target = query().get("workspace");
@@ -478,6 +484,7 @@ function App() {
   const [requestedWorkspace, setRequestedWorkspace] = useState(() => query().get("workspace"));
   const [checking, setChecking] = useState(!session);
   const [authError, setAuthError] = useState("");
+  const [retrySession, setRetrySession] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const expire = useCallback(() => {
@@ -498,8 +505,8 @@ function App() {
     setAuthError("");
   }
 
-  async function connectPasskey() {
-    const next = await loadWorkspaceSession(expire);
+  async function connectAuthenticated() {
+    const next = await loadWorkspaceSession(expire, false, native);
     forgetSession();
     connect(next);
   }
@@ -507,17 +514,21 @@ function App() {
   useEffect(() => {
     if (!checking) return;
     let current = true;
-    void loadWorkspaceSession(expire, !device).then(next => {
-      if (current) connect(next);
-    }).catch(reason => {
-      if (current && !signedOut(reason) && device) {
-        setAuthError("無法確認登入狀態。請檢查網路連線後重試。");
+    void loadWorkspaceSession(expire, !device, native).then(next => {
+      if (current) {
+        setRetrySession(false);
+        connect(next);
       }
+    }).catch(reason => {
+      if (!current) return;
+      const unavailable = !signedOut(reason);
+      setRetrySession(Boolean(native) && unavailable);
+      if (unavailable && (device || native)) setAuthError("無法確認登入狀態。請檢查網路連線後重試。");
     }).finally(() => {
       if (current) setChecking(false);
     });
     return () => { current = false; };
-  }, [checking, device, expire]);
+  }, [checking, device, expire, native]);
 
   useEffect(() => {
     const onPop = () => setRequestedWorkspace(query().get("workspace"));
@@ -545,16 +556,33 @@ function App() {
     <p role="status">確認登入狀態中…</p>
   </AccessPage>;
   if (device && session) return <DeviceAccess expired={expire} />;
-  if (!session) return <SignInAccess device={device} onConnect={connectPasskey} requestedWorkspace={requestedWorkspace}
-    fallback={!device && <TokenAccess onConnect={next => {
+  if (!session) {
+    const fallback = !device && <TokenAccess native={Boolean(native)} onConnect={next => {
       try { sessionStorage.removeItem(recentKey(next)); } catch { /* Optional browser storage. */ }
       if (query().get("workspace") !== next.workspaceId) setLocation(next.workspaceId);
       rememberSession(next);
       connect(next);
-    }} />}>
-    {!device && <SharedPDFNotice share={share} />}
-    {authError && <p role="status">{authError}</p>}
-  </SignInAccess>;
+    }} />;
+    const notices = <>
+      {!device && <SharedPDFNotice share={share} />}
+      {authError && <p role="status">{authError}</p>}
+    </>;
+    if (native && retrySession) return <AccessPage title="登入 Zorid">
+      {notices}
+      <Button variant="solid" onClick={() => {
+        setAuthError("");
+        setChecking(true);
+      }}>重試連線</Button>
+      {fallback}
+    </AccessPage>;
+    if (native) return <NativeSignIn auth={native} onConnect={connectAuthenticated} fallback={fallback}>
+      {notices}
+    </NativeSignIn>;
+    return <SignInAccess device={device} onConnect={connectAuthenticated} requestedWorkspace={requestedWorkspace}
+      fallback={fallback}>
+      {notices}
+    </SignInAccess>;
+  }
   if (requestedWorkspace && requestedWorkspace !== session.workspaceId) return <AccessPage title="無法開啟工作空間">
     <p>這個連結指向其他工作空間。</p>
     <div className="actions">
