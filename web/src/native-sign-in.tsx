@@ -29,6 +29,7 @@ export function NativeSignIn({ auth, onConnect, children, fallback }: {
   const [flow, setFlow] = useState<Flow>({ phase: "idle" });
   const [browserError, setBrowserError] = useState("");
   const active = useRef<AbortController | null>(null);
+  const settling = useRef(false);
   const status = useRef<HTMLParagraphElement>(null);
   const startButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
@@ -61,6 +62,7 @@ export function NativeSignIn({ auth, onConnect, children, fallback }: {
   }
 
   async function connect(attempt: AbortController) {
+    settling.current = true;
     setFlow({ phase: "connecting" });
     try {
       await onConnect();
@@ -95,6 +97,7 @@ export function NativeSignIn({ auth, onConnect, children, fallback }: {
       void openBrowser(request.userCode, attempt);
       const token = await request.poll();
       signal.throwIfAborted();
+      settling.current = true;
       setFlow({ phase: "saving" });
       try {
         await auth.saveSession({ token });
@@ -111,11 +114,15 @@ export function NativeSignIn({ auth, onConnect, children, fallback }: {
     } catch (reason) {
       if (!signal.aborted) setFlow({ phase: "failed", message: approvalError(reason) });
     } finally {
-      if (active.current === attempt) active.current = null;
+      if (active.current === attempt) {
+        settling.current = false;
+        active.current = null;
+      }
     }
   }
 
   function cancel() {
+    if (settling.current) return;
     active.current?.abort();
     active.current = null;
     returnFocus.current = true;

@@ -35,7 +35,9 @@ export async function authRequest<T>(path: string, body?: object, signal?: Abort
 
 type Identity = { workspaceId: string; actorId: string };
 type Access = { token: string; refreshAt: number };
-const identityKey = "zorid.workspace.identity";
+function identityKey(native?: NativeAuth) {
+  return native ? "zorid.workspace.native.identity" : "zorid.workspace.identity";
+}
 
 const browserSessions = new WeakMap<Session, {
   identity: Identity;
@@ -45,8 +47,8 @@ const browserSessions = new WeakMap<Session, {
   close: () => void;
 }>();
 
-function forgetIdentity() {
-  try { sessionStorage.removeItem(identityKey); } catch { /* Optional browser storage. */ }
+function forgetIdentity(native?: NativeAuth) {
+  try { sessionStorage.removeItem(identityKey(native)); } catch { /* Optional browser storage. */ }
 }
 
 async function nativeJWT(native: NativeAuth) {
@@ -86,11 +88,11 @@ export async function loadWorkspaceSession(onExpired: () => void, allowOffline =
   let persistent: boolean | undefined;
   try {
     ({ identity, access, persistent } = await loadAccess(native));
-    try { sessionStorage.setItem(identityKey, JSON.stringify(identity)); } catch { /* Optional browser storage. */ }
+    try { sessionStorage.setItem(identityKey(native), JSON.stringify(identity)); } catch { /* Optional browser storage. */ }
   } catch (reason) {
-    if (signedOut(reason)) forgetIdentity();
+    if (signedOut(reason)) forgetIdentity(native);
     if (!allowOffline || navigator.onLine || !(reason instanceof TypeError)) throw reason;
-    try { identity = JSON.parse(sessionStorage.getItem(identityKey) ?? "null"); } catch { throw reason; }
+    try { identity = JSON.parse(sessionStorage.getItem(identityKey(native)) ?? "null"); } catch { throw reason; }
     if (typeof identity?.actorId !== "string" || typeof identity.workspaceId !== "string") throw reason;
   }
 
@@ -115,7 +117,7 @@ export async function loadWorkspaceSession(onExpired: () => void, allowOffline =
         return access.token;
       }).catch(reason => {
         if (!closed && signedOut(reason)) {
-          forgetIdentity();
+          forgetIdentity(native);
           onExpired();
         }
         throw reason;
@@ -148,7 +150,7 @@ export async function signOutWorkspace(session: Session) {
   if (browserSession.native) await browserSession.native.signOut();
   else await authRequest("/sign-out", {});
   browserSession.close();
-  forgetIdentity();
+  forgetIdentity(browserSession.native);
 }
 
 export function workspaceFetch(session: Session): typeof fetch {

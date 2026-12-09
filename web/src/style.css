@@ -36,9 +36,9 @@ body { margin: 0; }
 .access-page .token-access { border-top: 1px solid var(--rule); padding-top: 12px; }
 .access-page .token-access form { padding-top: 4px; }
 .access-page > a { width: fit-content; }
-.native-access p { margin: 0; line-height: 1.6; }
+.native-access .actions .ui-button { min-height: 44px; }
 .native-device-code {
-  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   padding: 12px 16px;
   background: var(--panel);
