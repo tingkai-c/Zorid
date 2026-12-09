@@ -1,6 +1,15 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 if (process.isMainFrame) {
+  if (process.platform === "darwin") {
+    window.addEventListener("DOMContentLoaded", () => {
+      document.documentElement.dataset.macWindow = "";
+    }, { once: true });
+    ipcRenderer.on("zorid-window-fullscreen", (_event, fullScreen) => {
+      document.documentElement.toggleAttribute("data-mac-fullscreen", fullScreen);
+    });
+  }
+
   async function invoke(name, payload) {
     const { result, error } = await ipcRenderer.invoke(`zorid-native-auth:${name}`, payload);
     if (error) {

@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { _electron } from "playwright";
+
+const directory = await mkdtemp(join(tmpdir(), "zorid-macos-window-"));
+const shots = join(import.meta.dirname, "test-results/macos-window");
+const binary = join(import.meta.dirname, "../desktop/dist",
+  `Zorid-darwin-${process.arch}/Zorid.app/Contents/MacOS/Zorid`);
+const token = `fixture.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 600 })).toString("base64url")}.fixture`;
+
+const fixture = createServer((request, response) => {
+  const body = request.url === "/v1/me" ? { actorId: "mac-window-test", workspaceId: "demo-workspace" } : { items: [], total: 0 };
+  response.writeHead(200, { "content-type": "application/json" });
+  response.end(JSON.stringify(body));
+});
+await new Promise<void>(resolve => fixture.listen(0, "127.0.0.1", resolve));
+const address = fixture.address();
+assert.ok(address && typeof address !== "string");
+
+let app: Awaited<ReturnType<typeof _electron.launch>> | undefined;
+try {
+  await mkdir(shots, { recursive: true });
+  const windowIDBinary = join(directory, "window-id");
+  execFileSync("swiftc", [join(import.meta.dirname, "desktop-macos-window.swift"), "-o", windowIDBinary]);
+  app = await _electron.launch({
+    executablePath: binary,
+    args: [`--user-data-dir=${directory}`],
+    env: { ...process.env, ZORID_API_ORIGIN: `http://127.0.0.1:${address.port}` },
+    timeout: 30_000,
+  });
+  const page = await app.firstWindow();
+  page.setDefaultTimeout(20_000);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const nativeWindow = await app.browserWindow(page);
+  const macWindow = page.locator(":root[data-mac-window]");
+  await macWindow.waitFor();
+  const launchPID = await app.evaluate(() => process.pid);
+
+  async function capture(name: string) {
+    await nativeWindow.evaluate(window => { window.show(); window.focus(); });
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    const id = execFileSync(windowIDBinary, [String(launchPID)], { encoding: "utf8" }).trim();
+    execFileSync("/usr/sbin/screencapture", ["-x", "-o", "-l", id, join(shots, name + ".png")]);
+  }
+
+  const getBounds = () => nativeWindow.evaluate(window => ({
+    outer: window.getBounds(), content: window.getContentBounds(), traffic: window.getWindowButtonPosition(),
+  }));
+  const bounds = await getBounds();
+  assert.equal(bounds.outer.y, bounds.content.y, "Web content should start at the window's top edge");
+  assert.deepEqual(bounds.traffic, { x: 16, y: 18 });
+  await button("在瀏覽器登入").waitFor();
+  assert.equal(await page.locator("body").evaluate(body => getComputedStyle(body, "::before").getPropertyValue("app-region")), "drag");
+  await capture("signin");
+
+  // Replace the session lookup for this visual test with an isolated local fixture.
+  await app.evaluate(({ ipcMain }, token) => {
+    ipcMain.removeHandler("zorid-native-auth:getJWT");
+    ipcMain.handle("zorid-native-auth:getJWT", () => ({ result: { token, persistent: true } }));
+  }, token);
+  await page.reload();
+  await page.getByRole("heading", { name: "所有物件", exact: true }).waitFor();
+  const close = button("收合物件側欄");
+  const open = button("展開物件側欄");
+  const sidebarTop = page.locator(".sidebar-top");
+  await close.waitFor();
+  assert.equal(await sidebarTop.evaluate(element => getComputedStyle(element).getPropertyValue("app-region")), "drag");
+  assert.equal(await close.evaluate(element => getComputedStyle(element).getPropertyValue("app-region")), "no-drag");
+  assert.ok((await close.boundingBox())!.x >= 88);
+  await capture("workspace");
+  await close.click();
+  await open.waitFor();
+  assert.ok((await open.boundingBox())!.x >= 88);
+  await capture("workspace-sidebar-closed");
+  await open.click();
+  await close.waitFor();
+
+  await nativeWindow.evaluate(window => window.setFullScreen(true));
+  await page.locator(":root[data-mac-fullscreen]").waitFor();
+  assert.ok((await close.boundingBox())!.x < 88);
+  await nativeWindow.evaluate(window => window.setFullScreen(false));
+  await page.locator(":root[data-mac-fullscreen]").waitFor({ state: "detached" });
+  assert.ok((await close.boundingBox())!.x >= 88);
+
+  await nativeWindow.evaluate(window => window.setSize(500, 680));
+  await page.waitForFunction(() => innerWidth <= 500);
+  await open.click();
+  await close.waitFor();
+  assert.ok((await close.boundingBox())!.x >= 88);
+  await capture("workspace-narrow");
+  await page.keyboard.press("Escape");
+  await open.waitFor();
+  console.log("Native window geometry, sign-in, sidebar interactions, and fullscreen passed.");
+} finally {
+  await app?.close();
+  fixture.close();
+  await rm(directory, { force: true, recursive: true });
+}

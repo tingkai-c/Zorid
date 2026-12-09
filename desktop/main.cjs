@@ -146,6 +146,10 @@ function createWindow() {
     width: 1280,
     height: 850,
     autoHideMenuBar: true,
+    ...(process.platform === "darwin" && {
+      titleBarStyle: "hidden",
+      trafficLightPosition: { x: 16, y: 18 },
+    }),
     webPreferences: {
       sandbox: true,
       contextIsolation: true,
@@ -154,6 +158,12 @@ function createWindow() {
       preload: resolve(__dirname, "preload.cjs"),
     },
   });
+  if (process.platform === "darwin") {
+    const sendFullScreen = () => window.webContents.send("zorid-window-fullscreen", window.isFullScreen());
+    window.webContents.on("did-finish-load", sendFullScreen);
+    window.on("enter-full-screen", sendFullScreen);
+    window.on("leave-full-screen", sendFullScreen);
+  }
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, destination) => {
     if (!isAppPage(destination)) event.preventDefault();
