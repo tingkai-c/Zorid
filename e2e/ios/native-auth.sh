@@ -94,6 +94,11 @@ ui wait "$start" 30000
 xcrun simctl io "$simulator" screenshot "$evidence/01-app-sign-in.png"
 ui click "$start"
 ui open com.apple.mobilesafari --platform ios --udid "$simulator" --timeout 120000
+# On a clean compact simulator Safari may introduce its redesigned toolbar
+# in a popover that hides the page's accessibility elements.
+if ui wait 'role=button label="Close"' 8000 --scope "dismiss popup"; then
+  ui click 'role=button label="Close"'
+fi
 google='role=button label="使用 Google 帳戶繼續"'
 ui wait "$google" 30000
 xcrun simctl io "$simulator" screenshot "$evidence/02-safari-sign-in.png"
