@@ -103,6 +103,9 @@ try {
 
   async function approve() {
     await login(page).focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await login(page).focus();
     assert.ok(await login(page).evaluate(element => element.matches(":focus-visible")));
     await page.keyboard.press("Enter");
     const code = page.locator(".native-device-code code");
@@ -139,7 +142,7 @@ try {
     return deviceSession;
   }
 
-  let deviceSession = await approve();
+  const deviceSession = await approve();
   const workspace = new URL(page.url()).searchParams.get("workspace");
   assert.ok(workspace);
   await capture(page, "signed-in");
@@ -161,10 +164,11 @@ try {
     const revoked = await fetch(new URL("/api/auth/token", web), { headers: { Authorization: `Bearer ${deviceSession}` } });
     assert.ok([401, 403].includes(revoked.status), "Server accepted a signed-out device session");
   }
+  let unsavedSession;
   if (temporary) {
     await signOut(page);
     await capture(page, "signed-out");
-    deviceSession = await approve();
+    unsavedSession = await approve();
   }
 
   await app.close();
@@ -173,6 +177,12 @@ try {
   if (temporary) {
     await login(restarted).waitFor();
     await capture(restarted, "restart");
+    const cleanup = await fetch(new URL("/api/auth/sign-out", web), {
+      method: "POST",
+      headers: { Authorization: `Bearer ${unsavedSession}`, "Content-Type": "application/json" },
+      body: "{}",
+    });
+    assert.ok(cleanup.ok, "Temporary test session cleanup failed");
   } else {
     await home(restarted).waitFor();
     assert.equal(new URL(restarted.url()).searchParams.get("workspace"), workspace);
