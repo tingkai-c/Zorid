@@ -106,17 +106,24 @@ ui click "$approve"
 ui wait 'label="已授權裝置"' 30000
 xcrun simctl io "$simulator" screenshot "$evidence/04-approved.png"
 
-# A harmless URL only returns to the running app. The app polls Better Auth
-# and exchanges the approved device grant for its own native session.
-xcrun simctl openurl "$simulator" zorid://auth/complete
+# The return link only brings the app forward. The app polls Better Auth and
+# exchanges the approved device grant for its own native session.
+return_link='role=link label="返回 Zorid 應用程式"'
+ui wait "$return_link" 10000
+ui click "$return_link"
+if ui alert wait 5000; then
+  xcrun simctl io "$simulator" screenshot "$evidence/04-return-prompt.png"
+  ui alert accept
+fi
 ui open "$bundle" --platform ios --udid "$simulator" --timeout 120000
 wait_workspace() {
-  if [[ "$device_name" == iPhone* ]]; then
+  local logout='role=button label="登出"'
+  if [[ "$device_name" == iPhone* ]] && ! ui wait "$logout" 5000; then
     local sidebar='role=button label="展開物件側欄"'
     ui wait "$sidebar" 30000
     ui click "$sidebar"
   fi
-  ui wait 'role=button label="登出"' 30000
+  ui wait "$logout" 30000
 }
 wait_workspace
 xcrun simctl io "$simulator" screenshot "$evidence/05-signed-in.png"
