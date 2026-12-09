@@ -71,6 +71,20 @@ func TestPropertiesAndCollections(t *testing.T) {
 	mates := objectID(a, "同學", "collection")
 	partners := objectID(a, "專案夥伴", "collection")
 	task := objectID(a, "交作業", "document")
+	t.Run("create row with view defaults atomically", func(t *testing.T) {
+		payload := doc{"title": "研究任務", "collections": []string{partners}, "properties": doc{class: "甲班"}}
+		row := request(a, "POST", "/objects", payload, 201, "create-with-defaults")
+		retry := request(a, "POST", "/objects", payload, 201, "create-with-defaults")
+		if !reflect.DeepEqual(row, retry) || !reflect.DeepEqual(row["collections"], []any{partners}) ||
+			row["properties"].(doc)[class] != "甲班" || row["propertyVersions"].(doc)[class] != float64(1) {
+			t.Fatalf("unexpected initial row: %v", row)
+		}
+		request(a, "POST", "/objects", doc{"title": "invalid initial row", "collections": []string{mates}, "properties": doc{date: "invalid"}}, 400)
+		var count int
+		if err := db.QueryRow("SELECT count(*) FROM objects WHERE workspace_id=$1 AND title=$2", a.WorkspaceID, "invalid initial row").Scan(&count); err != nil || count != 0 {
+			t.Fatalf("partial row after invalid defaults: count=%d err=%v", count, err)
+		}
+	})
 	foreign := objectID(b, "privileged", "document")
 	patch := func(id string, ver int, changes doc, want int) doc {
 		t.Helper()

@@ -1,0 +1,10 @@
+.inline-create { position: relative; }
+.inline-create > .ui-button[data-variant="solid"] { min-height: 28px; padding: 3px 12px; color: white; background: #247bd0; font-size: 13px; }
+.inline-create > .ui-button[data-variant="solid"]:hover:enabled { background: #176dbb; }
+.inline-create form { position: absolute; right: 0; top: calc(100% + 5px); width: min(270px, 76vw); z-index: 6; display: flex; flex-wrap: wrap; gap: 5px; padding: 7px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper, white); box-shadow: 0 6px 20px #0002; }
+.inline-create form input { min-width: 0; flex: 1; font: inherit; }
+.inline-create [role="alert"] { flex-basis: 100%; font-size: 12px; }
+@media (pointer: coarse) { .inline-create > .ui-button[data-variant="solid"] { min-height: 36px; } }
+.inline-create[data-placement="footer"] > .ui-button { justify-content: flex-start; width: 100%; padding: 5px 8px; color: var(--muted); font-weight: 400; }
+.inline-create[data-placement="footer"] > .ui-button .lucide { width: 14px; }
+.inline-create[data-placement="footer"] form { position: static; width: 100%; box-sizing: border-box; box-shadow: none; }

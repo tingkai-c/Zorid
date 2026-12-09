@@ -217,7 +217,8 @@ export function objectApi(session: Session, transport: typeof fetch = fetch) {
       const response = await send(`/files/${encodeURIComponent(id)}${versionPath}/content`, { method: "GET", signal });
       return response.blob();
     },
-    create: (title: string, key: string) => request("/objects", "POST", { title }, key),
+    create: (title: string, key: string, defaults?: Pick<ObjectPatch, "collections" | "properties">) =>
+      request("/objects", "POST", { title, ...defaults }, key),
     get: (id: string, signal?: AbortSignal) =>
       request("/objects/" + encodeURIComponent(id), "GET", undefined, undefined, signal),
     update: (id: string, title: string, version: number, key: string) =>

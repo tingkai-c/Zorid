@@ -1,10 +1,13 @@
-import { ChevronLeft, ChevronRight, RotateCw } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, RotateCw, Type } from "lucide-react";
 import { Button } from "./ui/button";
 import { useEffect, useState, type ReactNode } from "react";
 import type { ObjectPage, PropertyDefinition, Query, WorkspaceApi, WorkspaceObject } from "@zorid/core";
 import { createPortal } from "react-dom";
 import { ValueText } from "./value-text";
+import { ObjectIcon } from "./object-icon";
+import { fieldIcons } from "./property-icons";
 import type { OpenInlineObject } from "./inline-object-navigation";
+import "./results.css";
 
 export function ObjectPicker({
   api,
@@ -117,6 +120,7 @@ export function Results({
   const [cycle, setCycle] = useState(0);
   const [page, setPage] = useState<ObjectPage>();
   const [error, setError] = useState("");
+  const [collapsedGroups, setCollapsedGroups] = useState(new Set<string>());
   const encoded = JSON.stringify(criteria);
   useEffect(() => {
     const ac = new AbortController();
@@ -141,9 +145,37 @@ export function Results({
     if (!groups.has(label)) groups.set(label, []);
     groups.get(label)!.push(item);
   }
+  const visibleFields = columns.map((id) => ({ id, field: fields.find((f) => f.id === id) }));
+  const grouped = compact && Boolean(groupBy);
+  const groupKey = (group: string) => JSON.stringify([groupBy, group]);
+  const isCollapsed = (group: string) => grouped && collapsedGroups.has(groupKey(group));
+
+  function groupButton(group: string) {
+    const collapsed = isCollapsed(group);
+    const Chevron = collapsed ? ChevronRight : ChevronDown;
+    return (
+      <Button
+        variant="ghost"
+        className="result-group-toggle"
+        aria-expanded={!collapsed}
+        onClick={() => setCollapsedGroups((current) => {
+          const next = new Set(current);
+          const key = groupKey(group);
+          if (next.has(key)) next.delete(key);
+          else next.add(key);
+          return next;
+        })}
+      >
+        <Chevron aria-hidden="true" />
+        {group}
+      </Button>
+    );
+  }
+
   function link(o: WorkspaceObject) {
     return (
       <a
+        className={compact ? "result-object-link" : undefined}
         href={"?" + new URLSearchParams({ workspace: o.workspaceId, object: o.id })}
         aria-haspopup={openRow ? "dialog" : undefined}
         onClick={(e) => {
@@ -162,8 +194,26 @@ export function Results({
           }
         }}
       >
-        {o.title}
+        {compact && <ObjectIcon api={api} kind={o.kind} icon={o.icon} size={16} />}
+        {compact ? <span title={o.title}>{o.title}</span> : o.title}
       </a>
+    );
+  }
+  function objectList(items: WorkspaceObject[]) {
+    return (
+      <ul className="object-list" aria-label={grouped ? undefined : name}>
+        {items.map((o) => (
+          <li key={o.id} data-object-id={o.id}>
+            {link(o)}
+            {visibleFields.map(({ id, field }) => (
+              <span key={id}>
+                {field?.name}{" "}
+                <ValueText open={open} api={api} field={field} value={o.properties?.[id]} />
+              </span>
+            ))}
+          </li>
+        ))}
+      </ul>
     );
   }
   const pager = (
@@ -203,7 +253,7 @@ export function Results({
     </div>
   );
   return (
-    <div className="results">
+    <div className={compact ? "results compact-results" : "results"}>
       <div className="result-tools">
         <h2>{name}</h2>
         <Button variant="ghost" type="button" onClick={() => setCycle((x) => x + 1)}>
@@ -219,56 +269,59 @@ export function Results({
       ) : (
         <>
           {layout === "list" ? (
-            <ul className="object-list" aria-label={name}>
-              {page.items.map((o) => (
-                <li key={o.id} data-object-id={o.id}>
-                  {link(o)}
-                  {columns.map((id) => (
-                    <span key={id}>
-                      {fields.find((f) => f.id === id)?.name}{" "}
-                      <ValueText
-                        open={open}
-                        api={api}
-                        field={fields.find((f) => f.id === id)}
-                        value={o.properties?.[id]}
-                      />
-                    </span>
-                  ))}
-                </li>
-              ))}
-            </ul>
+            grouped ? (
+              <div role="group" aria-label={name}>
+                {[...groups].map(([group, items]) => (
+                  <div className="result-list-group" key={group}>
+                    {groupButton(group)}
+                    {!isCollapsed(group) && objectList(items)}
+                  </div>
+                ))}
+              </div>
+            ) : objectList(page.items)
           ) : (
             <div className="table-wrap">
               <table aria-label={name}>
                 <thead>
                   <tr>
-                    <th scope="col">標題</th>
-                    {columns.map((id) => (
-                      <th key={id} scope="col">
-                        {fields.find((f) => f.id === id)?.name ?? id}
-                      </th>
-                    ))}
+                    <th scope="col">
+                      {compact ? <span className="result-column-label"><Type aria-hidden="true" />標題</span> : "標題"}
+                    </th>
+                    {visibleFields.map(({ id, field }) => {
+                      const Icon = field && fieldIcons[field.valueType];
+                      const label = field?.name ?? id;
+                      return (
+                        <th key={id} scope="col">
+                          {compact ? (
+                            <span className="result-column-label">
+                              {Icon && <Icon aria-hidden="true" />}
+                              {label}
+                            </span>
+                          ) : label}
+                        </th>
+                      );
+                    })}
                     {remove && <th scope="col">成員操作</th>}
                   </tr>
                 </thead>
                 {[...groups].map(([group, items]) => (
                   <tbody key={group}>
                     {groupBy && (
-                      <tr className="inline-group">
-                        <th scope="rowgroup" colSpan={1 + columns.length}>
-                          <span>{group}</span>
+                      <tr className={grouped ? "result-table-group" : "inline-group"}>
+                        <th scope="rowgroup" colSpan={1 + columns.length + Number(Boolean(remove))}>
+                          {grouped ? groupButton(group) : <span>{group}</span>}
                         </th>
                       </tr>
                     )}
-                    {items.map((o) => (
+                    {!isCollapsed(group) && items.map((o) => (
                       <tr key={o.id} data-object-id={o.id}>
                         <td>{link(o)}</td>
-                        {columns.map((id) => (
+                        {visibleFields.map(({ id, field }) => (
                           <td key={id}>
                             <ValueText
                               open={open}
                               api={api}
-                              field={fields.find((f) => f.id === id)}
+                              field={field}
                               value={o.properties?.[id]}
                             />
                           </td>

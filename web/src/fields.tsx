@@ -1,7 +1,7 @@
 import { Button } from "./ui/button";
 import { Popover } from "@base-ui/react/popover";
 import { useEffect, useId, useRef, useState } from "react";
-import { CalendarDays, ChevronDown, ChevronUp, Copy, Hash, Info, Link2, Pencil, Plus, Square, SquareCheck, Type } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, Info, Pencil, Plus, Square, SquareCheck } from "lucide-react";
 import {
   operationKey,
   type PropertyDefinition,
@@ -13,6 +13,7 @@ import {
 } from "@zorid/core";
 
 import { ObjectPicker } from "./results";
+import { fieldIcons } from "./property-icons";
 import { ValueText } from "./value-text";
 import "./properties.css";
 import { queuePropertyEdit, resolvePropertyEdit, watchPropertyQueue, type PropertyEdit } from "./sync/property-queue";
@@ -361,14 +362,6 @@ function FieldEditor({
     </form>
   );
 }
-const fieldIcons = {
-  text: Type,
-  number: Hash,
-  date: CalendarDays,
-  boolean: SquareCheck,
-  reference: Link2,
-};
-
 export function ObjectInfo({ item }: { item: WorkspaceObject }) {
   const [message, setMessage] = useState("");
   return (

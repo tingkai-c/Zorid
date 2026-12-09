@@ -26,12 +26,14 @@ export function QueryEditor({
   open,
   saved,
   update,
+  mode,
 }: {
   api: WorkspaceApi;
   fields: PropertyDefinition[];
   open: (o: WorkspaceObject) => void;
   saved?: SavedView;
   update?: (v: SavedView) => void;
+  mode?: "filter" | "sort";
 }) {
   const q = saved?.query;
   const [source, setSource] = useState(q?.collectionId ?? "");
@@ -46,48 +48,66 @@ export function QueryEditor({
   const [preview, setPreview] = useState<{ query: Query; seq: number; layout: Layout; columns: string[] }>();
   const op = useAction();
   function criteria(): Query {
-    const filters = rows.map((r) => {
+    const filters = mode === "sort" ? q?.filters : rows.map((r) => {
       const f = fields.find((f) => f.id === r.field);
       if (!f || !r.value.trim()) throw Error("請選擇篩選欄位並填寫條件值。");
       return { propertyId: r.field, op: r.op, value: scalar(r.value, f.valueType) };
     });
-    if (sorts.some((s) => !s.propertyId)) throw Error("請選擇排序欄位。");
-    return { ...(source && { collectionId: source }), ...(kind && { kind }), filters, sort: sorts };
+    if (mode !== "filter" && sorts.some((s) => !s.propertyId)) throw Error("請選擇排序欄位。");
+    return {
+      ...q,
+      collectionId: source || undefined,
+      kind: kind || undefined,
+      filters,
+      sort: mode === "filter" ? q?.sort : sorts,
+    };
   }
   function change(key: number, change: Partial<Row>) {
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...change } : r)));
   }
+  async function save() {
+    const query = criteria();
+    const key = op.key(["view", saved?.id ?? null, saved?.version ?? null, title, query, layout, columns]);
+    const result = saved
+      ? await api.updateView(saved.id, title, query, layout, saved.version, key, columns)
+      : await api.createView(title, query, layout, key, columns);
+    if (saved && update) update(result);
+    else open(result);
+  }
   return (
-    <section className="panel query-editor" aria-label="查詢設定">
+    <section className={mode ? "query-editor query-editor-compact" : "panel query-editor"} aria-label="查詢設定">
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void op.run(async () =>
+          if (mode) void op.run(save);
+          else void op.run(async () =>
             setPreview({ query: criteria(), seq: (preview?.seq ?? 0) + 1, layout, columns }),
           );
         }}
       >
-        <div className="filter-row">
-          <ObjectPicker
-            api={api}
-            label="查詢集合"
-            kind="collection"
-            value={source}
-            setValue={setSource}
-            optional
-          />
-          <label>
-            物件種類
-            <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
-              <option value="">全部</option>
-              <option value="document">文件</option>
-              <option value="file">檔案</option>
-              <option value="collection">集合</option>
-              <option value="view">檢視</option>
-            </select>
-          </label>
-        </div>
-        {rows.map((r) => {
+        {!mode && (
+          <div className="filter-row">
+            <ObjectPicker
+              api={api}
+              label="查詢集合"
+              kind="collection"
+              value={source}
+              setValue={setSource}
+              optional
+            />
+            <label>
+              物件種類
+              <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+                <option value="">全部</option>
+                <option value="document">文件</option>
+                <option value="file">檔案</option>
+                <option value="collection">集合</option>
+                <option value="view">檢視</option>
+              </select>
+            </label>
+          </div>
+        )}
+        {mode !== "sort" && rows.map((r) => {
           const f = fields.find((f) => f.id === r.field);
           return (
             <div className="filter-row" key={r.key}>
@@ -150,7 +170,7 @@ export function QueryEditor({
             </div>
           );
         })}
-        {sorts.map((s, i) => (
+        {mode !== "filter" && sorts.map((s, i) => (
           <div className="filter-row" key={i}>
             <label>
               排序欄位
@@ -190,83 +210,75 @@ export function QueryEditor({
           </div>
         ))}
         <div className="actions">
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() =>
-              setRows((rs) => [
-                ...rs,
-                { key: Math.max(0, ...rs.map((r) => r.key)) + 1, field: "", value: "", op: "eq" },
-              ])
-            }
-          >
-            <ListFilterPlus aria-hidden="true" />新增條件
+          {mode !== "sort" && (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() =>
+                setRows((rs) => [
+                  ...rs,
+                  { key: Math.max(0, ...rs.map((r) => r.key)) + 1, field: "", value: "", op: "eq" },
+                ])
+              }
+            >
+              <ListFilterPlus aria-hidden="true" />新增條件
+            </Button>
+          )}
+          {mode !== "filter" && (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setSorts((ss) => [...ss, { propertyId: "", direction: "asc" }])}
+            >
+              <ListOrdered aria-hidden="true" />新增排序
+            </Button>
+          )}
+          <Button type="submit" variant="solid" disabled={op.busy}>
+            {mode ? "儲存檢視設定" : "預覽查詢"}
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => setSorts((ss) => [...ss, { propertyId: "", direction: "asc" }])}
-          >
-            <ListOrdered aria-hidden="true" />新增排序
-          </Button>
-          <Button type="submit" variant="solid" disabled={op.busy}>預覽查詢</Button>
         </div>
       </form>
-      <details className="subform" open={saved ? true : undefined}>
-        <summary>儲存檢視</summary>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void op.run(async () => {
-              const query = criteria(),
-                key = op.key([
-                  "view",
-                  saved?.id ?? null,
-                  saved?.version ?? null,
-                  title,
-                  query,
-                  layout,
-                  columns,
-                ]);
-              const result = saved
-                ? await api.updateView(saved.id, title, query, layout, saved.version, key, columns)
-                : await api.createView(title, query, layout, key, columns);
-              if (saved && update) update(result);
-              else open(result);
-            });
-          }}
-        >
-          <label>
-            檢視名稱
-            <input value={title} required onChange={(e) => setTitle(e.target.value)} />
-          </label>
-          <label>
-            版面
-            <select value={layout} onChange={(e) => setLayout(e.target.value as Layout)}>
-              <option value="table">表格</option>
-              <option value="list">清單</option>
-            </select>
-          </label>
-          {fields.length > 0 && (
-            <fieldset className="display-fields">
-              <legend>顯示欄位</legend>
-              {fields.map((f) => (
-                <label key={f.id} className="inline-check">
-                  <input
-                    type="checkbox"
-                    checked={columns.includes(f.id)}
-                    onChange={(e) =>
-                      setColumns((cs) => (e.target.checked ? [...cs, f.id] : cs.filter((id) => id !== f.id)))
-                    }
-                  />
-                  {f.name}
-                </label>
-              ))}
-            </fieldset>
-          )}
-          <Button type="submit" variant="solid" disabled={op.busy || !title.trim()}>{saved ? "儲存檢視設定" : "建立檢視"}</Button>
-        </form>
-      </details>
+      {!mode && (
+        <details className="subform" open={saved ? true : undefined}>
+          <summary>儲存檢視</summary>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void op.run(save);
+            }}
+          >
+            <label>
+              檢視名稱
+              <input value={title} required onChange={(e) => setTitle(e.target.value)} />
+            </label>
+            <label>
+              版面
+              <select value={layout} onChange={(e) => setLayout(e.target.value as Layout)}>
+                <option value="table">表格</option>
+                <option value="list">清單</option>
+              </select>
+            </label>
+            {fields.length > 0 && (
+              <fieldset className="display-fields">
+                <legend>顯示欄位</legend>
+                {fields.map((f) => (
+                  <label key={f.id} className="inline-check">
+                    <input
+                      type="checkbox"
+                      checked={columns.includes(f.id)}
+                      onChange={(e) =>
+                        setColumns((cs) => (e.target.checked ? [...cs, f.id] : cs.filter((id) => id !== f.id)))
+                      }
+                    />
+                    {f.name}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            <Button type="submit" variant="solid" disabled={op.busy || !title.trim()}>{saved ? "儲存檢視設定" : "建立檢視"}</Button>
+          </form>
+        </details>
+      )}
       {op.feedback}
       {preview && (
         <Results

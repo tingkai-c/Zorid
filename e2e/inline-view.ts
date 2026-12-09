@@ -83,6 +83,18 @@ try {
   await db.getByRole("link", { name: tasks[1] }).waitFor();
   assert.equal(await db.getByLabel("每頁筆數").count(), 0);
   await capture(p, "inline-view-collapsed");
+  const create = db.getByRole("button", { name: "新增資料列" });
+  await create.click();
+  const newTitle = db.getByRole("textbox", { name: "資料列標題" });
+  await newTitle.press("Escape");
+  assert.ok(await create.evaluate(button => button === document.activeElement));
+  await create.click();
+  await newTitle.fill("確認研究主題");
+  await newTitle.press("Enter");
+  const added = db.getByRole("link", { name: "確認研究主題", exact: true });
+  await added.waitFor();
+  const addedId = new URL(await added.evaluate(link => (link as HTMLAnchorElement).href)).searchParams.get("object");
+  assert.equal(cli("object", "get", "--id", addedId!).properties?.[property.id], "In progress");
   const configButton = db.getByRole("button", { name: "內嵌檢視設定", exact: true });
   await configButton.click();
   const config = db.getByRole("group", { name: "內嵌檢視設定" });
@@ -112,7 +124,44 @@ try {
     .or(db.locator("[scope=rowgroup]").filter({ hasText: "In progress" }))
     .first()
     .waitFor();
+  const group = db.getByRole("button", {name: "In progress", exact: true});
+  await group.press("Space");
+  assert.equal(await group.getAttribute("aria-expanded"), "false");
+  await added.waitFor({state: "hidden"});
+  await group.press("Enter");
+  await added.waitFor();
+  await db.getByRole("button", {name: "新增頁面"}).click();
+  await newTitle.press("Escape");
   await capture(p, "inline-view");
+  const sortButton = db.getByRole("button", { name: "排序檢視" });
+  await sortButton.click();
+  const sort = db.getByRole("dialog", { name: "排序檢視" });
+  await sort.getByRole("button", { name: "新增排序" }).click();
+  await sort.getByLabel("排序欄位").selectOption(property.id);
+  await sort.getByLabel("順序").selectOption("desc");
+  await sort.getByRole("button", { name: "儲存檢視設定" }).click();
+  await sort.waitFor({ state: "hidden" });
+  assert.ok(await sortButton.evaluate((button) => button === document.activeElement));
+
+  const filterButton = db.getByRole("button", { name: "篩選檢視" });
+  const filter = db.getByRole("dialog", { name: "篩選檢視" });
+  await filterButton.click();
+  await capture(p, "inline-filter");
+  await filter.getByLabel("條件值").fill("Done");
+  await filter.getByRole("button", { name: "儲存檢視設定" }).click();
+  await filter.waitFor({ state: "hidden" });
+  await db.getByRole("link", { name: tasks[2] }).waitFor();
+  assert.equal(await db.getByRole("link", { name: tasks[1] }).count(), 0);
+
+  await filterButton.click();
+  await filter.getByLabel("條件值").fill("In progress");
+  await filter.getByRole("button", { name: "儲存檢視設定" }).click();
+  await filter.waitFor({ state: "hidden" });
+  await db.getByRole("link", { name: tasks[1] }).waitFor();
+  const persisted = cli<{ query: { filters: unknown; sort: unknown } }>("view", "get", "--id", progress.id);
+  assert.deepEqual(persisted.query.filters, [{ propertyId: property.id, op: "eq", value: "In progress" }]);
+  assert.deepEqual(persisted.query.sort, [{ propertyId: property.id, direction: "desc" }]);
+
   const other = await openObject(browser, note);
   const mirror = other.getByRole("region", { name: "內嵌檢視" });
   await mirror.getByRole("tab", { name: completed.title }).waitFor();
@@ -172,6 +221,8 @@ try {
   await mobileView.getByRole("button", { name: "內嵌檢視設定", exact: true }).tap();
   const mobileSettings = mobileView.getByRole("group", { name: "內嵌檢視設定" });
   await mobileSettings.getByLabel("每頁筆數").waitFor();
+  await mobileSettings.getByRole("button", { name: "重新整理內嵌檢視" }).waitFor();
+  await mobileSettings.getByRole("button", { name: "開啟原始檢視" }).waitFor();
   assert.equal(await mobileSettings.evaluate((popover) => getComputedStyle(popover).animationName), "none");
   const width = await mobile.evaluate(() => ({ document: document.documentElement.scrollWidth, viewport: innerWidth }));
   const settings = await mobileSettings.boundingBox();

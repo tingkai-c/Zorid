@@ -51,7 +51,11 @@ func validTitle(title string) bool {
 }
 
 func createObject(r *http.Request, tx *sql.Tx, actor string, raw json.RawMessage) (any, error) {
-	var in struct{ Title, Kind string }
+	var in struct {
+		Title, Kind string
+		Properties  map[string]json.RawMessage
+		Collections []string
+	}
 	if err := decodeInput(raw, &in); err != nil {
 		return nil, err
 	}
@@ -69,6 +73,20 @@ func createObject(r *http.Request, tx *sql.Tx, actor string, raw json.RawMessage
 	err := tx.QueryRowContext(r.Context(), "INSERT INTO objects(workspace_id,title,kind) VALUES($1,$2,$3) RETURNING id", ws, in.Title, in.Kind).Scan(&id)
 	if err != nil {
 		return nil, err
+	}
+	if len(in.Collections) > 0 {
+		if err := replaceRefs(r.Context(), tx, ws, id, "", in.Collections); err != nil {
+			return nil, err
+		}
+	}
+	if len(in.Properties) > 0 {
+		revisions, err := writeObjectProperties(r.Context(), tx, ws, id, 1, in.Properties)
+		if err != nil {
+			return nil, err
+		}
+		if _, err = tx.ExecContext(r.Context(), "UPDATE objects SET property_versions=$3::jsonb WHERE workspace_id=$1 AND id=$2", ws, id, string(revisions)); err != nil {
+			return nil, err
+		}
 	}
 	return readDetailed(r.Context(), tx, ws, id)
 }
@@ -141,18 +159,7 @@ func patchObject(r *http.Request, tx *sql.Tx, actor string, raw json.RawMessage)
 			return nil, err
 		}
 	}
-	fieldVersions := make(map[string]int64, len(in.Properties))
-	for field, val := range in.Properties {
-		field = strings.ToLower(field)
-		if _, seen := fieldVersions[field]; seen {
-			return nil, invalidField(field, "duplicate property ID")
-		}
-		fieldVersions[field] = version + 1
-		if err := writeValue(ctx, tx, ws, id, field, val); err != nil {
-			return nil, err
-		}
-	}
-	revisions, err := json.Marshal(fieldVersions)
+	revisions, err := writeObjectProperties(ctx, tx, ws, id, version+1, in.Properties)
 	if err != nil {
 		return nil, err
 	}
@@ -160,6 +167,21 @@ func patchObject(r *http.Request, tx *sql.Tx, actor string, raw json.RawMessage)
 		return nil, err
 	}
 	return readDetailed(ctx, tx, ws, id)
+}
+
+func writeObjectProperties(ctx context.Context, tx *sql.Tx, ws, id string, version int64, properties map[string]json.RawMessage) ([]byte, error) {
+	fieldVersions := make(map[string]int64, len(properties))
+	for field, val := range properties {
+		field = strings.ToLower(field)
+		if _, seen := fieldVersions[field]; seen {
+			return nil, invalidField(field, "duplicate property ID")
+		}
+		fieldVersions[field] = version
+		if err := writeValue(ctx, tx, ws, id, field, val); err != nil {
+			return nil, err
+		}
+	}
+	return json.Marshal(fieldVersions)
 }
 
 func writeValue(ctx context.Context, tx *sql.Tx, ws, id, field string, val json.RawMessage) error {
