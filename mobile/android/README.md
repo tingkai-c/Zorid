@@ -20,6 +20,16 @@ APK 位於 `app/build/outputs/apk/debug/app-debug.apk`。可用 Android Studio �
 
 App 以 Android Keystore 的金鑰加密裝置工作階段。返回連結 `zorid://auth/complete` 只會將 App 帶到前景，App 透過授權輪詢取得工作階段。
 
+自動驗收使用已安裝測試 APK、尚未登入的 Android 模擬器。先安裝 Playwright Chromium，啟動使用獨立測試資料庫且開啟自助註冊的服務。以下範例直接呼叫裝置上的返回連結，在測試主機的 Chromium 以虛擬通行金鑰登入和授權。
+
+```sh
+adb -s emulator-5554 reverse tcp:4173 tcp:4173
+ZORID_WEB_URL=http://localhost:4173 ZORID_ANDROID_SERIAL=emulator-5554 \
+  bun run --cwd e2e test:android-auth
+```
+
+設定 `ZORID_SCREENSHOT_DIR` 可保留驗收截圖。如果 ADB 使用其他路徑或伺服器連接埠，可設定 `ZORID_ANDROID_ADB` 和 `ZORID_ANDROID_ADB_PORT`。
+
 ## PDF 分享與搜尋
 
 驗收 5.1 時，使用與桌面拖放相同的兩頁 PDF。將它複製到裝置的 `Download` 資料夾後，從 Files 長按檔案、選擇分享，再從系統分享面板選 Zorid。確認登入畫面顯示該檔名，選擇目的工作空間並按「匯入 PDF」。回到 Web 的同一工作空間，開啟剛匯入的檔案，按「下載原檔」，再用 `cmp original.pdf downloaded.pdf` 驗證下載內容與原件逐位元組相同。
