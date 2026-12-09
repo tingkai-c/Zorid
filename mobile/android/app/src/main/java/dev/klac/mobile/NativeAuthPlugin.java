@@ -11,6 +11,7 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
+import java.security.ProviderException;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import okhttp3.CookieJar;
@@ -59,7 +60,7 @@ public final class NativeAuthPlugin extends Plugin {
                 try {
                     getActivity().startActivity(browser);
                     call.resolve();
-                } catch (ActivityNotFoundException error) {
+                } catch (ActivityNotFoundException | SecurityException error) {
                     call.reject("No browser is available", "auth_error");
                 }
             });
@@ -77,7 +78,7 @@ public final class NativeAuthPlugin extends Plugin {
             try {
                 sessionStore(origin).save(token);
                 call.resolve();
-            } catch (GeneralSecurityException | IOException error) {
+            } catch (GeneralSecurityException | IOException | ProviderException error) {
                 call.reject("Unable to store native session", "secure_storage_unavailable");
             }
         });
@@ -148,7 +149,7 @@ public final class NativeAuthPlugin extends Plugin {
             getBridge().execute(() -> {
                 try {
                     action.run(origin);
-                } catch (GeneralSecurityException | IOException | JSONException error) {
+                } catch (GeneralSecurityException | IOException | JSONException | ProviderException error) {
                     call.reject("Native authentication request failed", "auth_error");
                 }
             });
