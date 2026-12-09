@@ -85,6 +85,9 @@ done
 xcrun simctl bootstatus "$simulator" -b
 xcrun simctl install "$simulator" "$app"
 ui open "$bundle" --platform ios --udid "$simulator" --timeout 120000
+# The first WebView capture can start the XCTest runner when simulator AX
+# does not cross the WebKit accessibility boundary.
+ui snapshot -i --timeout 120000
 
 start='role=button label="在瀏覽器登入"'
 ui wait "$start" 30000
