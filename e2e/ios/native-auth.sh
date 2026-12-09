@@ -84,6 +84,7 @@ for product in "$app/PlugIns/PDFShareExtension.appex" "$app"; do
 done
 xcrun simctl bootstatus "$simulator" -b
 xcrun simctl install "$simulator" "$app"
+xcrun simctl launch "$simulator" com.apple.mobilesafari
 ui open "$bundle" --platform ios --udid "$simulator" --timeout 120000
 # The first WebView capture can start the XCTest runner when simulator AX
 # does not cross the WebKit accessibility boundary.
@@ -93,6 +94,13 @@ start='role=button label="在瀏覽器登入"'
 ui wait "$start" 30000
 xcrun simctl io "$simulator" screenshot "$evidence/01-app-sign-in.png"
 ui click "$start"
+# Wait for the native handoff to finish before the UI driver attaches to
+# Safari. Launching Safari while the app opens the URL can hide the new tab.
+for _ in {1..30}; do
+  if grep -Fq "Device verification page requested" "$work/gateway.log"; then break; fi
+  sleep 1
+done
+grep -Fq "Device verification page requested" "$work/gateway.log"
 ui open com.apple.mobilesafari --platform ios --udid "$simulator" --timeout 120000
 # On a clean compact simulator Safari may introduce its redesigned toolbar
 # in a popover that hides the page's accessibility elements.

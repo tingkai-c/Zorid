@@ -8,6 +8,9 @@ Bun.serve({
   async fetch(request) {
     const url = new URL(request.url);
     const path = url.pathname;
+    if (path === "/device" && url.searchParams.has("user_code")) {
+      console.info("Device verification page requested");
+    }
     if (path.startsWith("/api/auth/") || path.startsWith("/v1/")) {
       const target = new URL(path + url.search, path.startsWith("/api/auth/")
         ? "http://127.0.0.1:3001"

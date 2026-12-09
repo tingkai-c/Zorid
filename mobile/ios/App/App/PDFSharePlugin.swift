@@ -5,8 +5,25 @@ import WebKit
 final class KlacBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(PDFSharePlugin())
-        webView?.allowsBackForwardNavigationGestures = true
-        guard let bridge = bridge as? CapacitorBridge, let webView else { return }
+        guard let webView else { return }
+        webView.allowsBackForwardNavigationGestures = true
+
+        // Fixed-position Web controls must stay clear of iOS system gestures
+        // and the status bar, including when Safari returns to the app.
+        let container = UIView()
+        container.backgroundColor = webView.backgroundColor ?? .systemBackground
+        view = container
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(webView)
+        let safeArea = container.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            webView.leadingAnchor.constraint(equalTo: safeArea.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor),
+            webView.topAnchor.constraint(equalTo: safeArea.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor)
+        ])
+
+        guard let bridge = bridge as? CapacitorBridge else { return }
         let origin = bridge.config.serverURL
         guard let host = origin.host, origin.path == "" || origin.path == "/",
               origin.user == nil, origin.password == nil, origin.query == nil, origin.fragment == nil,
