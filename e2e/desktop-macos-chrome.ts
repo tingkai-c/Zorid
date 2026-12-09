@@ -81,9 +81,21 @@ try {
   assert.equal(await close.evaluate(element => getComputedStyle(element).getPropertyValue("app-region")), "no-drag");
   assert.ok((await close.boundingBox())!.x >= 88);
   const expanded = await capture("workspace");
+
+  const tabs = page.getByRole("tab");
+  await button("新增分頁").click();
+  await page.locator("dialog[open].command-dialog").waitFor();
+  await page.keyboard.press("Escape");
+  await tabs.nth(1).waitFor();
+  await page.keyboard.press("Meta+w");
+  await tabs.nth(1).waitFor({ state: "detached" });
+
   await close.click();
   await open.waitFor();
   assert.ok((await open.boundingBox())!.x >= 88);
+  const tabList = page.getByRole("tablist");
+  assert.ok((await tabList.boundingBox())!.x >= 180);
+  assert.equal(await tabList.evaluate(element => getComputedStyle(element).getPropertyValue("app-region")), "no-drag");
   await capture("workspace-sidebar-closed", expanded);
   await open.click();
   await close.waitFor();
@@ -101,6 +113,24 @@ try {
   await close.waitFor();
   assert.ok((await close.boundingBox())!.x >= 88);
   await capture("workspace-narrow");
+
+  if (execFileSync(windowIDBinary, ["can-post"], { encoding: "utf8" }).trim() === "true") {
+    const initial = (await getBounds()).outer;
+    const dragX = initial.x + 220;
+    const dragY = initial.y + 25;
+    execFileSync(windowIDBinary, ["drag", ...[dragX, dragY, dragX + 60, dragY].map(String)]);
+    await settle(350);
+    const moved = (await getBounds()).outer;
+    assert.notEqual(moved.x, initial.x, "Dragging the sidebar header should move the native window");
+    execFileSync(windowIDBinary, ["click", String(moved.x + 46), String(moved.y + 25)]);
+    await settle(850);
+    assert.ok(await nativeWindow.evaluate(window => window.isMinimized()), "The native yellow button should minimize the window");
+    await nativeWindow.evaluate(window => { window.restore(); window.focus(); });
+    console.log("System pointer events moved the window and clicked its native minimize button.");
+  } else {
+    console.log("System pointer event injection is unavailable on this runner.");
+  }
+
   await page.keyboard.press("Escape");
   await open.waitFor();
   console.log("Native window geometry, sign-in, sidebar interactions, and fullscreen passed.");

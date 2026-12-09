@@ -44,6 +44,7 @@ export function CommandMenu({
   recent = [],
   openObject,
   openSource,
+  openInTab,
   openRef,
 }: {
   commands: WorkspaceCommand[];
@@ -53,6 +54,7 @@ export function CommandMenu({
   recent?: WorkspaceObject[];
   openObject: (item: WorkspaceObject) => void;
   openSource: (source: SourceRef) => void;
+  openInTab: (href: string) => void;
   openRef?: RefObject<(() => void) | null>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null),
@@ -246,6 +248,15 @@ export function CommandMenu({
     dialog.current?.close();
     entry.run();
   }
+  function chooseInTab(entry: Entry) {
+    const href = entry.sourceLink ?? (entry.item && "?" + new URLSearchParams({
+      workspace: entry.item.workspaceId, object: entry.item.id,
+    }));
+    if (!href || disabled) return;
+    didNavigate.current = true;
+    dialog.current?.close();
+    openInTab(href);
+  }
   function move(delta: number) {
     if (!rows.length) return;
     const n = (current + delta + rows.length) % rows.length;
@@ -363,7 +374,15 @@ export function CommandMenu({
                     aria-selected={current === i}
                     onPointerMove={() => setActive(row.id)}
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => choose(row)}
+                    onClick={event => {
+                      if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey) chooseInTab(row);
+                      else choose(row);
+                    }}
+                    onAuxClick={event => {
+                      if (event.button !== 1) return;
+                      event.preventDefault();
+                      chooseInTab(row);
+                    }}
                   >
                     <EntryIcon entry={row} />
                     <div className="command-result-text">

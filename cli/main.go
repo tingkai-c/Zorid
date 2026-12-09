@@ -32,8 +32,7 @@ zorid block edit --id OBJECT_ID --block BLOCK_ID --operation replace|append|inse
 zorid block edit --id OBJECT_ID --operation appendSource --source JSON [--block BLOCK_ID] [--expected-text OLD_TEXT] --key KEY
 zorid file list [--limit N] [--offset N]
 zorid file get --id FILE_ID
-zorid file upload --file PATH --key KEY [--id FILE_ID] [--content-type MIME]
-zorid file versions --id FILE_ID
+zorid file upload --file PATH --key KEY [--content-type MIME]
 zorid file download --id FILE_ID --out PATH [--version VERSION_ID]
 zorid search run --query TEXT [--limit N] [--kind document|file|collection|view]
 zorid search jobs [--limit N] [--offset N]

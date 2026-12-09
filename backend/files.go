@@ -53,9 +53,7 @@ func fileHeader(headers http.Header, name string) string {
 func registerFileRoutes(mux *http.ServeMux, db *sql.DB, base string, storage fileStorage) {
 	files := base + "/files"
 	registerEndpoint(mux, db, "GET "+files+"/{id}", false, 200, getFile)
-	registerEndpoint(mux, db, "GET "+files+"/{id}/versions", false, 200, listFileVersions)
 	registerFileUpload(mux, db, "POST "+files, storage)
-	registerFileUpload(mux, db, "POST "+files+"/{id}/versions", storage)
 	registerFileDownload(mux, db, "GET "+files+"/{id}/content", storage)
 	registerFileDownload(mux, db, "GET "+files+"/{id}/versions/{version}/content", storage)
 }
@@ -149,16 +147,13 @@ func fileNotFound() error {
 	return fail(404, "not_found", "File or version not found")
 }
 
-func readFileObject(ctx context.Context, tx *sql.Tx, workspace, id string, lock bool) (fileObject, error) {
+func readFileObject(ctx context.Context, tx *sql.Tx, workspace, id string) (fileObject, error) {
 	var result fileObject
 	if !uuidPattern.MatchString(id) {
 		return result, fileNotFound()
 	}
-	query := `SELECT id,workspace_id,title,version FROM objects WHERE workspace_id=$1 AND id=$2 AND kind='file'`
-	if lock {
-		query += " FOR NO KEY UPDATE"
-	}
-	err := tx.QueryRowContext(ctx, query, workspace, id).Scan(&result.ID, &result.WorkspaceID, &result.Title, &result.Version)
+	err := tx.QueryRowContext(ctx, `SELECT id,workspace_id,title,version FROM objects WHERE workspace_id=$1 AND id=$2 AND kind='file'`, workspace, id).
+		Scan(&result.ID, &result.WorkspaceID, &result.Title, &result.Version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return result, fileNotFound()
 	}
@@ -186,49 +181,27 @@ func readFileVersion(ctx context.Context, tx *sql.Tx, workspace, objectID, versi
 
 func getFile(r *http.Request, tx *sql.Tx, _ string, _ json.RawMessage) (any, error) {
 	ctx, ws, id := r.Context(), r.PathValue("workspace"), r.PathValue("id")
-	result, err := readFileObject(ctx, tx, ws, id, false)
+	result, err := readFileObject(ctx, tx, ws, id)
 	if err != nil {
 		return nil, err
 	}
-	result.CurrentVersion, err = readFileVersion(ctx, tx, ws, id, "")
+	versionID := r.URL.Query().Get("version")
+	result.CurrentVersion, err = readFileVersion(ctx, tx, ws, id, versionID)
 	if errors.Is(err, sql.ErrNoRows) {
+		if versionID != "" {
+			return nil, fileNotFound()
+		}
 		result.CurrentVersion = nil
 		err = nil
 	}
 	return result, err
 }
 
-func listFileVersions(r *http.Request, tx *sql.Tx, _ string, _ json.RawMessage) (any, error) {
-	ctx, ws, id := r.Context(), r.PathValue("workspace"), r.PathValue("id")
-	if _, err := readFileObject(ctx, tx, ws, id, false); err != nil {
-		return nil, err
-	}
-	rows, err := tx.QueryContext(ctx, "SELECT "+fileVersionColumns+" FROM file_versions WHERE workspace_id=$1 AND object_id=$2 ORDER BY sequence DESC", ws, id)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := make([]*fileVersion, 0)
-	for rows.Next() {
-		v, err := scanFileVersion(rows)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, v)
-	}
-	return map[string]any{"items": items}, rows.Err()
-}
-
 func publishFile(r *http.Request, tx *sql.Tx, storage fileStorage, upload fileUpload) (fileObject, error) {
-	ctx, ws, id := r.Context(), r.PathValue("workspace"), r.PathValue("id")
+	ctx, ws := r.Context(), r.PathValue("workspace")
 	var result fileObject
-	var err error
-	if id == "" {
-		result.WorkspaceID, result.Title = ws, upload.Filename
-		err = tx.QueryRowContext(ctx, "INSERT INTO objects(workspace_id,title,kind) VALUES($1,$2,'file') RETURNING id,version", ws, upload.Filename).Scan(&result.ID, &result.Version)
-	} else {
-		result, err = readFileObject(ctx, tx, ws, id, true)
-	}
+	result.WorkspaceID, result.Title = ws, upload.Filename
+	err := tx.QueryRowContext(ctx, "INSERT INTO objects(workspace_id,title,kind) VALUES($1,$2,'file') RETURNING id,version", ws, upload.Filename).Scan(&result.ID, &result.Version)
 	if err != nil {
 		return result, err
 	}
@@ -239,15 +212,10 @@ func publishFile(r *http.Request, tx *sql.Tx, storage fileStorage, upload fileUp
 	}
 	result.CurrentVersion, err = scanFileVersion(tx.QueryRowContext(ctx, `
 		INSERT INTO file_versions(workspace_id,object_id,sequence,filename,content_type,size_bytes,sha256,storage_key)
-		SELECT $1,$2,COALESCE(MAX(sequence),0)+1,$3,$4,$5,$6,$7 FROM file_versions WHERE workspace_id=$1 AND object_id=$2
+		VALUES ($1,$2,1,$3,$4,$5,$6,$7)
 		RETURNING `+fileVersionColumns, ws, result.ID, upload.Filename, upload.ContentType, upload.Size, upload.SHA256, key))
 	if err != nil {
 		return result, err
-	}
-	if id != "" {
-		if err := tx.QueryRowContext(ctx, "UPDATE objects SET version=version+1 WHERE workspace_id=$1 AND id=$2 RETURNING version", ws, id).Scan(&result.Version); err != nil {
-			return result, err
-		}
 	}
 	_, err = tx.ExecContext(ctx, "INSERT INTO file_extraction_jobs(workspace_id,object_id,version_id) VALUES($1,$2,$3)", ws, result.ID, result.CurrentVersion.ID)
 	return result, err

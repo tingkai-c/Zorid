@@ -13,7 +13,7 @@ interface FileObject extends TestObject { currentVersion: FileVersion }
 interface Fixture {
   note: TestObject;
   file: FileObject;
-  latest: FileVersion;
+  second: FileObject;
   nested: Block;
   keywordBlock: Block;
   privateNote: TestObject;
@@ -110,10 +110,10 @@ async function seed(browser: Browser): Promise<Fixture> {
   const file = cli<FileObject>("file", "upload", "--file", path, "--key", key());
   assert.equal(file.currentVersion.sha256, digest(original));
   await writeFile(path, updated);
-  const { currentVersion: latest } = cli<FileObject>("file", "upload", "--file", path, "--id", file.id, "--key", key());
-  assert.equal(latest.sha256, digest(updated));
-  assert.notEqual(latest.id, file.currentVersion.id);
-  return { note, file, latest, nested, keywordBlock, privateNote };
+  const second = cli<FileObject>("file", "upload", "--file", path, "--key", key());
+  assert.equal(second.currentVersion.sha256, digest(updated));
+  assert.notEqual(second.id, file.id);
+  return { note, file, second, nested, keywordBlock, privateNote };
 }
 
 function match(source: SourceRef, expected: SourceRef) {
@@ -131,8 +131,8 @@ function checkResults(response: SearchResponse, expected: { objectId: string; bl
 }
 
 async function verifyCLI(fixture: Fixture) {
-  const { note, file, latest, nested, keywordBlock } = fixture;
-  const expectedIds = [note.id, file.id].sort();
+  const { note, file, second, nested, keywordBlock } = fixture;
+  const expectedIds = [note.id, file.id, second.id].sort();
   const listing = cli<{ items: TestObject[]; nextOffset: number | null }>("query", "run", "--json", "{}");
   assert.deepEqual(listing.items.map(item => item.id).sort(), expectedIds);
   assert.equal(listing.nextOffset, null);
@@ -140,12 +140,10 @@ async function verifyCLI(fixture: Fixture) {
   const actual = items.find(item => item.id === nested.id);
   assert.deepEqual(actual, nested);
   assert.ok(nested.depth > 1);
-  const versions = cli<{ items: FileVersion[] }>("file", "versions", "--id", file.id).items;
-  assert.deepEqual(versions.map(({ id, sha256 }) => ({ id, sha256 })), [latest, file.currentVersion].map(({ id, sha256 }) => ({ id, sha256 })));
-  for (const version of versions) {
-    const path = join(dirname(fixturePath), `downloaded-${version.sequence}.pdf`);
-    cli("file", "download", "--id", file.id, "--version", version.id, "--out", path);
-    assert.equal(digest(await readFile(path)), version.sha256);
+  for (const object of [file, second]) {
+    const path = join(dirname(fixturePath), `downloaded-${object.id}.pdf`);
+    cli("file", "download", "--id", object.id, "--out", path);
+    assert.equal(digest(await readFile(path)), object.currentVersion.sha256);
   }
 
   const denied = alternateCLI(other, workspace, "file", "download", "--id", file.id, "--version", file.currentVersion.id,
@@ -200,7 +198,7 @@ async function verifyWeb(browser: Browser, fixture: Fixture) {
   const page = await signIn(browser, url(workspace), user);
   const listing = page.getByRole("table", { name: "物件列表", exact: true });
   await listing.getByRole("link", { name: note.title, exact: true }).waitFor();
-  assert.deepEqual((await listing.getByRole("link").allTextContents()).sort(), [file.title, note.title].sort());
+  assert.deepEqual((await listing.getByRole("link").allTextContents()).sort(), [file.title, fixture.second.title, note.title].sort());
   await search(page, semanticQuery, { workspaceId: workspace, objectId: note.id, blockId: nested.id });
   const anchored = page.locator(`[data-block-id="${nested.id}"][data-source-target]`);
   await anchored.waitFor();
@@ -229,13 +227,13 @@ async function verifyWeb(browser: Browser, fixture: Fixture) {
 
 const phase = process.argv[2];
 if (phase !== "seed" && phase !== "verify") throw new Error("Use `bun scripts/test-search-restore.ts` to run both phases");
-const browser = await chromium.launch({ headless: process.env.ZORID_HEADED !== "1" });
+const browser = await chromium.launch({ channel: "chromium", headless: process.env.ZORID_HEADED !== "1" });
 try {
   const fixture: Fixture = phase === "seed" ? await seed(browser) : await Bun.file(fixturePath).json();
   await verifyCLI(fixture);
   if (phase === "seed") await Bun.write(fixturePath, JSON.stringify(fixture));
   else await verifyWeb(browser, fixture);
-  console.log(phase === "seed" ? "Verified source database and both file versions before backup."
+  console.log(phase === "seed" ? "Verified source database and both independent files before backup."
     : "PASS: Fresh PostgreSQL and bucket, rebuilt keyword and semantic search, unchanged nested block ID and pinned PDF bytes, and restored authorization in Web and CLI.");
 } finally {
   await browser.close();

@@ -19,14 +19,14 @@ func TestFileUpload(t *testing.T) {
 	}
 
 	exit, out, stderr := invoke(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/v1/workspaces/w1/files/file-id/versions" {
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/workspaces/w1/files" {
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 		}
 		if r.Header.Get(fileNameHeader) != "%E7%B0%A1%20%E5%A0%B1.pdf" ||
 			r.Header.Get(fileDigestHeader) != fmt.Sprintf("%x", sha256.Sum256([]byte(original))) ||
 			r.Header.Get(legacyFileNameHeader) != r.Header.Get(fileNameHeader) ||
 			r.Header.Get(legacyFileDigestHeader) != r.Header.Get(fileDigestHeader) ||
-			r.Header.Get("Idempotency-Key") != "revision" ||
+			r.Header.Get("Idempotency-Key") != "import" ||
 			r.Header.Get("Content-Type") != "application/pdf" ||
 			r.ContentLength != int64(len(original)) {
 			t.Error("upload metadata did not match the local file")
@@ -36,7 +36,7 @@ func TestFileUpload(t *testing.T) {
 			t.Errorf("upload body %q, err %v", body, err)
 		}
 		io.WriteString(w, `{"id":"file-id"}`)
-	}, "file", "upload", "--id", "file-id", "--file", path, "--key", "revision")
+	}, "file", "upload", "--file", path, "--key", "import")
 	if exit != 0 || out != "{\"id\":\"file-id\"}\n" || stderr != "" {
 		t.Fatalf("exit=%d stdout=%s stderr=%s", exit, out, stderr)
 	}

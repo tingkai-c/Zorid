@@ -3,8 +3,8 @@ import { AccessPage, DeviceAccess, SignInAccess, TokenAccess } from "./access-pa
 import { nativeAuth } from "./native-auth";
 import { NativeSignIn } from "./native-sign-in";
 import { GoogleSettings } from "./google-access";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Files, Filter, FolderPlus, LayoutGrid, ListChecks, Plus, SlidersHorizontal } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ArrowUpRight, Filter, FolderPlus, LayoutGrid, ListChecks, Plus, SlidersHorizontal, Upload } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import {
   ApiError,
@@ -15,7 +15,6 @@ import {
 } from "@zorid/core";
 import { parseSource, sourceHref, type SourceRef } from "@zorid/core/source";
 import { FieldCatalog } from "./fields";
-import { FileLibrary } from "./files";
 import { useSharedPDFs } from "./pdf-share";
 import { SharedPDFNotice, WorkspaceImport } from "./workspace-import";
 import { Results } from "./results";
@@ -27,6 +26,8 @@ import { startPropertySync } from "./sync/property-queue";
 import { registerOfflineShell } from "./sync/shell";
 import { Button } from "./ui/button";
 import { WorkspaceShell } from "./workspace-shell";
+import { clearTokenTabs, TabFilePosition, useWorkspaceTabs } from "./workspace-tabs";
+import { WorkspaceTabStrip, workspaceTabId, workspaceTabPanelId } from "./workspace-tab-strip";
 import { ObjectLinks } from "./object-links";
 import { ObjectPage, type ObjectPageWorkspace } from "./object-page";
 import { ObjectPeek } from "./object-peek";
@@ -38,23 +39,25 @@ const query = () => new URLSearchParams(window.location.search);
 const sourceParams = ["source", "version", "page", "block"];
 const isSourceLocation = (params: URLSearchParams) => sourceParams.some(key => params.has(key));
 
-function setLocation(workspaceId: string, objectId?: string, mode: Mode = "browse", push = false) {
+function setLocation(workspaceId: string) {
   const url = new URL(window.location.href);
   url.searchParams.set("workspace", workspaceId);
-  if (objectId) url.searchParams.set("object", objectId);
-  else url.searchParams.delete("object");
+  url.searchParams.delete("object");
   for (const key of sourceParams) url.searchParams.delete(key);
-  if (!objectId && mode !== "browse") url.searchParams.set("section", mode);
-  else url.searchParams.delete("section");
-  if (url.href === window.location.href) return;
-  if (push) history.pushState(null, "", url);
-  else history.replaceState(null, "", url);
+  url.searchParams.delete("section");
+  if (url.href !== window.location.href) history.replaceState(null, "", url);
+}
+
+function workspaceLocation(workspace: string, object?: string, section: Mode = "browse") {
+  const params = new URLSearchParams({ workspace });
+  if (object) params.set("object", object);
+  else if (section !== "browse") params.set("section", section);
+  return "?" + params;
 }
 
 const destinations = {
   browse: { label: "所有物件", icon: LayoutGrid },
   create: { label: "新增物件", icon: Plus },
-  files: { label: "檔案庫", icon: Files },
   index: { label: "索引狀態", icon: ListChecks },
   open: { label: "依 ID 開啟", icon: ArrowUpRight },
   fields: { label: "欄位目錄", icon: SlidersHorizontal },
@@ -88,6 +91,17 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
   share: ReturnType<typeof useSharedPDFs>;
 }) {
   const api = useMemo(() => workspaceApi(session), [session]);
+  const tabs = useWorkspaceTabs(session);
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
+  const tabPanel = useRef<HTMLDivElement>(null);
+  const openCommand = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    if (tabPanel.current) tabsRef.current.restoreScroll(tabPanel.current);
+  }, [tabs.entry.id]);
+  useEffect(() => {
+    if (tabs.searchRequest) openCommand.current?.();
+  }, [tabs.searchRequest]);
   useEffect(() => startPropertySync(session), [session]);
   const [fields, setFields] = useState<PropertyDefinition[]>([]);
   const [fieldError, setFieldError] = useState("");
@@ -138,9 +152,10 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
     restoreFocus: boolean;
     updateRow: Parameters<OpenInlineObject>[2];
   }>();
+  const filePicker = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    heading.current?.focus();
+    heading.current?.focus({ preventScroll: true });
   }, [mode, item?.id, navigationKey]);
 
   const recordRecent = useCallback((result: WorkspaceObject) => {
@@ -158,7 +173,7 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
     setMode("open");
     setLookup(result.id);
     recordRecent(result);
-    if (!target) setLocation(session.workspaceId, result.id, "open", push);
+    if (push && !target) tabsRef.current.navigate(workspaceLocation(session.workspaceId, result.id), false);
   }, [recordRecent, session.workspaceId]);
 
   function showError(reason: unknown) {
@@ -230,7 +245,7 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
         });
     }
     const onPopState = () => restore(true);
-    if (query().get("object") || isSourceLocation(query())) restore(false);
+    restore(false);
     window.addEventListener("popstate", onPopState);
     return () => {
       routeLoad.current?.abort();
@@ -243,7 +258,7 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
   function changeMode(next: Mode) {
     void refreshFields().catch(reason => setFieldError(reason.message));
     clearPage(next);
-    setLocation(session.workspaceId, undefined, next, true);
+    tabs.navigate(workspaceLocation(session.workspaceId, undefined, next), false);
   }
 
   async function submit() {
@@ -313,9 +328,7 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
 
   function openSearchSource(target: SourceRef) {
     if (target.workspaceId !== session.workspaceId) return;
-    const href = sourceHref(target);
-    history.pushState({ fromKlacSearch: true }, "", href);
-    window.dispatchEvent(new PopStateEvent("popstate"));
+    tabs.navigate(sourceHref(target), true, { fromKlacSearch: true });
   }
 
   const openPeek: OpenInlineObject = (result, trigger, updateRow) => {
@@ -362,34 +375,32 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
 
   const destinationIds = Object.keys(destinations) as Mode[];
   const hideCachedNavigation = sourceEntry && !source;
+  const activeTitle = item?.title ?? (!busy && !sourceEntry && mode !== "open" ? destinations[mode].label : undefined);
+  useEffect(() => {
+    if (activeTitle) tabsRef.current.setTitle(activeTitle, tabs.entry.href);
+  }, [activeTitle, tabs.entry.href]);
   return (
     <WorkspaceShell workspaceId={session.workspaceId} leave={leave} loggingOut={loggingOut} navigationKey={navigationKey}
       accountSettings={sessionActor(session) && !isNativeSession(session) && <GoogleSettings />}
+      tabs={<WorkspaceTabStrip model={tabs}
+        labels={Object.fromEntries(destinationIds.map(id => [id, destinations[id].label]))} />}
       sidebar={<>
         <CommandMenu workspaceId={session.workspaceId} api={api} recent={hideCachedNavigation ? [] : recent} openObject={openResult}
-          openSource={openSearchSource} disabled={peek?.open}
+          openSource={openSearchSource} disabled={peek?.open} openRef={openCommand}
+          openInTab={href => tabs.navigate(href, true, undefined, true)}
           commands={destinationIds.map(id => ({ id, ...destinations[id], run: () => changeMode(id) }))} />
-        <nav className="sidebar-group" aria-label="工作空間">
-          <a href={`?${new URLSearchParams({ workspace: session.workspaceId, section: "files" })}`}
-            aria-current={mode === "files" ? "page" : undefined}
-            onClick={event => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-              event.preventDefault();
-              changeMode("files");
-            }}>
-            <Files size={18} aria-hidden="true" />檔案庫
-          </a>
-        </nav>
         {!hideCachedNavigation && <>
           <ObjectLinks label="最近開啟" items={recent} selected={item?.id} open={openResult} />
           <ObjectLinks label="物件" items={objects} selected={item?.id} open={openResult} reorderKey={session.workspaceId} />
         </>}
       </>}>
+      <div className="workspace-tab-panel" id={workspaceTabPanelId} role="tabpanel"
+        aria-labelledby={workspaceTabId(tabs.tab.id)} ref={tabPanel}>
       {isTemporaryNativeSession(session) && <p className="session-notice" role="status">
         這個裝置無法安全保存登入狀態。關閉應用程式後，需要重新登入。
       </p>}
       {logoutError && <p className="logout-error" role="alert">{logoutError}</p>}
-      <WorkspaceImport api={api} workspaceId={session.workspaceId} share={share} chooseWorkspace={leave}
+      <WorkspaceImport api={api} workspaceId={session.workspaceId} share={share} chooseWorkspace={leave} picker={filePicker}
         onUpload={result => {
           void cacheObject(session, result).catch(() => {});
           setListingVersion(current => current + 1);
@@ -399,17 +410,24 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
         }} />
       <OpenInlineObjectContext value={openPeek}>
         {sourceEntry && history.state?.fromKlacSearch && (
-          <Button variant="ghost" className="search-return" onClick={() => history.back()}>
+          <Button variant="ghost" className="search-return" onClick={() => tabs.travel(-1)}>
             <ArrowLeft size={16} aria-hidden="true" />返回搜尋結果
           </Button>
         )}
         {item ? (
-          <ObjectPage key={item.id} workspace={workspace} item={item} update={updateItem} source={source}
-            titleSaved={titleSaved} heading={heading} notice={message} loadError={error} />
+          <TabFilePosition value={tabs.filePosition}>
+            <ObjectPage key={`${tabs.entry.id}:${item.id}`} workspace={workspace} item={item} update={updateItem} source={source}
+              titleSaved={titleSaved} heading={heading} notice={message} loadError={error} />
+          </TabFilePosition>
         ) : (
           <article className="sheet">
             <div className="page-heading">
               <h1 tabIndex={-1} ref={heading}>{sourceEntry ? "開啟來源" : destinations[mode].label}</h1>
+              {!sourceEntry && mode === "browse" && (
+                <Button onClick={() => filePicker.current?.click()}>
+                  <Upload size={16} aria-hidden="true" />匯入檔案
+                </Button>
+              )}
             </div>
             {error && <p className="error title-error" role="alert">{error}</p>}
             {!sourceEntry && fieldError && ["fields", "query"].includes(mode) && (
@@ -430,9 +448,6 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
                 </div>
               } />
             )}
-            {!sourceEntry && mode === "files" && <FileLibrary api={api} open={openResult}
-              showIndex={() => changeMode("index")}
-              published={() => setListingVersion(current => current + 1)} />}
             {!sourceEntry && mode === "fields" && <FieldCatalog api={api} fields={fields} refresh={refreshFields} />}
             {!sourceEntry && mode === "query" && <QueryEditor api={api} fields={fields} open={openResult} />}
             {!sourceEntry && mode === "index" && <IndexJobs api={api} />}
@@ -468,6 +483,7 @@ function Workspace({ session, leave, share, logoutError, loggingOut }: {
             setListingVersion(current => current + 1);
           }} />}
       </OpenInlineObjectContext>
+      </div>
     </WorkspaceShell>
   );
 }
@@ -543,6 +559,7 @@ function App() {
     try {
       await signOutWorkspace(session);
       forgetSession();
+      clearTokenTabs(session);
       try { sessionStorage.removeItem(recentKey(session)); } catch { /* Optional browser storage. */ }
       setSession(undefined);
     } catch {
@@ -559,6 +576,7 @@ function App() {
   if (!session) {
     const fallback = !device && <TokenAccess native={Boolean(native)} onConnect={next => {
       try { sessionStorage.removeItem(recentKey(next)); } catch { /* Optional browser storage. */ }
+      clearTokenTabs(next);
       if (query().get("workspace") !== next.workspaceId) setLocation(next.workspaceId);
       rememberSession(next);
       connect(next);

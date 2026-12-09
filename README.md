@@ -4,7 +4,9 @@
 
 Zorid 是供個人和 AI agent 共用的知識庫。使用者可以直接存下一份 PDF、一頁筆記或一筆聯絡人資料，之後再加上屬性、集合、引用與檢視。每個 Object 都能附上可離線編輯的正文。
 
-目前 Web 與 agent CLI 可建立物件、自訂欄位、設定引用、管理多個集合，並儲存與重新執行檢視。Web 使用 React、TypeScript 與 Bun，公開 API 使用 Go 與 PostgreSQL。正文採用 Lexical 和 Yjs，支援巢狀 block、表格、內嵌檢視以及離線合併。Web 檔案庫可拖入單一檔案（上限 32 MiB）。PDF 可直接預覽、寫筆記或上傳新版，其他格式也能按版本下載原檔。正文可插入來源引用，連回指定檔案版本、PDF 頁碼或巢狀區塊。在 ⌘K（Windows／Linux 用 Ctrl+K）或 CLI 可用關鍵字和自然語言搜尋筆記與 PDF，直接開啟命中的區塊或頁面。Electron 桌面版共用同一個編輯器，可直接拖入 PDF。Agent 透過 CLI 使用與圖形端相同的公開 API。
+目前 Web 與 agent CLI 可建立物件、自訂欄位、設定引用、管理多個集合，並儲存與重新執行檢視。Web 使用 React、TypeScript 與 Bun，公開 API 使用 Go 與 PostgreSQL。正文採用 Lexical 和 Yjs，支援分欄、巢狀 block、表格、內嵌檢視以及離線合併。把單一檔案（上限 32 MiB）拖入工作空間，即可在「所有物件」開啟。PDF 直接進入閱讀畫面；其他格式可下載原檔。每次新匯入都建立獨立物件。正文可插入來源引用，連回指定檔案版本、PDF 頁碼或巢狀區塊。在 ⌘K（Windows／Linux 用 Ctrl+K）或 CLI 可用關鍵字和自然語言搜尋筆記與 PDF，直接開啟命中的區塊或頁面。Electron 桌面版共用同一個編輯器，可直接拖入 PDF。Agent 透過 CLI 使用與圖形端相同的公開 API。
+
+工作區可以同時開啟筆記和 PDF。點分頁列的「＋」搜尋並開啟另一個物件，或按住 ⌘／Ctrl 點物件連結。拖曳分頁可以排序，每個分頁都有自己的上一頁與下一頁。
 
 - [系統架構](ARCHITECTURE.md) 說明資料模型、同步、搜尋、檔案與擴充方式。
 - [介面設計](DESIGN.md) 記錄 Web 與原生客戶端共用的極簡設計方向。

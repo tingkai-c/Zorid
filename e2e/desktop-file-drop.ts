@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { _electron, type Page } from "playwright";
 
-import { cli, openObjectInPage, type TestObject, workspace } from "./client.ts";
+import { cli, openObjectInPage, runWorkspaceCommand, type TestObject, workspace } from "./client.ts";
 import { digest, pdf } from "./file-fixtures.ts";
 
 type FileVersion = { id: string; filename: string; sha256: string };
@@ -51,7 +51,6 @@ const screenshots = process.env.ZORID_SCREENSHOT_DIR ?? process.env.ORCA_CHAT_SC
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const preview = (page: Page) => page.locator('iframe[title="PDF 預覽"]');
 const files = () => cli<{ items: FileObject[] }>("file", "list").items;
-const versions = (id: string) => cli<{ items: FileVersion[] }>("file", "versions", "--id", id).items;
 
 function objectId(page: Page) {
   return new URL(page.url()).searchParams.get("object");
@@ -91,7 +90,6 @@ async function assertOriginal(page: Page, original: Buffer, filename: string) {
   assert.equal(file.workspaceId, workspace);
   assert.equal(file.currentVersion.filename, filename);
   assert.equal(file.currentVersion.sha256, digest(original));
-  assert.deepEqual(versions(id).map(version => version.id), [file.currentVersion.id]);
   const out = join(directory, `download-${id}.pdf`);
   cli("file", "download", "--id", id, "--version", file.currentVersion.id, "--out", out);
   assert.equal(digest(await readFile(out)), digest(original));
@@ -159,11 +157,11 @@ try {
     assert.equal(source.searchParams.get("version"), file.currentVersion.id);
     assert.equal(source.searchParams.get("page"), "2");
 
-    await page.getByRole("link", { name: "檔案庫", exact: true }).click();
-    const entry = page.getByRole("article").getByRole("link", { name: basename(path), exact: true });
+    await runWorkspaceCommand(page, "所有物件");
+    const entry = page.getByRole("tabpanel").getByRole("article").getByRole("link", { name: basename(path), exact: true });
     await entry.hover();
     assert.equal(await entry.evaluate(element => getComputedStyle(element).cursor), "pointer");
-    await capture(page, "pdf-library");
+    await capture(page, "pdf-objects");
     await entry.focus();
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
@@ -235,7 +233,7 @@ try {
     assert.equal(retried.id, committed[0].id);
     assert.deepEqual(files().filter(item => !before.has(item.id)).map(item => item.id), [retried.id]);
     assert.equal(app.windows().length, 1);
-    console.log(`PASS: Electron PDF drop, preview, library, pinned reference and offline retry · file=${file.id} · version=${file.currentVersion.id} · SHA-256=${file.currentVersion.sha256} · retry=${retried.id}`);
+    console.log(`PASS: Electron PDF drop, preview, object listing, pinned reference and offline retry · file=${file.id} · version=${file.currentVersion.id} · SHA-256=${file.currentVersion.sha256} · retry=${retried.id}`);
   } finally {
     await app.close();
   }

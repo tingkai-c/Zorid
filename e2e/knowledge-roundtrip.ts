@@ -112,7 +112,7 @@ try {
   await viewPage.getByRole("button", { name: "工作空間指令", exact: true }).click();
   const palette = viewPage.getByRole("dialog", { name: "工作空間指令" });
   await palette.getByRole("button", { name: "指令", exact: true }).click();
-  const destinations = ["所有物件", "新增物件", "檔案庫", "索引狀態", "依 ID 開啟", "欄位目錄", "新增集合", "查詢與檢視"];
+  const destinations = ["所有物件", "新增物件", "索引狀態", "依 ID 開啟", "欄位目錄", "新增集合", "查詢與檢視"];
   const commands = palette.getByRole("option");
   assert.deepEqual((await commands.allTextContents()).sort(), destinations.sort());
   for (const name of destinations) {

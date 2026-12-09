@@ -151,7 +151,7 @@ async function archiveOriginals() {
     }
     continuationToken = result.nextContinuationToken;
   } while (continuationToken);
-  assert.ok(keys.length >= 2, "Backup must contain both immutable PDF versions");
+  assert.ok(keys.length >= 2, "Backup must contain both independently uploaded PDFs");
   await Bun.write(join(backup, "originals.json"), JSON.stringify(keys));
 }
 

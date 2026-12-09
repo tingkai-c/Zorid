@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Browser, type Locator, type Page } from "playwright";
 
-import { cli, openObject, type TestObject, workspace } from "./client";
+import { cli, openObject, runWorkspaceCommand, type TestObject, workspace } from "./client";
 import { digest, pdf } from "./file-fixtures";
 
 type Block = { id: string; text: string; depth: number; source?: { objectId: string } };
@@ -14,7 +14,6 @@ const button = (page: Page, name: string) => page.getByRole("button", { name, ex
 const editor = (page: Page) => page.getByRole("textbox", { name: "正文", exact: true });
 const card = (page: Page) => editor(page).locator("[data-source-reference]");
 const sourceLink = (page: Page) => card(page).getByRole("link");
-const sidebar = (page: Page) => page.getByRole("link", { name: "檔案庫", exact: true });
 const target = (page: Page, id: string) => editor(page).locator(`[data-block-id="${id}"]`);
 const sync = (page: Page) => page.locator('[data-body-sync="synced"]').waitFor({ state: "attached" });
 
@@ -45,7 +44,7 @@ async function embed(page: Page, source: string, fileTitle?: string) {
   await editor(page).click();
   await choose(page, "來源引用");
   if (fileTitle) {
-    await button(page, "從檔案庫選取").click();
+    await button(page, "選取檔案").click();
     await card(page).getByLabel("搜尋檔案", { exact: true }).fill(fileTitle);
     await card(page).getByRole("button", { name: fileTitle, exact: true }).click();
   } else {
@@ -55,6 +54,23 @@ async function embed(page: Page, source: string, fileTitle?: string) {
   await sourceLink(page).waitFor();
   const url = new URL((await sourceLink(page).getAttribute("href"))!, page.url());
   assert.equal(url.pathname + url.search, source);
+}
+
+async function openFileFromObjects(page: Page, file: PublishedFile) {
+  await runWorkspaceCommand(page, "所有物件");
+  const table = page.getByRole("table", { name: "物件列表" });
+  const rows = table.locator("tr[data-object-id]");
+  const row = table.locator(`tr[data-object-id="${file.id}"]`);
+  await rows.first().waitFor();
+  const next = button(page, "下一頁");
+  while (!await row.count() && await next.isEnabled()) {
+    const firstId = await rows.first().getAttribute("data-object-id");
+    await next.click();
+    await table.locator(`[data-object-id="${firstId}"]`).waitFor({ state: "detached" });
+    await rows.first().waitFor();
+  }
+  await row.getByRole("link", { name: file.title, exact: true }).click();
+  assert.equal(new URL(page.url()).searchParams.get("object"), file.id);
 }
 
 async function assertOriginal(iframe: Locator, bytes: Buffer, expectedPage?: number) {
@@ -199,17 +215,17 @@ try {
   await secondNote.reload();
   await sourceLink(secondNote).click();
   await assertOriginal(secondNote.locator('iframe[title="PDF 預覽"]'), original);
-  await sidebar(secondNote).click();
-  await secondNote.getByRole("article").getByRole("link", { name: file.title, exact: true }).click();
+  await openFileFromObjects(secondNote, file);
   await assertOriginal(secondNote.locator('iframe[title="PDF 預覽"]'), original);
+  assert.equal(await editor(secondNote).count(), 0);
 
   const summary = cli("object", "create", "--title", `摘要 ${suffix}`, "--key", key());
   const agentSource = { workspaceId: workspace, objectId: file.id, versionId: file.currentVersion.id, page: 3 };
   cli("block", "edit", "--id", summary.id, "--operation", "appendSource", "--source", JSON.stringify(agentSource), "--key", key());
   await writeFile(path, reordered);
-  const latest = cli<PublishedFile>("file", "upload", "--file", path, "--id", file.id, "--key", key());
-  assert.notEqual(latest.currentVersion.id, file.currentVersion.id);
-  assert.equal(latest.currentVersion.sha256, digest(reordered));
+  const separateFile = cli<PublishedFile>("file", "upload", "--file", path, "--key", key());
+  assert.notEqual(separateFile.id, file.id);
+  assert.equal(separateFile.currentVersion.sha256, digest(reordered));
   const summaryPage = await openObject(browser, summary, options);
   await sourceLink(summaryPage).click();
   const pinned = new URL(summaryPage.url());
@@ -223,8 +239,7 @@ try {
   await summaryPage.getByRole("spinbutton", { name: "PDF 頁碼", exact: true }).fill("2");
   await button(summaryPage, "跳至頁面").click();
   await assertOriginal(summaryPage.locator('iframe[title="PDF 預覽"]'), original, 2);
-  await sidebar(summaryPage).click();
-  await summaryPage.getByRole("article").getByRole("link", { name: file.title, exact: true }).click();
+  await openFileFromObjects(summaryPage, separateFile);
   await assertOriginal(summaryPage.locator('iframe[title="PDF 預覽"]'), reordered);
 
   const bodySource = cli("object", "create", "--title", `探索紀錄 ${suffix}`, "--key", key());
@@ -293,7 +308,7 @@ try {
   await citation.getByText("找不到來源區塊。區塊可能已刪除。", { exact: true }).waitFor();
   await screenshot(citation, "zorid-sources-missing-block.png");
 
-  console.log(`PASS: independent PDF embeds, pinned page 3 after reorder, nested block move/delete and source access · file=${file.id} block=${id}`);
+  console.log(`PASS: independent PDF embeds, original page 3 after a separate upload, nested block move/delete and source access · file=${file.id} block=${id}`);
 } finally {
   await browser.close();
   await rm(directory, { recursive: true, force: true });

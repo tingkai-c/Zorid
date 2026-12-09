@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
 import { connect as connectTCP } from "node:net";
 import { connect as connectTLS } from "node:tls";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 
-import { cli, openObject, workspace } from "./client";
+import { cli, openObject, runWorkspaceCommand, workspace } from "./client";
 import { digest, pdf } from "./file-fixtures";
 
 type FileVersion = { id: string; filename: string; sha256: string };
@@ -17,7 +17,7 @@ function files() {
 }
 
 async function dropFile(page: Page, name: string, type: string, bytes: Buffer) {
-  const area = page.locator("[data-file-drop]");
+  const area = page.locator("article").first();
   const transfer = await page.evaluateHandle(({ name, type, bytes }) => {
     const data = new DataTransfer();
     data.items.add(new File([new Uint8Array(bytes)], name, { type }));
@@ -60,23 +60,6 @@ async function capture(page: Page, filename: string, preview?: "full-page" | "vi
   // Chrome draws its embedded PDF outside the page DOM. Give the viewer time to paint for capture.
   if (preview) await Bun.sleep(750);
   await page.screenshot({ path: join(directory, filename), animations: "disabled", fullPage: preview === "full-page" });
-}
-
-async function assertNote(page: Page, file: FileObject) {
-  const note = "原始檔案研究筆記";
-  const editor = page.getByRole("textbox", { name: "正文", exact: true });
-  await editor.click();
-  await page.keyboard.insertText(note);
-  const deadline = Date.now() + 10_000;
-  let saved = false;
-  do {
-    const { items } = cli<{ items: { text: string }[] }>("block", "list", "--object", file.id);
-    saved = items.some(block => block.text === note);
-    if (!saved) await Bun.sleep(100);
-  } while (!saved && Date.now() < deadline);
-  assert.ok(saved, "File note did not persist to the API");
-  await page.reload();
-  await editor.getByText(note, { exact: true }).waitFor();
 }
 
 function interruptUpload(url: URL, headers: Record<string, string>, bytes: Buffer) {
@@ -135,18 +118,17 @@ async function verifyUploadRecovery(filename: string, bytes: Buffer) {
   const published = await retry();
   assert.deepEqual(await retry(), published);
   assert.deepEqual(newFiles(), [published.id]);
-  const { items } = cli<{ items: FileVersion[] }>("file", "versions", "--id", published.id);
-  assert.deepEqual(items.map(version => version.id), [published.currentVersion.id]);
+  assert.deepEqual(cli<FileObject>("file", "get", "--id", published.id), published);
 }
 
-async function verifyWorkspaceIsolation(file: FileObject, latest: FileObject) {
+async function verifyWorkspaceIsolation(file: FileObject) {
   const token = process.env.ZORID_OTHER_WORKSPACE_TOKEN;
   if (!token) {
     console.log("SKIP: cross-workspace credential check requires ZORID_OTHER_WORKSPACE_TOKEN");
     return;
   }
   const base = `/v1/workspaces/${encodeURIComponent(workspace)}/files/${file.id}`;
-  for (const path of ["/content", `/versions/${file.currentVersion.id}/content`, `/versions/${latest.currentVersion.id}/content`]) {
+  for (const path of ["/content", `/versions/${file.currentVersion.id}/content`]) {
     const response = await fetch(new URL(base + path, process.env.ZORID_API_URL), {
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -161,92 +143,71 @@ try {
   const suffix = crypto.randomUUID().slice(0, 8);
   const pdfName = `研究原稿 ${suffix}.pdf`;
   const pdfBytes = pdf("Field Notes / First Edition");
-  const updatedBytes = pdf("Field Notes / Second Edition");
-  const agentBytes = pdf("Field Notes / Third Edition");
+  const secondName = `另一份原稿 ${suffix}.pdf`;
+  const secondBytes = pdf("Independent file");
   const binaryName = `資料 ${suffix}.dat`;
   const binary = Buffer.from([0, 255, 34, 129, 10, 0, 42]);
   const anchor = cli("object", "create", "--title", `檔案驗收 ${suffix}`, "--key", crypto.randomUUID());
   const page = await openObject(browser, anchor, { viewport: { width: 1440, height: 900 } });
-  const openLibrary = async () => {
-    await page.getByRole("link", { name: "檔案庫", exact: true }).click();
-    await page.locator("[data-file-drop]").waitFor();
-  };
-  await openLibrary();
+  const openObjects = () => runWorkspaceCommand(page, "所有物件");
   await dropFile(page, pdfName, "application/pdf", pdfBytes);
-  const library = page.getByRole("article");
-  const pdfEntry = library.getByRole("link", { name: pdfName, exact: true });
-  await pdfEntry.waitFor();
-  await pdfEntry.hover();
-  assert.equal(await pdfEntry.evaluate(element => getComputedStyle(element).cursor), "pointer");
-  await pdfEntry.focus();
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Tab");
-  assert.ok(await pdfEntry.evaluate(element => element.matches(":focus-visible")));
-  await capture(page, "zorid-files-library-desktop.png");
-  await pdfEntry.press("Enter");
   await assertPreview(page, pdfBytes);
   const id = new URL(page.url()).searchParams.get("object");
   assert.ok(id && files().some(item => item.id === id));
   const file = cli<FileObject>("file", "get", "--id", id);
   assert.equal(file.workspaceId, workspace);
   assert.equal(file.currentVersion.sha256, digest(pdfBytes));
-  await openLibrary();
-  await page.getByText(file.id, { exact: true }).waitFor();
-  await pdfEntry.click();
-  assert.equal(new URL(page.url()).searchParams.get("object"), file.id);
-  await assertPreview(page, pdfBytes);
-  await assertNote(page, file);
-  await assertPreview(page, pdfBytes);
-  await capture(page, "zorid-files-pdf-desktop.png", "full-page");
+  assert.equal(await page.getByRole("textbox", { name: "正文", exact: true }).count(), 0);
+  assert.equal(await page.getByRole("combobox", { name: "檔案版本", exact: true }).count(), 0);
+  await capture(page, "zorid-files-pdf-desktop.png", "viewport");
 
-  await openLibrary();
+  await openObjects();
+  const objects = page.getByRole("tabpanel").getByRole("article");
+  await objects.getByRole("link", { name: anchor.title, exact: true }).waitFor();
+  const pdfEntry = objects.getByRole("link", { name: pdfName, exact: true });
+  await pdfEntry.hover();
+  assert.equal(await pdfEntry.evaluate(element => getComputedStyle(element).cursor), "pointer");
+  await pdfEntry.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  assert.ok(await pdfEntry.evaluate(element => element.matches(":focus-visible")));
+  await capture(page, "zorid-files-objects-desktop.png");
+  await pdfEntry.press("Enter");
+  await assertPreview(page, pdfBytes);
+  await assertBrowserDownload(page, pdfName, pdfBytes);
+
+  await openObjects();
   const uploadRoute = `**/v1/workspaces/${encodeURIComponent(workspace)}/files`;
   await page.route(uploadRoute, route => route.abort("connectionreset"), { times: 1 });
   await dropFile(page, binaryName, "application/octet-stream", binary);
   const retry = page.getByRole("button", { name: "重試上傳", exact: true });
   await retry.waitFor();
-  assert.equal(await library.getByRole("link", { name: binaryName, exact: true }).count(), 0);
+  assert.equal(await objects.getByRole("link", { name: binaryName, exact: true }).count(), 0);
   await retry.click();
-  await library.getByRole("link", { name: binaryName, exact: true }).click();
+  await page.getByRole("heading", { name: binaryName, exact: true }).waitFor();
   assert.equal(await page.locator('iframe[title="PDF 預覽"]').count(), 0);
   await assertBrowserDownload(page, binaryName, binary);
 
-  await openLibrary();
-  await pdfEntry.click();
-  await assertPreview(page, pdfBytes);
-  await page.locator("[data-file-drop] input[type=file]").setInputFiles({
-    name: pdfName, mimeType: "application/pdf", buffer: updatedBytes,
-  });
-  const versions = page.getByRole("combobox", { name: /檔案版本/ });
-  await versions.getByRole("option", { name: "第 2 版（最新）", exact: true }).waitFor({ state: "attached" });
-  await assertPreview(page, updatedBytes);
-
-  const versionPath = join(directory, pdfName);
-  await writeFile(versionPath, agentBytes);
-  const latest = cli<FileObject>("file", "upload", "--file", versionPath, "--id", file.id, "--key", crypto.randomUUID());
-  assert.equal(latest.id, file.id);
-  assert.notEqual(latest.currentVersion.id, file.currentVersion.id);
-  assert.equal(latest.currentVersion.sha256, digest(agentBytes));
-  await openLibrary();
-  await pdfEntry.click();
-  await assertPreview(page, agentBytes);
-  await versions.selectOption(file.currentVersion.id);
-  await assertPreview(page, pdfBytes);
-  await assertBrowserDownload(page, pdfName, pdfBytes);
-
-  const defaultPath = join(directory, "current.pdf");
+  await openObjects();
+  const chooserReady = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "匯入檔案", exact: true }).click();
+  await (await chooserReady).setFiles({ name: secondName, mimeType: "application/pdf", buffer: secondBytes });
+  await assertPreview(page, secondBytes);
+  assert.notEqual(new URL(page.url()).searchParams.get("object"), file.id);
+  const defaultPath = join(directory, "original.pdf");
   const pinnedPath = join(directory, "pinned.pdf");
   cli("file", "download", "--id", file.id, "--out", defaultPath);
   cli("file", "download", "--id", file.id, "--version", file.currentVersion.id, "--out", pinnedPath);
-  assert.equal(digest(await readFile(defaultPath)), digest(agentBytes));
+  assert.equal(digest(await readFile(defaultPath)), digest(pdfBytes));
   assert.equal(digest(await readFile(pinnedPath)), digest(pdfBytes));
 
-  const mobile = await openObject(browser, latest, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
-  await assertPreview(mobile, agentBytes);
+  const mobile = await openObject(browser, file, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+  await assertPreview(mobile, pdfBytes);
+  assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await capture(mobile, "zorid-files-pdf-mobile.png", "viewport");
   await verifyUploadRecovery(`重試 ${suffix}.bin`, binary);
-  await verifyWorkspaceIsolation(file, latest);
-  console.log(`PASS: file library drop, PDF and notes, binary download, upload recovery and pinned versions · file=${file.id}`);
+  await verifyWorkspaceIsolation(file);
+  console.log(`PASS: PDF drop, mixed object listing, file picker, binary download, upload recovery and exact source downloads · file=${file.id}`);
 } finally {
   await browser.close();
   await rm(directory, { recursive: true, force: true });

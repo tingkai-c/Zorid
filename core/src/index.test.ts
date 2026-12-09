@@ -97,12 +97,14 @@ test("uploads original bytes and downloads a pinned version with workspace crede
       expect(await new Response(init.body).text()).toBe("abc");
       return Response.json({ id: "a/b" });
     }
+    if (String(url).includes("?version=")) return Response.json({ currentVersion: { id: "v/1" } });
     return new Response(file);
   }) as typeof fetch);
   await api.uploadFile(file, "retry");
-  await api.uploadFile(file, "retry", "a/b");
+  expect((await api.getFile("a/b", undefined, "v/1")).currentVersion?.id).toBe("v/1");
+  expect(await (await api.downloadFile("a/b")).text()).toBe("abc");
   expect(await (await api.downloadFile("a/b", "v/1")).text()).toBe("abc");
   expect(paths.map(path => path.replace("/v1/workspaces/my%20workspace", ""))).toEqual([
-    "/files", "/files/a%2Fb/versions", "/files/a%2Fb/versions/v%2F1/content",
+    "/files", "/files/a%2Fb?version=v%2F1", "/files/a%2Fb/content", "/files/a%2Fb/versions/v%2F1/content",
   ]);
 });

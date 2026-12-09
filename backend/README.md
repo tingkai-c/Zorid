@@ -72,20 +72,19 @@ To add a citation, send `{"operation":"appendSource","source":{"workspaceId":"de
 
 For a document block, supply its stable `blockId` in place of the file version and page. To reference an entire Object, supply only its workspace and Object IDs. PDF page references are one-based and require a specific file version.
 
-## File objects and versions
+## File objects
 
 File routes use the same workspace prefix and bearer credentials as objects. To list files, use the paginated query endpoint with `{"query":{"kind":"file"}}`.
 
 | Method and path | Result |
 | --- | --- |
-| POST /files | Creates a standalone file Object and publishes version 1 |
-| POST /files/{id}/versions | Publishes another version of the same Object |
+| POST /files | Creates a standalone file Object |
 | GET /files/{id} | Object metadata with its current version, or null for an empty file Object |
-| GET /files/{id}/versions | Versions in descending sequence order |
+| GET /files/{id}?version={versionId} | Resolves metadata for a pinned source |
 | GET /files/{id}/content | Downloads the current version |
 | GET /files/{id}/versions/{versionId}/content | Downloads the exact immutable version |
 
-For both upload routes, send the raw file bytes (up to 32 MiB), a media type in `Content-Type`, a percent-encoded filename in `X-Zorid-Filename`, the SHA-256 hex digest in `X-Zorid-SHA256`, and an `Idempotency-Key`. Reuse the key after a lost response. Uploads also accept the legacy `X-Klac-Filename` and `X-Klac-SHA256` headers. Downloads include the digest under both header names, `X-Zorid-SHA256` and `X-Klac-SHA256`. Attach notes to the stable Object ID through its document endpoint. The storage endpoint, private bucket and credentials are configured as shown in the [local development guide](../README.md).
+For an upload, send the raw file bytes (up to 32 MiB), a media type in `Content-Type`, a percent-encoded filename in `X-Zorid-Filename`, the SHA-256 hex digest in `X-Zorid-SHA256`, and an `Idempotency-Key`. Reuse the key after a lost response. Uploads also accept the legacy `X-Klac-Filename` and `X-Klac-SHA256` headers. Downloads include the digest under both header names, `X-Zorid-SHA256` and `X-Klac-SHA256`. Notes can link directly to the file Object or a specific PDF page. The storage endpoint, private bucket and credentials are configured as shown in the [local development guide](../README.md).
 
 ## Workspace search
 

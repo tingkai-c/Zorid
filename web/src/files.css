@@ -1,17 +1,4 @@
-.file-drop {
-  display: grid;
-  gap: 10px;
-  padding: 14px 16px;
-  border: 1px dashed #aaa;
-  border-radius: 6px;
-}
-
-.file-drop[data-dragging="true"] {
-  border-color: var(--accent);
-  background: var(--selection-fill);
-}
-
-.file-drop-actions, .file-content-actions {
+.file-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -19,7 +6,6 @@
   gap: 8px 16px;
 }
 
-.file-content-actions p { overflow-wrap: anywhere; }
 .file-actions, .file-page-control {
   display: flex;
   align-items: center;
@@ -31,49 +17,20 @@
   align-items: center;
   gap: 8px;
 }
-.file-page-control input { width: 5rem; }
+.file-page-control input { width: 4rem; }
 
-.file-library { margin-top: 24px; }
-.file-library-tools {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 8px;
-}
-.file-library-list { list-style: none; padding: 0; margin: 0; }
-.file-library-list li {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--rule);
-}
-.file-library-list li > svg {
-  align-self: flex-start;
-  flex: 0 0 auto;
-  margin-top: 3px;
-  color: var(--muted);
-}
-.file-library-list li > div { min-width: 0; }
-.file-library-list a { font-weight: 550; overflow-wrap: anywhere; }
-.file-library-list p { color: var(--muted); font-size: .82rem; }
+.file-sheet, .file-original { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.file-sheet { padding: 8px; }
+.file-original { flex: 1; min-height: 0; }
 
-.file-version { display: grid; gap: 10px; }
-.file-version-control {
-  display: grid;
-  gap: 6px;
-  width: min(100%, 232px);
-}
-.file-original .file-drop { margin-top: 18px; }
 .file-pdf {
   display: block;
   width: 100%;
-  height: clamp(20rem, 63dvh, 46rem);
+  height: max(20rem, calc(100dvh - 110px));
   border: 1px solid var(--rule);
   border-radius: 5px;
   background: var(--panel);
 }
-
-.file-notes { margin-top: 32px; }
 
 .workspace-import {
   display: grid;
@@ -124,7 +81,15 @@
 
 .file-pdf-page {
   width: 100%;
-  height: auto;
+  height: max(20rem, calc(100dvh - 110px));
+  object-fit: contain;
   border: 1px solid var(--rule);
   border-radius: 5px;
 }
+
+
+@media (max-width: 360px) {
+  .file-pdf, .file-pdf-page { height: max(20rem, calc(100dvh - 158px)); }
+}
+
+.file-block-source { padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }

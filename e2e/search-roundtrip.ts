@@ -344,10 +344,10 @@ try {
   await mobile.getByRole("button", { name: "返回搜尋結果", exact: true }).tap();
   await checkRestoredSearch(filePage);
   await capture(mobile, "history-restored-narrow");
-  await mobile.goForward();
+  await mobile.keyboard.press("Alt+ArrowRight");
   await mobile.waitForURL(address => position(sourceFromURL(address)) === position(filePage));
   await palette(mobile).waitFor({ state: "hidden" });
-  await mobile.goBack();
+  await mobile.keyboard.press("Alt+ArrowLeft");
   await checkRestoredSearch(filePage);
   await openPDFPage(otherPage);
   await capture(mobile, "history-second-pdf-narrow", true);

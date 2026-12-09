@@ -95,15 +95,13 @@ The edit response returns the newly created source block. `block get` and `block
 zorid file upload --file ./report.pdf --key import-report
 zorid file list --limit 20
 zorid file get --id FILE_ID
-zorid file upload --id FILE_ID --file ./revised.pdf --key revise-report
-zorid file versions --id FILE_ID
 zorid file download --id FILE_ID --out ./latest.pdf
 zorid file download --id FILE_ID --version VERSION_ID --out ./original.pdf
 ```
 
-The first upload returns the File Object ID and its current file version. Supply that Object ID with `--id` to publish another version of the same file. The CLI computes SHA-256 and detects the media type from the file bytes. Use `--content-type` to supply a specific media type. If a request is interrupted, retry with the same file and key.
+Each new upload creates an independent File Object and returns its ID and file metadata. The CLI computes SHA-256 and detects the media type from the file bytes. Use `--content-type` to supply a specific media type. If a request is interrupted, retry with the same file and key.
 
-`file download` fetches the current version by default. Use a version ID from `file versions` to retrieve an earlier version. The CLI verifies the digest before publishing the local file at `--out` and reports its path, byte count, and SHA-256 as JSON.
+`file download` fetches the current version by default. If a saved source reference includes a version ID, pass it with `--version` to retrieve the referenced bytes. The CLI verifies the digest before publishing the local file at `--out` and reports its path, byte count, and SHA-256 as JSON.
 
 ## Search
 

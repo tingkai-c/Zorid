@@ -368,6 +368,19 @@ async function blockSelection(browser: Browser) {
   await page.keyboard.press("Escape");
   await selected.first().waitFor({ state: "hidden" });
 
+  const crossBlockEnd = await block(4).boundingBox();
+  assert.ok(crossBlockEnd);
+  await page.mouse.move(textBlock.x + 4, textY);
+  await page.mouse.down();
+  await page.mouse.move(crossBlockEnd.x + 90, crossBlockEnd.y + crossBlockEnd.height / 2, { steps: 14 });
+  await expectSelected(original.slice(2, 5), "dragging across siblings from within text");
+  assert.equal(await page.evaluate(() => getSelection()?.toString()), "");
+  await page.mouse.up();
+  await expectSelected(original.slice(2, 5), "selection after releasing the mouse");
+  assert.equal(await page.evaluate(() => getSelection()?.toString()), "");
+  await page.keyboard.press("Escape");
+  await selected.first().waitFor({ state: "hidden" });
+
   await marquee(1, 3, "left", "block-marquee");
   const outsideMove = [...original.slice(1), original[0]];
   await dragBlock(0, 6);
@@ -409,7 +422,6 @@ const browser = await chromium.launch();
 try {
   for (const [kind, title] of [
     ["document", "研究問題"],
-    ["file", "訪談紀錄.pdf"],
     ["collection", "田野資料"],
     ["view", "工作進度"],
   ]) {

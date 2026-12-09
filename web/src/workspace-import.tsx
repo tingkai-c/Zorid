@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { WorkspaceApi, WorkspaceObject } from "@zorid/core";
 import { Upload } from "lucide-react";
 import { fileTooLarge, hasFiles, maximumFileSize, useFileUpload } from "./file-upload";
@@ -19,17 +19,18 @@ export function SharedPDFNotice({ share }: { share: SharedPDFs }) {
   </>;
 }
 
-export function WorkspaceImport({ api, workspaceId, share, chooseWorkspace, onUpload }: {
+export function WorkspaceImport({ api, workspaceId, share, chooseWorkspace, picker, onUpload }: {
   api: WorkspaceApi;
   workspaceId: string;
   share: SharedPDFs;
   chooseWorkspace: () => void;
+  picker: RefObject<HTMLInputElement | null>;
   onUpload: (item: WorkspaceObject) => void;
 }) {
   const [dragging, setDragging] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState("");
-  const upload = useFileUpload(api, undefined, ({ id, title, workspaceId, version }, attempt) => {
+  const upload = useFileUpload(api, ({ id, title, workspaceId, version }, attempt) => {
     upload.reset();
     if (attempt.shared) void removeShared(attempt.key);
     onUpload({ id, title, workspaceId, version, kind: "file" });
@@ -39,15 +40,8 @@ export function WorkspaceImport({ api, workspaceId, share, chooseWorkspace, onUp
   useEffect(() => { latest.current = upload; });
 
   useEffect(() => {
-    function localUpload(target: EventTarget | null) {
-      return target instanceof Element && target.closest("[data-file-drop]");
-    }
     function over(event: DragEvent) {
       if (!hasFiles(event.dataTransfer)) return;
-      if (localUpload(event.target)) {
-        setDragging(false);
-        return;
-      }
       event.preventDefault();
       event.stopPropagation();
       const canDrop = !latest.current.pending && !latest.current.attempt;
@@ -57,7 +51,6 @@ export function WorkspaceImport({ api, workspaceId, share, chooseWorkspace, onUp
     function drop(event: DragEvent) {
       if (!hasFiles(event.dataTransfer)) return;
       setDragging(false);
-      if (localUpload(event.target)) return;
       event.preventDefault();
       event.stopPropagation();
       if (!latest.current.attempt) latest.current.select(event.dataTransfer?.files ?? null);
@@ -97,8 +90,12 @@ export function WorkspaceImport({ api, workspaceId, share, chooseWorkspace, onUp
   const invalidSize = file && (!Number.isSafeInteger(file.size) || file.size <= 0 || file.size > maximumFileSize);
   const shareActions = file && !upload.attempt && !removing;
   return <>
+    <input type="file" hidden ref={picker} disabled={upload.pending || Boolean(upload.attempt)} onChange={event => {
+      upload.select(event.currentTarget.files);
+      event.currentTarget.value = "";
+    }} />
     {dragging && <div className="workspace-drop-overlay" aria-hidden="true">
-      <span><Upload size={18} />放開以上傳至檔案庫</span>
+      <span><Upload size={18} />放開以上傳檔案</span>
     </div>}
     {(shareActions || share.error || removeError || upload.error || upload.announcement) && <div className="workspace-import">
       {shareActions && <>

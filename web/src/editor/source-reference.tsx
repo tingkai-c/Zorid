@@ -39,7 +39,7 @@ function FilePicker({ api, select }: { api: WorkspaceApi; select: (file: Workspa
       }} />
     </label>
     {error ? <div className="actions">
-      <p role="alert">無法載入檔案庫。</p>
+      <p role="alert">無法載入檔案。</p>
       <Button onClick={() => setAttempt(current => current + 1)}>重試</Button>
     </div> : page === undefined ? <p role="status">載入檔案中…</p> : page.items.length === 0
       ? <p className="hint">沒有符合的檔案。</p>
@@ -70,7 +70,7 @@ function SourcePicker({ api, workspaceId, select }: {
       event.preventDefault();
       const source = parseSource(value.trim());
       if (source?.workspaceId === workspaceId) select(source);
-      else setError(source ? "請選用目前工作空間的來源。" : "請貼上 Zorid 的物件、檔案版本或區塊連結。");
+      else setError(source ? "請選用目前工作空間的來源。" : "請貼上 Zorid 的物件、檔案或區塊連結。");
     }}>
       <label>來源連結
         <input type="text" inputMode="url" autoCapitalize="none" autoComplete="off" spellCheck={false}
@@ -82,7 +82,7 @@ function SourcePicker({ api, workspaceId, select }: {
       <div className="actions">
         <Button variant="solid" type="submit" disabled={!value.trim()}>插入來源</Button>
         <Button aria-expanded={showFiles} onClick={() => setShowFiles(current => !current)}>
-          {showFiles ? "收合檔案庫" : "從檔案庫選取"}
+          {showFiles ? "收合檔案清單" : "選取檔案"}
         </Button>
       </div>
       {error && <p role="alert">{error}</p>}
@@ -146,15 +146,8 @@ function SourceCard({ source, session, api, linkRef }: {
         if (controller.signal.aborted) return;
         setItem(target);
         if (target.kind !== "file" || blockId) return;
-        if (versionId) {
-          const result = await api.fileVersions(objectId, controller.signal);
-          if (!controller.signal.aborted) {
-            setVersion(result.items.find(entry => entry.id === versionId) ?? null);
-          }
-        } else {
-          const targetFile = await api.getFile(objectId, controller.signal);
-          if (!controller.signal.aborted) setVersion(targetFile.currentVersion);
-        }
+        const targetFile = await api.getFile(objectId, controller.signal, versionId);
+        if (!controller.signal.aborted) setVersion(targetFile.currentVersion);
       } catch {
         if (!controller.signal.aborted) setError("無法載入來源資訊。");
       }
@@ -166,7 +159,6 @@ function SourceCard({ source, session, api, linkRef }: {
   const pdf = version?.contentType.split(";")[0].trim().toLowerCase() === "application/pdf";
   const href = sourceHref(source);
   const detail = [
-    versionId && version ? `第 ${version.sequence} 版` : undefined,
     page ? `第 ${page} 頁` : undefined,
     blockId ? "區塊連結" : undefined,
   ].filter(Boolean).join(" · ");
@@ -185,7 +177,7 @@ function SourceCard({ source, session, api, linkRef }: {
     {detail && <p className="hint">{detail}</p>}
     {sameWorkspace && !item && !error && <p role="status">載入來源中…</p>}
     {!sameWorkspace && <p className="hint">其他工作空間</p>}
-    {versionId && item && version === null && <p role="alert">找不到指定的檔案版本。</p>}
+    {versionId && item && version === null && <p role="alert">找不到指定的檔案。</p>}
     {error && <p role="status">{error}</p>}
     {pdf && <Button aria-expanded={expanded} onClick={() => setExpanded(current => !current)}>
       {expanded ? "收合 PDF 預覽" : "顯示 PDF 預覽"}

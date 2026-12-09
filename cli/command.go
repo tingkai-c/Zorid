@@ -55,8 +55,7 @@ var commands = map[string]commandSpec{
 	"block edit":      {"POST", "objects/{id}/document/blocks/{block}", "block", []string{"id", "operation", "key"}, []string{"block", "text", "expected-text", "source"}},
 	"file list":       {"POST", "query", "items", nil, []string{"limit", "offset"}},
 	"file get":        {"GET", "files/{id}", "id", []string{"id"}, nil},
-	"file upload":     {"POST", "files", "id", []string{"file", "key"}, []string{"id", "content-type"}},
-	"file versions":   {"GET", "files/{id}/versions", "items", []string{"id"}, nil},
+	"file upload":     {"POST", "files", "id", []string{"file", "key"}, []string{"content-type"}},
 	"file download":   {"GET", "files/{id}/content", "", []string{"id", "out"}, []string{"version"}},
 	"search run":      {"GET", "search", "items", []string{"query"}, []string{"limit", "kind"}},
 	"search jobs":     {"GET", "search/jobs", "items", nil, []string{"limit", "offset"}},
@@ -158,10 +157,6 @@ func parseCommand(args []string, defaultWorkspace string) (command, bool, error)
 				return cmd, false, errors.New("provide --block when using --expected-text")
 			}
 			cmd.path = cmd.path[:len(cmd.path)-1]
-		}
-	case "file upload":
-		if _, ok := supplied["id"]; ok {
-			cmd.path = []string{"files", "{id}", "versions"}
 		}
 	case "file download":
 		if version, ok := supplied["version"]; ok {

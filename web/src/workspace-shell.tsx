@@ -84,9 +84,10 @@ function ResizeHandle({ panel, id, label }: { panel: Panel; id: string; label: s
     onLostPointerCapture={() => { panel.drag.current = null; }} />;
 }
 
-export function WorkspaceShell({ children, sidebar, workspaceId, accountSettings, leave, loggingOut, navigationKey }: {
+export function WorkspaceShell({ children, sidebar, tabs, workspaceId, accountSettings, leave, loggingOut, navigationKey }: {
   children: ReactNode;
   sidebar: ReactNode;
+  tabs: ReactNode;
   workspaceId: string;
   accountSettings?: ReactNode;
   leave: () => void;
@@ -134,6 +135,6 @@ export function WorkspaceShell({ children, sidebar, workspaceId, accountSettings
       onClick={() => toggleSidebar(true)}><PanelLeftOpen size={18} aria-hidden="true" /></Button>}
     {panel.expanded && <button className="sidebar-scrim" aria-label="關閉物件側欄" type="button"
       tabIndex={-1} onClick={() => toggleSidebar(false)} />}
-    <div className="workspace-content" inert={narrow && panel.expanded}>{children}</div>
+    <div className="workspace-content" inert={narrow && panel.expanded}>{tabs}{children}</div>
   </div>;
 }

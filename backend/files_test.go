@@ -144,26 +144,22 @@ func TestFilePublication(t *testing.T) {
 	expect(upload(base, writer, "create", digest(second), second, int64(len(second))), 409)
 
 	path := base + "/" + file.ID
-	revision := upload(path+"/versions", writer, "update", digest(second), second, int64(len(second)))
-	expect(revision, 201)
-	latest := readFile(revision)
-	if latest.ID != file.ID || latest.Version != file.Version+1 || latest.CurrentVersion.ID == file.CurrentVersion.ID || latest.CurrentVersion.Sequence != 2 {
-		t.Fatalf("invalid second file version: %s", revision.Body)
+	// Uploading new bytes creates a separate object, including when the filenames match.
+	another := readFile(upload(base, writer, "second", digest(second), second, int64(len(second))))
+	if another.ID == file.ID || another.CurrentVersion.ID == file.CurrentVersion.ID {
+		t.Fatal("independent uploads shared an object or content record")
 	}
-	assertCount("file_versions", 2)
+	assertCount("objects", 2)
 	assertCount("file_extraction_jobs", 2)
-	history := get(path+"/versions", reader)
-	expect(history, 200)
-	var versions struct{ Items []fileVersion }
-	if err := json.Unmarshal(history.Body.Bytes(), &versions); err != nil || len(versions.Items) != 2 || versions.Items[0].ID != latest.CurrentVersion.ID {
-		t.Fatalf("invalid version history: %s (%v)", history.Body, err)
-	}
+	expect(upload(path+"/versions", writer, "update", digest(second), second, int64(len(second))), 404)
+	expect(get(path+"/versions", reader), 404)
 	oldPath := path + "/versions/" + file.CurrentVersion.ID + "/content"
 	for _, tc := range []struct {
 		path string
 		data []byte
 	}{
-		{path + "/content", second},
+		{base + "/" + another.ID + "/content", second},
+		{path + "/content", first},
 		{oldPath, first},
 	} {
 		w := get(tc.path, reader)
@@ -179,16 +175,15 @@ func TestFilePublication(t *testing.T) {
 	if _, err := db.Exec("ALTER TABLE file_extraction_jobs ADD CONSTRAINT reject_new_jobs CHECK (false) NOT VALID"); err != nil {
 		t.Fatal(err)
 	}
-	expect(upload(path+"/versions", writer, "queue-retry", digest(first), first, int64(len(first))), 500)
+	expect(upload(base, writer, "queue-retry", digest(first), first, int64(len(first))), 500)
 	assertCount("file_versions", 2)
 	assertCount("file_extraction_jobs", 2)
-	if current := readFile(get(path, reader)); current.CurrentVersion.ID != latest.CurrentVersion.ID {
-		t.Fatal("a failed extraction enqueue published a version")
-	}
+	assertCount("objects", 2)
 	if _, err := db.Exec("ALTER TABLE file_extraction_jobs DROP CONSTRAINT reject_new_jobs"); err != nil {
 		t.Fatal(err)
 	}
-	expect(upload(path+"/versions", writer, "queue-retry", digest(first), first, int64(len(first))), 201)
+	expect(upload(base, writer, "queue-retry", digest(first), first, int64(len(first))), 201)
+	assertCount("objects", 3)
 	assertCount("file_versions", 3)
 	assertCount("file_extraction_jobs", 3)
 

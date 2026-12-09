@@ -150,18 +150,22 @@ export function objectApi(session: Session, transport: typeof fetch = fetch) {
     },
     retryIndexJob: (id: string, key: string, signal?: AbortSignal) =>
       request<IndexJob>("/search/jobs/" + encodeURIComponent(id) + "/retry", "POST", {}, key, signal),
-    getFile: (id: string, signal?: AbortSignal) =>
-      request<FileRecord>(`/files/${encodeURIComponent(id)}`, "GET", undefined, undefined, signal),
-    fileVersions: (id: string, signal?: AbortSignal) =>
-      request<{ items: FileVersion[] }>(`/files/${encodeURIComponent(id)}/versions`, "GET", undefined, undefined, signal),
-    async uploadFile(file: File, key: string, id?: string, signal?: AbortSignal): Promise<FileRecord> {
+    getBlock: (id: string, blockId: string, signal?: AbortSignal) =>
+      request<{ block: { text: string; source?: SourceRef } }>(
+        `/objects/${encodeURIComponent(id)}/document/blocks/${encodeURIComponent(blockId)}`,
+        "GET", undefined, undefined, signal,
+      ),
+    getFile: (id: string, signal?: AbortSignal, versionId?: string) => {
+      const params = versionId ? "?" + new URLSearchParams({ version: versionId }) : "";
+      return request<FileRecord>(`/files/${encodeURIComponent(id)}${params}`, "GET", undefined, undefined, signal);
+    },
+    async uploadFile(file: File, key: string, signal?: AbortSignal): Promise<FileRecord> {
       signal?.throwIfAborted();
       const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
       signal?.throwIfAborted();
       const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
       const filename = encodeURIComponent(file.name);
-      const path = id ? `/files/${encodeURIComponent(id)}/versions` : "/files";
-      const response = await send(path, {
+      const response = await send("/files", {
         method: "POST", body: file, signal,
         headers: {
           "Content-Type": file.type || "application/octet-stream",

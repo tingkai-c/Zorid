@@ -26,4 +26,8 @@ if (process.isMainFrame) {
     getJWT: () => invoke("getJWT"),
     signOut: () => invoke("signOut"),
   });
+  ipcRenderer.send("zorid-workspace-tabs", false);
+  contextBridge.exposeInMainWorld("zoridDesktop", {
+    setWorkspaceTabsActive: (active) => ipcRenderer.send("zorid-workspace-tabs", active === true),
+  });
 }

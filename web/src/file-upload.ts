@@ -15,8 +15,7 @@ export function hasFiles(transfer: DataTransfer | null) {
   return Boolean(transfer && (transfer.types.includes("Files") || transfer.files.length > 0));
 }
 
-export function useFileUpload(api: WorkspaceApi, objectId: string | undefined,
-  onUpload: (result: FileRecord, attempt: UploadAttempt) => void) {
+export function useFileUpload(api: WorkspaceApi, onUpload: (result: FileRecord, attempt: UploadAttempt) => void) {
   const uploading = useRef<AbortController | null>(null);
   const uploadComplete = useRef(onUpload);
   useEffect(() => { uploadComplete.current = onUpload; }, [onUpload]);
@@ -25,7 +24,7 @@ export function useFileUpload(api: WorkspaceApi, objectId: string | undefined,
   const [announcement, setAnnouncement] = useState("");
   const [attempt, setAttempt] = useState<UploadAttempt>();
 
-  useEffect(() => () => uploading.current?.abort(), [api, objectId]);
+  useEffect(() => () => uploading.current?.abort(), [api]);
 
   async function upload(next: UploadAttempt) {
     if (uploading.current) return;
@@ -38,7 +37,7 @@ export function useFileUpload(api: WorkspaceApi, objectId: string | undefined,
     try {
       const file = await next.read(controller.signal);
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)]);
-      const result = await api.uploadFile(file, next.key, objectId, signal);
+      const result = await api.uploadFile(file, next.key, signal);
       if (controller.signal.aborted) return;
       setAttempt(undefined);
       setAnnouncement(`已上傳 ${next.name}。`);

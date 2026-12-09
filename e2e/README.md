@@ -53,13 +53,15 @@ To run one scenario, replace `test` with the relevant script.
 | `test:interactions` | Browser interaction states, keyboard focus and reduced motion. |
 | `test:view-editor` | Query construction, editing saved views, table/list layouts and recovery from errors. |
 | `test:metadata-editor` | Property and collection editing through Web. |
-| `test:block-editor` | Body persistence on documents, file objects, collections and saved views, plus slash menu, nested blocks, Chinese input, undo and rich blocks. |
+| `test:block-editor` | Body persistence on documents, collections and saved views, plus slash menu, nested blocks, Chinese input, undo and rich blocks. |
+| `test:column-editor` | Drag and slash column creation, Chinese composition, native and block selection, group undo preserving a peer edit, pointer and keyboard resizing, fresh-context persistence and narrow stacking. |
 | `test:collaboration` | Live browser collaboration, both offline reconnect orders, offline reload and browser restart, agent editing during composition and conditional replacement. |
 | `test:workspace-layout` | Sidebar resize, collapse, persisted width and object order, keyboard palette preview and narrow layout. |
+| `test:workspace-tabs` | Object links, per-tab history, keyboard switching, drag reorder, PDF page and document scroll restoration, reload, and narrow layout. Requires S3-compatible storage. |
 | `test:inline-view` | Embedded query tabs, shared view IDs, pagination and block controls in the settings popover, grouping, title search, and results refreshed after CLI updates. |
 | `test:search` | Keyword and bilingual semantic ranking, source jumps, index status/retry, edits and deletion, degraded search, and workspace isolation. |
-| `test:sources` | Independent PDF embeds, pinned page links after a PDF reorder, nested block links after move and deletion, and unauthorized copied links. |
-| `test:files` | File library drop and PDF preview, persisted notes, binary and pinned downloads, interrupted uploads, checksum validation and idempotent retries. |
+| `test:sources` | Independent PDF embeds, exact page links after a separate upload, nested block links after move and deletion, and workspace isolation. |
+| `test:files` | File drop and picker, PDF preview, mixed object listing, binary and exact source downloads, interrupted uploads, checksums and idempotent retries. |
 | `test:offline-properties` | Structured property edits and conflict recovery after reconnecting. |
 | `test:inline-view` | Inline view configuration, query results and persistence. |
 
@@ -90,7 +92,7 @@ Run this scenario on a display, or prefix the command with `xvfb-run -a` on Linu
 ZORID_WEB_URL=klac://app/ bun run --cwd e2e test:desktop-files
 ```
 
-The scenario sends a PDF on disk through Chromium’s file drag input. It opens the PDF from the file library and from a pinned page-two source reference in another note, verifies the original SHA-256 through the CLI, and checks that dropping while offline followed by retry publishes exactly one file, even when the first successful upload loses its response. Set `ZORID_SCREENSHOT_DIR` to retain screenshots.
+The scenario sends a PDF on disk through Chromium’s file drag input. It opens the PDF from the workspace object list and from an exact page-two source reference in a document, verifies the original SHA-256 through the CLI, and checks that dropping while offline followed by retry publishes exactly one file, even when the first successful upload loses its response. Set `ZORID_SCREENSHOT_DIR` to retain screenshots.
 
 ### Clean backup and restore
 
@@ -102,6 +104,6 @@ bun install --frozen-lockfile
 ZORID_PG_BIN=/usr/lib/postgresql/16/bin bun scripts/test-search-restore.ts
 ```
 
-The runner creates two PostgreSQL clusters and two S3 data directories under a temporary path and binds only to loopback. It verifies the initial fixture, archives PostgreSQL using `pg_dump`, and copies original bytes through S3. It restores both archives into the empty target services. It then clears derived search data, runs `zoridd search-rebuild`, and checks that object IDs and count, authorization, the nested block ID, both PDF version digests, and keyword and cross-language semantic source jumps are recovered in CLI and Web.
+The runner creates two PostgreSQL clusters and two S3 data directories under a temporary path and binds only to loopback. It verifies the initial fixture, archives PostgreSQL using `pg_dump`, and copies original bytes through S3. It restores both archives into the empty target services. It then clears derived search data, runs `zoridd search-rebuild`, and checks that object IDs and count, authorization, the nested block ID, the original digests of two independent PDF objects, and keyword and cross-language semantic source jumps are recovered in CLI and Web.
 
 Set `ZORID_PG_BIN` and `ZORID_WEED_BINARY` when those tools are outside `PATH`. Set `ZORID_EMBEDDING_URL` to use an embedding service on another port, or `ZORID_KEEP_RESTORE_FIXTURE=1` to retain the temporary archives and logs. Add `ZORID_HEADED=1 ZORID_SCREENSHOT_DIR=/path/to/screenshots` on a display or under `xvfb-run` to capture the restored PDF at the matched page.

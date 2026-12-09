@@ -164,6 +164,17 @@ function createWindow() {
     window.on("enter-full-screen", sendFullScreen);
     window.on("leave-full-screen", sendFullScreen);
   }
+  let workspaceTabsActive = false;
+  window.webContents.ipc.on("zorid-workspace-tabs", (event, active) => {
+    if (event.senderFrame && event.senderFrame === window.webContents.mainFrame && isAppPage(event.senderFrame.url)) {
+      workspaceTabsActive = active === true;
+    }
+  });
+  window.webContents.on("before-input-event", (_event, input) => {
+    const primary = process.platform === "darwin" ? input.meta && !input.control : input.control && !input.meta;
+    const closeTab = workspaceTabsActive && primary && !input.alt && !input.shift && input.key.toLowerCase() === "w";
+    window.webContents.setIgnoreMenuShortcuts(closeTab);
+  });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, destination) => {
     if (!isAppPage(destination)) event.preventDefault();

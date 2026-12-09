@@ -1,7 +1,44 @@
 import AppKit
 import CoreGraphics
 
-let pid = Int(CommandLine.arguments[1])!
+func point(_ arguments: [String], _ index: Int) -> CGPoint {
+    CGPoint(x: Double(arguments[index])!, y: Double(arguments[index + 1])!)
+}
+
+func mouse(_ type: CGEventType, at location: CGPoint) {
+    let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: location, mouseButton: .left)
+    if type == .leftMouseDown || type == .leftMouseUp {
+        event?.setIntegerValueField(.mouseEventClickState, value: 1)
+    }
+    event?.post(tap: .cghidEventTap)
+    Thread.sleep(forTimeInterval: 0.08)
+}
+
+let arguments = CommandLine.arguments
+switch arguments[1] {
+case "can-post":
+    print(CGPreflightPostEventAccess())
+    exit(0)
+case "drag":
+    let start = point(arguments, 2)
+    let end = point(arguments, 4)
+    mouse(.mouseMoved, at: start)
+    mouse(.leftMouseDown, at: start)
+    mouse(.leftMouseDragged, at: start)
+    mouse(.leftMouseDragged, at: end)
+    mouse(.leftMouseUp, at: end)
+    exit(0)
+case "click":
+    let location = point(arguments, 2)
+    mouse(.mouseMoved, at: location)
+    mouse(.leftMouseDown, at: location)
+    mouse(.leftMouseUp, at: location)
+    exit(0)
+default:
+    break
+}
+
+let pid = Int(arguments[1])!
 let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
 guard let window = windows.first(where: {
     ($0[kCGWindowOwnerPID as String] as? Int) == pid &&
